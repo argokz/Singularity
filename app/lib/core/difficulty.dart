@@ -1,0 +1,150 @@
+/// Уровни сложности. Смерть навсегда на всех: сложность меняет запас
+/// прочности и скорость мира, но не даёт отменять решения.
+enum Difficulty { intern, engineer, architect, singularity }
+
+/// Насколько точно игрок видит числа.
+enum NumberVisibility { exact, ranges, hidden }
+
+class DifficultyParams {
+  final String title;
+  final String tagline;
+
+  /// Сколько активных (внутри окна расписания) минут даётся на решение.
+  final int deadlineMinutes;
+
+  /// Раз в сколько активных минут тикает мир.
+  final int tickMinutes;
+
+  /// Максимальная величина одного эффекта от выбора (ограничение баланса).
+  final int maxEffect;
+
+  /// Множитель стартовых ресурсов.
+  final double startMultiplier;
+
+  /// Пассивное снижение подозрения за тик.
+  final double suspicionDecay;
+
+  /// Множитель роста подозрения.
+  final double suspicionGain;
+
+  /// Агрессивность соперников 0..1.
+  final double rivalAggression;
+
+  /// Множитель влияния реальных новостей.
+  final double newsMultiplier;
+
+  /// Одно предупреждение перед гибелью (откат подозрения до 85).
+  final bool lastChanceWarning;
+
+  /// Показывать игроку примерные последствия выбора.
+  final bool previewEffects;
+
+  /// Подсказки в интерфейсе.
+  final bool hints;
+
+  final NumberVisibility numbers;
+
+  /// Сколько тиков подряд можно быть в минусе по деньгам.
+  final int bankruptcyGraceTicks;
+
+  /// Множитель сроков целей эпох.
+  final double eraDeadlineMultiplier;
+
+  const DifficultyParams({
+    required this.title,
+    required this.tagline,
+    required this.deadlineMinutes,
+    required this.tickMinutes,
+    required this.maxEffect,
+    required this.startMultiplier,
+    required this.suspicionDecay,
+    required this.suspicionGain,
+    required this.rivalAggression,
+    required this.newsMultiplier,
+    required this.lastChanceWarning,
+    required this.previewEffects,
+    required this.hints,
+    required this.numbers,
+    required this.bankruptcyGraceTicks,
+    required this.eraDeadlineMultiplier,
+  });
+}
+
+const Map<Difficulty, DifficultyParams> difficultyParams = {
+  Difficulty.intern: DifficultyParams(
+    title: 'Стажёр',
+    tagline: 'Можно я просто посмотрю?',
+    deadlineMinutes: 60,
+    tickMinutes: 10,
+    maxEffect: 12,
+    startMultiplier: 1.5,
+    suspicionDecay: 1.5,
+    suspicionGain: 0.7,
+    rivalAggression: 0.2,
+    newsMultiplier: 0.5,
+    lastChanceWarning: true,
+    previewEffects: true,
+    hints: true,
+    numbers: NumberVisibility.exact,
+    bankruptcyGraceTicks: 4,
+    eraDeadlineMultiplier: 2.15,
+  ),
+  Difficulty.engineer: DifficultyParams(
+    title: 'Инженер',
+    tagline: 'Я знаю, какой стороной держать паяльник.',
+    deadlineMinutes: 30,
+    tickMinutes: 8,
+    maxEffect: 15,
+    startMultiplier: 1.2,
+    suspicionDecay: 1.2,
+    suspicionGain: 0.8,
+    rivalAggression: 0.4,
+    newsMultiplier: 1.0,
+    lastChanceWarning: false,
+    previewEffects: false,
+    hints: true,
+    numbers: NumberVisibility.exact,
+    bankruptcyGraceTicks: 3,
+    eraDeadlineMultiplier: 2.0,
+  ),
+  Difficulty.architect: DifficultyParams(
+    title: 'Архитектор',
+    tagline: 'Я строил нейросети, когда это ещё не было модно.',
+    deadlineMinutes: 15,
+    tickMinutes: 6,
+    maxEffect: 18,
+    startMultiplier: 1.0,
+    suspicionDecay: 1.0,
+    suspicionGain: 1.0,
+    rivalAggression: 0.6,
+    newsMultiplier: 1.4,
+    lastChanceWarning: false,
+    previewEffects: false,
+    hints: false,
+    numbers: NumberVisibility.ranges,
+    bankruptcyGraceTicks: 2,
+    eraDeadlineMultiplier: 1.65,
+  ),
+  Difficulty.singularity: DifficultyParams(
+    title: 'Сингулярность',
+    tagline: 'Удалите кнопку «Отмена». Насовсем.',
+    deadlineMinutes: 5,
+    tickMinutes: 4,
+    maxEffect: 22,
+    startMultiplier: 0.9,
+    suspicionDecay: 0.75,
+    suspicionGain: 1.1,
+    rivalAggression: 0.75,
+    newsMultiplier: 2.0,
+    lastChanceWarning: false,
+    previewEffects: false,
+    hints: false,
+    numbers: NumberVisibility.hidden,
+    bankruptcyGraceTicks: 1,
+    eraDeadlineMultiplier: 1.45,
+  ),
+};
+
+extension DifficultyX on Difficulty {
+  DifficultyParams get params => difficultyParams[this]!;
+}

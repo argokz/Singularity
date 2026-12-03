@@ -1,0 +1,10 @@
+.env
+node_modules/
+dist/
+*.db
+.DS_Store
+
+# данные и сборки
+*.sqlite
+*.sqlite-*
+server/data/

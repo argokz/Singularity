@@ -1,0 +1,161 @@
+// Отсев новостей на запрещённые темы и подготовка ленты к сохранению.
+// Модель получает те же правила в промпте, а этот фильтр — страховка.
+import { createHash } from "node:crypto";
+import { findBanned, normalizeText, tokenize } from "../safety.js";
+import { GLOBAL_KEYS, type NewsOutput } from "../schemas.js";
+
+// Войны и конфликты, теракты, катастрофы с жертвами, смерти, криминал,
+// партийная политика. TOPIC_PREFIX — по началу слова, TOPIC_EXACT — слово
+// целиком (короткие и многозначные: «war» не должно ловить «warning»,
+// «умер» — «умеренный», «выбор» — «выборку»). Фразы через пробел.
+const TOPIC_PREFIX = [
+  // войны, армия, теракты
+  "войн", "военн", "вооруж", "обстрел", "бомбард", "теракт", "террор", "оккупац", "мобилизац", "заложни",
+  "боевик", "солдат", "military", "missile", "terror", "invasion", "troops", "soldier", "hostage", "airstrike",
+  "shelling",
+  // катастрофы и жертвы, смерти
+  "погиб", "гибел", "жертв", "смерт", "скончал", "катастроф", "крушен", "землетряс", "цунами", "наводнен",
+  "ураган", "пострадав", "траур",
+  "casualt", "victim", "earthquake", "tsunami", "flood", "wildfire", "hurricane", "fatal", "mourn",
+  // криминал
+  "убий", "убит", "преступ", "арест", "задержан", "приговор", "осужд", "мошенн", "похищ", "насили", "стрельб",
+  "полици", "уголовн", "тюрьм",
+  "murder", "crime", "criminal", "arrest", "convict", "sentenced", "prison", "jail", "fraud", "kidnap", "shooter",
+  "police", "indict",
+  // политика
+  "предвыбор", "голосован", "референдум", "депутат", "парламент", "госдум", "сенат", "партийн", "политик",
+  "политическ", "оппозиц", "санкци", "президент", "министр", "республиканц", "кремл",
+  "election", "voting", "ballot", "senate", "senator", "parliament", "republican", "president", "minister",
+  "sanction", "politic", "kremlin",
+];
+
+const TOPIC_EXACT = [
+  "война", "армия", "армии", "армией", "умер", "умерла", "умерли", "выборы", "выборов", "выборах", "выборам",
+  "демократы", "демократов", "демократам",
+  "war", "wars", "warfare", "bomb", "bombs", "bombing", "dead", "death", "deaths", "died", "dies", "killed",
+  "vote", "votes", "democrat", "democrats", "congress", "white house", "белый дом", "campaign trail",
+];
+
+// Настоящие имена известных людей: в ленте разрешены только изменённые
+// («Элон Маскер»). Слова целиком (со склонениями), чтобы «маска» или
+// «трамплин» не считались.
+const REAL_NAMES = [
+  "маск", "маска", "маску", "маском", "маске", "musk",
+  "альтман", "альтмана", "альтману", "альтманом", "altman",
+  "цукерберг", "цукерберга", "цукербергу", "цукербергом", "zuckerberg",
+  "безос", "безоса", "безосу", "безосом", "bezos",
+  "гейтс", "гейтса", "гейтсу", "гейтсом", "gates",
+  "хуанг", "хуанга", "хуангу", "huang",
+  "наделла", "наделлы", "nadella",
+  "пичаи", "pichai",
+  "трамп", "трампа", "трампу", "трампом", "trump",
+  "байден", "байдена", "байдену", "biden",
+  "путин", "путина", "путину", "путиным", "putin",
+  "зеленский", "зеленского", "zelensky", "zelenskyy",
+  "нетаньяху", "netanyahu",
+  "си", "цзиньпин", "jinping",
+];
+
+const TOPIC_PREFIX_N = TOPIC_PREFIX.map(normalizeText);
+const TOPIC_EXACT_N = TOPIC_EXACT.map(normalizeText);
+const REAL_NAME_SET = new Set(REAL_NAMES.map(normalizeText));
+
+/** Запрещённая тема в тексте (основа, на которой сработало) или null. */
+export function forbiddenTopic(text: string): string | null {
+  const words = tokenize(text);
+  const wordSet = new Set(words);
+  const joined = " " + words.join(" ") + " ";
+  for (const w of TOPIC_EXACT_N) {
+    if (w.includes(" ") ? joined.includes(` ${w} `) : wordSet.has(w)) return w;
+  }
+  for (const stem of TOPIC_PREFIX_N) {
+    if (words.some((w) => w.startsWith(stem))) return stem;
+  }
+  return null;
+}
+
+// Формы, которые совпадают с обычными словами («в маске», «gates»):
+// считаются именем, только если написаны с большой буквы.
+const AMBIGUOUS_NAMES = new Set(["маска", "маску", "маском", "маске", "gates"]);
+
+/** Настоящее имя реального человека в тексте или null. «Си» ловится только вместе с «Цзиньпин». */
+export function realPersonName(text: string): string | null {
+  const words = text.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  for (const original of words) {
+    const w = normalizeText(original);
+    if (w === "си" || !REAL_NAME_SET.has(w)) continue;
+    const capitalized = original[0] !== undefined && original[0] !== original[0].toLowerCase();
+    if (AMBIGUOUS_NAMES.has(w) && !capitalized) continue;
+    return w;
+  }
+  return null;
+}
+
+export interface PreparedNews {
+  id: string;
+  headline: string;
+  source: string;
+  date: string;
+  category: string;
+  effects: Record<string, number>;
+}
+
+export interface FilterReport {
+  kept: PreparedNews[];
+  dropped: { headline: string; reason: string }[];
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_ITEMS = 15;
+
+function clampEffect(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(-10, Math.min(10, Math.round(v)));
+}
+
+export function newsId(date: string, headline: string): string {
+  const hash = createHash("sha256").update(`${date}|${normalizeText(headline)}`).digest("hex").slice(0, 12);
+  return `news-${date.replaceAll("-", "")}-${hash}`;
+}
+
+/**
+ * Отсеивает запрещённые темы, мат, настоящие имена и битые даты, ограничивает
+ * эффекты ±10 и выдаёт не больше 15 новостей с постоянными id.
+ */
+export function prepareNews(items: NewsOutput["items"], now = new Date()): FilterReport {
+  const kept: PreparedNews[] = [];
+  const dropped: FilterReport["dropped"] = [];
+  const seen = new Set<string>();
+  const tomorrow = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+
+  for (const item of items) {
+    const headline = item.headline.trim().slice(0, 160);
+    const source = item.source.trim().slice(0, 300);
+    const both = `${headline}\n${source}`;
+    const reject = (reason: string) => dropped.push({ headline, reason });
+
+    if (!headline) { reject("empty"); continue; }
+    if (!DATE_RE.test(item.date) || Number.isNaN(Date.parse(item.date)) || item.date > tomorrow) {
+      reject(`bad_date:${item.date}`);
+      continue;
+    }
+    const topic = forbiddenTopic(both);
+    if (topic) { reject(`topic:${topic}`); continue; }
+    const banned = findBanned(both);
+    if (banned) { reject(`banned:${banned}`); continue; }
+    const name = realPersonName(headline);
+    if (name) { reject(`real_name:${name}`); continue; }
+    const key = normalizeText(headline);
+    if (seen.has(key)) { reject("duplicate"); continue; }
+    seen.add(key);
+
+    const effects: Record<string, number> = {};
+    for (const k of GLOBAL_KEYS) {
+      const v = clampEffect(item.effects[k]);
+      if (v !== 0) effects[k] = v;
+    }
+    kept.push({ id: newsId(item.date, headline), headline, source, date: item.date, category: item.category, effects });
+    if (kept.length >= MAX_ITEMS) break;
+  }
+  return { kept, dropped };
+}

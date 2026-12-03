@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import {
+  AgentBioRequest,
+  ChronicleRequest,
+  EndingRequest,
+  EventOutput,
+  EventRequest,
+  NewsOutput,
+  RivalMoveRequest,
+  TuringRequest,
+} from "../src/schemas.js";
+import { finishEvent, tidyEffects, worstChoiceIndex } from "../src/story.js";
+import { EVENT_REQUEST, ZERO, sampleEventOutput } from "./helpers.js";
+
+describe("схемы запросов", () => {
+  it("событие: валидный запрос и значения по умолчанию", () => {
+    const r = EventRequest.parse({ era: "startup", art_keys: ["scene_generic"] });
+    expect(r).toMatchObject({ difficulty: "engineer", ai_name: "ВОСХОД", flags: [], fingerprints: [], world: {} });
+  });
+
+  it("событие: без art_keys, с неверной эпохой или гигантской сводкой — ошибка", () => {
+    expect(EventRequest.safeParse({ era: "garage" }).success).toBe(false);
+    expect(EventRequest.safeParse({ era: "moon", art_keys: ["a"] }).success).toBe(false);
+    expect(EventRequest.safeParse({ era: "garage", art_keys: ["Bad Key!"] }).success).toBe(false);
+    const huge = { blob: "x".repeat(9_000) };
+    expect(EventRequest.safeParse({ era: "garage", art_keys: ["a"], world: huge }).success).toBe(false);
+    expect(EventRequest.safeParse({ ...EVENT_REQUEST, fingerprints: Array(201).fill("x") }).success).toBe(false);
+  });
+
+  it("остальные эндпоинты", () => {
+    expect(AgentBioRequest.safeParse({ era: "garage", agent: { name: "Пиксель", class: "hacker" } }).success).toBe(true);
+    expect(AgentBioRequest.safeParse({ era: "garage", agent: { name: "x", class: "pirate" } }).success).toBe(false);
+    expect(RivalMoveRequest.parse({ era: "startup", rival: { name: "Нейрон", personality: "sneaky" } }).allowed_moves.length).toBeGreaterThan(0);
+    expect(TuringRequest.parse({ era: "corporation" }).round).toBe(1);
+    expect(ChronicleRequest.safeParse({ era: "garage", loss_reason: "shutdown" }).success).toBe(true);
+    expect(ChronicleRequest.safeParse({ era: "garage", loss_reason: "boredom" }).success).toBe(false);
+    expect(EndingRequest.safeParse({ era: "singularity", ending: "dark_genius" }).success).toBe(true);
+  });
+});
+
+describe("схемы ответов Claude", () => {
+  it("событие из примера проходит схему", () => {
+    expect(EventOutput.safeParse(sampleEventOutput()).success).toBe(true);
+  });
+
+  it("лишние поля и пропущенные эффекты не проходят", () => {
+    expect(EventOutput.safeParse({ ...sampleEventOutput(), extra: 1 }).success).toBe(false);
+    const broken = sampleEventOutput();
+    (broken.choices[0]!.effects as Record<string, number>) = { compute: 1 };
+    expect(EventOutput.safeParse(broken).success).toBe(false);
+  });
+
+  it("новости: категории только из списка", () => {
+    const item = { headline: "h", source: "s", date: "2026-12-01", category: "ai", effects: { public_trust_ai: 1, regulation: 0, market: 0, tech_level: 2, hype: 3 } };
+    expect(NewsOutput.safeParse({ items: [item] }).success).toBe(true);
+    expect(NewsOutput.safeParse({ items: [{ ...item, category: "war" }] }).success).toBe(false);
+  });
+});
+
+describe("приведение события к формату клиента (StoryEvent.fromJson)", () => {
+  it("эффекты: целые, в пределах, без нулей", () => {
+    expect(tidyEffects({ ...ZERO, money: 99.6, suspicion: -3.2, hype: 50, morality: 0 })).toEqual({ money: 30, suspicion: -3, hype: 10 });
+  });
+
+  it("поля и типы совпадают с моделью клиента", () => {
+    const res = finishEvent(EventOutput.parse(sampleEventOutput()), EVENT_REQUEST, false);
+    if (!res.ok) throw new Error(res.reason);
+    const e = res.data;
+    expect(Object.keys(e).sort()).toEqual(
+      ["art_key", "choices", "deadline_class", "default_choice", "fingerprint", "id", "speaker", "text", "title", "twist"].sort(),
+    );
+    expect(e.id).toMatch(/^evt-/);
+    expect(e.choices[0]).toEqual({
+      label: "Дать честное интервью",
+      effects: { influence: 5, morality: 6, public_trust_ai: 2 },
+      sets_flags: ["met_journalist_lena"],
+      hidden_consequence: "",
+      delayed_effects: {},
+    });
+    expect(e.choices[1]!.sets_flags).toEqual(["lied_to_press"]); // мусорный флаг отброшен
+    expect(e.fingerprint).toBe("журналистка просит интервью");
+  });
+
+  it("art_key только из присланного списка", () => {
+    const res = finishEvent(EventOutput.parse(sampleEventOutput({ art_key: "scene_moon" })), EVENT_REQUEST, false);
+    expect(res.ok && res.data.art_key).toBe("scene_generic");
+    const res2 = finishEvent(EventOutput.parse(sampleEventOutput({ art_key: "scene_moon" })), { ...EVENT_REQUEST, art_keys: ["a_one", "b_two"] }, false);
+    expect(res2.ok && res2.data.art_key).toBe("a_one");
+  });
+
+  it("default_choice вне диапазона → худший вариант", () => {
+    const res = finishEvent(EventOutput.parse(sampleEventOutput({ default_choice: 7 })), EVENT_REQUEST, false);
+    expect(res.ok && res.data.default_choice).toBe(1);
+    expect(worstChoiceIndex([{ money: 5 }, { money: -5 }, { suspicion: 2 }])).toBe(1);
+  });
+
+  it("меньше двух вариантов → invalid_output; больше трёх обрезается", () => {
+    const one = sampleEventOutput();
+    one.choices = one.choices.slice(0, 1);
+    expect(finishEvent(EventOutput.parse(one), EVENT_REQUEST, false)).toMatchObject({ ok: false, reason: "invalid_output" });
+    const many = sampleEventOutput();
+    many.choices = [...many.choices, ...many.choices];
+    const res = finishEvent(EventOutput.parse(many), EVENT_REQUEST, false);
+    expect(res.ok && res.data.choices.length).toBe(3);
+  });
+
+  it("повтор присланного отпечатка → duplicate", () => {
+    const out = EventOutput.parse(sampleEventOutput({ fingerprint: "Сосед жалуется на шум!" }));
+    expect(finishEvent(out, EVENT_REQUEST, false)).toMatchObject({ ok: false, reason: "duplicate" });
+  });
+});
