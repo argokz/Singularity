@@ -28,4 +28,4 @@ process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
 await app.listen({ host: config.host, port: config.port });
-app.log.info(`Протокол ВОСХОД: сервер слушает ${config.host}:${config.port}, модель ${config.model}`);
+app.log.info(`Singularity Inc.: сервер слушает ${config.host}:${config.port}, модель ${config.model}`);

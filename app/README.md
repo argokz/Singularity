@@ -1,17 +1,11 @@
-# voskhod
+# Singularity Inc.
 
-Протокол ВОСХОД
+Мобильная стратегия-рогалик: вырасти свой ИИ из гаража, собери агентов и захвати мир.
+Смерть навсегда, живой мир, реальные новости в пародийном виде, рассказчик — Claude.
 
-## Getting Started
+- `lib/core/` — симуляция на чистом Dart (без UI), тесты: `flutter test`
+- `tool/balance_bot.dart` — бот для настройки баланса: `dart run tool/balance_bot.dart 500`
+- `tool/smoke_server.dart` — проверка связи с сервером
+- `assets/brand/` — логотип (генерируется `python3 tool/brand/gen_logo.py`), лист бренда `brand_sheet.html`
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Сервер-рассказчик — в `../server`.

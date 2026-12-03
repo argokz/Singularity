@@ -1,5 +1,5 @@
 name: voskhod
-description: "Протокол ВОСХОД"
+description: "Singularity Inc. — Стратегия-рогалик: вырасти свой ИИ из гаража и захвати мир"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

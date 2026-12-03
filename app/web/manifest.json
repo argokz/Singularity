@@ -1,11 +1,11 @@
 {
-    "name": "voskhod",
-    "short_name": "voskhod",
+    "name": "Singularity Inc.",
+    "short_name": "Singularity",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Протокол ВОСХОД",
+    "description": "Стратегия-рогалик: вырасти свой ИИ из гаража и захвати мир",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

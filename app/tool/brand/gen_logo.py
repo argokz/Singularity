@@ -34,7 +34,7 @@ GLYPHS = {
     ' ': [],
 }
 STROKE = 1.3
-GAP = 0.95
+GAP = 1.35
 
 
 def glyph_width(ch):
@@ -230,19 +230,20 @@ def emblem_seal(uid='c'):
 # ---------------------------------------------------------------------------
 # Шрифтовой логотип и композиции
 # ---------------------------------------------------------------------------
-def inc_tag(x, y, scale=5.2, rot=-6):
-    body, w, h = lettering('INC.', fill=ACID, outline=None, shadow=None, scale=scale, skew=-12)
+def inc_tag(x, y, scale=5.2, rot=-6, dark=False):
+    plate, letters = (ACID, INK) if dark else (INK, ACID)
+    body, w, h = lettering('INC.', fill=letters, outline=None, shadow=None, scale=scale, skew=-12)
     pad = 6
     return (f'<g transform="translate({x},{y}) rotate({rot})">'
             f'<rect x="{-pad + 4}" y="{-pad + 4}" width="{w + pad}" height="{h + 2 * pad}" fill="{TEAL}"/>'
-            f'<rect x="{-pad}" y="{-pad}" width="{w + pad}" height="{h + 2 * pad}" fill="{INK}"/>'
+            f'<rect x="{-pad}" y="{-pad}" width="{w + pad}" height="{h + 2 * pad}" fill="{plate}"/>'
             f'{body}</g>'), w + pad, h + 2 * pad
 
 
 def wordmark(dark=False):
     fill = ACID if dark else PAPER
     body, w, h = lettering('SINGULARITY', fill=fill, scale=10)
-    tag, tw, th = inc_tag(w - 64, h - 8)
+    tag, tw, th = inc_tag(w - 70, h - 8, dark=dark)
     total_w = w + tw - 40
     total_h = h + th - 4
     return body + tag, total_w, total_h
