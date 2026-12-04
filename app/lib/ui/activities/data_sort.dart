@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/activities/activities.dart';
+import '../../core/models.dart';
+import '../../core/rng.dart';
+import '../../main.dart';
+import '../manga.dart';
+import 'activity_result.dart';
+
+/// «Сортировка данных»: смахни карточку вправо — в обучение, влево — в корзину.
+class DataSortScreen extends StatefulWidget {
+  const DataSortScreen({super.key});
+
+  @override
+  State<DataSortScreen> createState() => _DataSortScreenState();
+}
+
+class _DataSortScreenState extends State<DataSortScreen> {
+  static const _seconds = 25;
+  late final List<DataCard> _deck =
+      dealDataCards(Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff), 24);
+  int _index = 0;
+  int _correct = 0;
+  int _wrong = 0;
+  double _drag = 0;
+  int _left = _seconds * 10;
+  Timer? _timer;
+  Effects? _result;
+  String? _flash;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (_result != null) return;
+      setState(() => _left--);
+      if (_left <= 0) _finish();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _answer(bool keep) {
+    if (_result != null || _index >= _deck.length) return;
+    final card = _deck[_index];
+    final right = card.useful == keep;
+    setState(() {
+      right ? _correct++ : _wrong++;
+      _flash = right ? '✔' : '✘';
+      _index++;
+      _drag = 0;
+    });
+    if (_index >= _deck.length) _finish();
+  }
+
+  Future<void> _finish() async {
+    if (_result != null) return;
+    _timer?.cancel();
+    final e = await GameScope.read(context)
+        .finishActivity((w) => finishDataSort(w, correct: _correct, wrong: _wrong));
+    if (mounted) setState(() => _result = e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _result != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: Scaffold(
+        backgroundColor: Manga.ink,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Manga.ink,
+          title: Text('СОРТИРОВКА ДАННЫХ', style: Manga.title(18, color: Manga.acid)),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: _result != null
+                ? Center(
+                    child: ActivityResult(
+                      headline: _correct + _wrong < 6
+                          ? 'МАЛОВАТО…'
+                          : _wrong <= 2
+                              ? 'ЧИСТО!'
+                              : 'ГРЯЗНО…',
+                      subtitle: 'Верно: $_correct · ошибок: $_wrong',
+                      effects: _result!,
+                      good: _wrong <= 2 && _correct + _wrong >= 6,
+                    ),
+                  )
+                : Column(children: [
+                    Row(children: [
+                      Text('✔ $_correct', style: Manga.title(20, color: Manga.teal)),
+                      const SizedBox(width: 16),
+                      Text('✘ $_wrong', style: Manga.title(20, color: Manga.danger)),
+                      const Spacer(),
+                      Text('${(_left / 10).toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
+                    ]),
+                    const SizedBox(height: 8),
+                    InkBar(_left / (_seconds * 10), color: Manga.acid),
+                    Expanded(
+                      child: Center(
+                        child: _index < _deck.length
+                            ? GestureDetector(
+                                onHorizontalDragUpdate: (d) => setState(() => _drag += d.delta.dx),
+                                onHorizontalDragEnd: (_) {
+                                  if (_drag.abs() > 80) {
+                                    _answer(_drag > 0);
+                                  } else {
+                                    setState(() => _drag = 0);
+                                  }
+                                },
+                                child: Transform.translate(
+                                  offset: Offset(_drag, 0),
+                                  child: Transform.rotate(
+                                    angle: _drag / 900,
+                                    child: SizedBox(
+                                      width: 280,
+                                      height: 200,
+                                      child: MangaPanel(
+                                        shadow: _drag > 30
+                                            ? Manga.teal
+                                            : _drag < -30
+                                                ? Manga.danger
+                                                : Manga.acid,
+                                        child: Center(
+                                          child: Text(_deck[_index].text,
+                                              textAlign: TextAlign.center, style: Manga.title(22)),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                    if (_flash != null)
+                      Text(_flash!,
+                          style: Manga.title(28, color: _flash == '✔' ? Manga.teal : Manga.danger)),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: MangaButton('🗑 КОРЗИНА',
+                            color: Manga.danger, onPressed: () => _answer(false)),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: MangaButton('ОБУЧИТЬ 🧠',
+                            color: Manga.teal, onPressed: () => _answer(true)),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    const Text('Смахивай или жми кнопки. Фейки в обучении портят данные.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Manga.muted, fontSize: 13)),
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

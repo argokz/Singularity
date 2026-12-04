@@ -1,0 +1,114 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models.dart';
+import '../../main.dart';
+import '../ai_orb.dart';
+import '../manga.dart';
+
+/// Финал забега: летопись (проигрыш) или концовка (победа).
+class FinaleScreen extends StatelessWidget {
+  const FinaleScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final w = game.world!;
+    final won = w.status == RunStatus.won;
+    final c = game.chronicle;
+    final e = game.ending;
+    return Scaffold(
+      backgroundColor: Manga.ink,
+      body: Stack(children: [
+        Positioned.fill(
+            child: SpeedLines(color: won ? const Color(0x33E8FF1A) : const Color(0x22F6F1E7), count: 90)),
+        SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Center(
+                    child: AiOrb(
+                      size: 150,
+                      animate: won && !game.profile.lightAnimations,
+                      mood: won ? moodFor(suspicion: 0, morality: w.morality) : OrbMood.dead,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Transform.rotate(
+                      angle: -0.06,
+                      child: Text(won ? 'МИР ВАШ' : 'КОНЕЦ',
+                          style: Manga.title(48, color: won ? Manga.acid : Manga.danger)),
+                    ),
+                  ),
+                  Center(
+                    child: Text(
+                      won ? 'Сингулярность достигнута' : lossReasonTitles[w.lossReason]!,
+                      style: Manga.title(18, color: Manga.paper),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (game.loadingFinale)
+                    const Center(child: CircularProgressIndicator(color: Manga.acid))
+                  else if (won && e != null)
+                    MangaPanel(
+                      shadow: Manga.acid,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(e.title, style: Manga.title(22)),
+                        const SizedBox(height: 10),
+                        Text(e.text, style: const TextStyle(fontSize: 15, height: 1.4)),
+                        for (final line in e.epilogue)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text('— $line', style: const TextStyle(fontStyle: FontStyle.italic)),
+                          ),
+                      ]),
+                    )
+                  else if (c != null)
+                    MangaPanel(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(c.title, style: Manga.title(22)),
+                        const SizedBox(height: 4),
+                        Text('«${c.epitaph}»', style: const TextStyle(fontStyle: FontStyle.italic)),
+                        const SizedBox(height: 10),
+                        Text(c.summary, style: const TextStyle(fontSize: 15, height: 1.4)),
+                        if (c.turningPoints.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text('РОКОВЫЕ РЕШЕНИЯ', style: Manga.label),
+                          for (final t in c.turningPoints)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                '${t.tick >= 0 ? 'Тик ${t.tick}: ' : ''}${t.decision}'
+                                '${t.whyFatal.isNotEmpty ? '\n→ ${t.whyFatal}' : ''}',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                        ],
+                        const SizedBox(height: 12),
+                        Text('💡 ${c.lesson}', style: Manga.title(15)),
+                      ]),
+                    ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} тиков',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Manga.muted),
+                  ),
+                  const SizedBox(height: 24),
+                  MangaButton('НОВЫЙ МИР',
+                      expand: true,
+                      fontSize: 22,
+                      icon: Icons.refresh,
+                      onPressed: game.loadingFinale ? null : game.closeRun),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}

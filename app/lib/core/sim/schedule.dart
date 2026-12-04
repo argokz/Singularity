@@ -133,8 +133,12 @@ class SyncReport {
 /// Досчитывает мир до [now]: только активные минуты внутри окон расписания.
 /// Дедлайны решений тоже идут только в активное время. Просроченные
 /// решения принимаются «по умолчанию» (обычно худший вариант).
+///
+/// [onEventDue] вызывается сразу, как только в тике созрело событие:
+/// вызывающий кладёт событие в очередь, и его дедлайн идёт с этого момента,
+/// даже если приложение было закрыто.
 SyncReport syncWorld(WorldState w, PlaySchedule schedule, DateTime now,
-    {int maxTicks = 2000}) {
+    {int maxTicks = 2000, void Function(WorldState w)? onEventDue}) {
   final nowMs = now.millisecondsSinceEpoch;
   if (w.lastSyncMs == 0 || nowMs <= w.lastSyncMs) {
     w.lastSyncMs = math.max(w.lastSyncMs, nowMs);
@@ -172,6 +176,14 @@ SyncReport syncWorld(WorldState w, PlaySchedule schedule, DateTime now,
       w.activeMinutesCarry = 0;
       advanceTick(w);
       ticks++;
+      if (onEventDue != null) {
+        var guard = 0;
+        while (w.eventsDue > 0 && w.isAlive && guard++ < 4) {
+          final before = w.eventsDue;
+          onEventDue(w);
+          if (w.eventsDue >= before) break;
+        }
+      }
     }
   }
   return SyncReport(ticks, timedOut);

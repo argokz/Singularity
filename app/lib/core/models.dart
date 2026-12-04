@@ -690,6 +690,9 @@ class WorldState {
   /// переиграть решение.
   final Map<String, int> locked;
 
+  /// Активности прокачки: id → тик, с которого снова доступна.
+  final Map<String, int> cooldowns;
+
   WorldState({
     required this.seed,
     required this.difficulty,
@@ -724,7 +727,9 @@ class WorldState {
     this.nextEventTick = 1,
     this.eventsDue = 0,
     Map<String, int>? locked,
-  }) : locked = locked ?? {};
+    Map<String, int>? cooldowns,
+  })  : locked = locked ?? {},
+        cooldowns = cooldowns ?? {};
 
   DifficultyParams get params => difficulty.params;
   bool get isAlive => status == RunStatus.alive;
@@ -802,6 +807,7 @@ class WorldState {
         'nextEventTick': nextEventTick,
         'eventsDue': eventsDue,
         'locked': locked,
+        'cooldowns': cooldowns,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -850,6 +856,8 @@ class WorldState {
       nextEventTick: _i(j['nextEventTick'], 1),
       eventsDue: _i(j['eventsDue']),
       locked: ((j['locked'] as Map?) ?? {})
+          .map((k, v) => MapEntry(k as String, _i(v))),
+      cooldowns: ((j['cooldowns'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, _i(v))),
     );
   }

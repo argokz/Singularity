@@ -99,7 +99,9 @@ ActionResult hireAgent(WorldState w, AgentClass cls, String name) {
   final agent = _withRng(w, (rng) {
     return Agent(
       id: w.newId('a'),
-      name: name.trim().isEmpty ? '${agentClasses[cls]!.title}-${w.nextId}' : name.trim(),
+      name: name.trim().isEmpty
+          ? '${agentClasses[cls]!.title}-${w.agents.where((a) => a.cls == cls).length + 1}'
+          : name.trim(),
       cls: cls,
       loyalty: rng.range(55, 80).toDouble(),
       trait: rng.pick(agentTraits).title,

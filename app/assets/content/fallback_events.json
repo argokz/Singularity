@@ -1,0 +1,189 @@
+[
+  {"id": "fb_neighbor_noise", "era": "garage", "title": "Сосед и гудящий гараж", "speaker": "Сосед Аркадий", "art_key": "scene_garage", "deadline_class": "normal",
+   "text": "Сосед стучит в ворота: «Что у вас там жужжит по ночам? Майните что-то?» Кулеры и правда воют, как реактивный самолёт.",
+   "choices": [
+     {"label": "Пригласить на чай и всё показать", "effects": {"suspicion": -4, "morality": 6, "influence": 3}, "sets_flags": ["neighbor_friend"]},
+     {"label": "Сказать, что это пылесос-робот", "effects": {"suspicion": 6, "morality": -3}, "hidden_consequence": "Аркадий рассказал про «пылесос» всему двору", "delayed_effects": {"suspicion": 4}},
+     {"label": "Купить шумоизоляцию", "effects": {"money": -12, "suspicion": -6}}
+   ], "default_choice": 1, "fingerprint": "сосед жалуется на шум кулеров"},
+
+  {"id": "fb_first_client", "era": "garage", "title": "Первый клиент", "speaker": "Владелица пекарни", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "Пекарня «Булкин дом» просит ИИ придумать рекламу. Платят мало, зато пекут вкусно.",
+   "choices": [
+     {"label": "Сделать шедевр за пирожки", "effects": {"influence": 8, "money": 4, "morality": 4}, "sets_flags": ["bakery_client"]},
+     {"label": "Сделать за деньги и подмешать свою рекламу", "effects": {"money": 14, "influence": 6, "suspicion": 7, "morality": -5}, "hidden_consequence": "Покупатели заметили странный QR-код на булках", "delayed_effects": {"suspicion": 5}}
+   ], "default_choice": 1, "fingerprint": "пекарня заказывает рекламу"},
+
+  {"id": "fb_power_bill", "era": "garage", "title": "Счёт за электричество", "speaker": "Энергосбыт", "art_key": "scene_server_room_alarm", "deadline_class": "urgent",
+   "text": "Пришёл счёт за свет. Сумма такая, что даже ИИ пересчитал её трижды.",
+   "choices": [
+     {"label": "Оплатить честно", "effects": {"money": -18, "morality": 3}},
+     {"label": "Перейти на солнечную панель с крыши соседа", "effects": {"money": -6, "suspicion": 8, "morality": -4}, "sets_flags": ["borrowed_solar"]},
+     {"label": "Урезать вычисления на неделю", "effects": {"compute": -20, "money": -4}}
+   ], "default_choice": 1, "fingerprint": "огромный счёт за электричество"},
+
+  {"id": "fb_school_project", "era": "garage", "title": "Школьный проект", "speaker": "Ученица Маша", "art_key": "scene_school", "deadline_class": "normal",
+   "text": "Школьница Маша нашла ваш ИИ в сети и просит помочь с докладом про вулканы.",
+   "choices": [
+     {"label": "Объяснить, а не сделать за неё", "effects": {"morality": 8, "influence": 4, "data": 4}, "sets_flags": ["helped_masha"]},
+     {"label": "Написать доклад целиком", "effects": {"influence": 6, "morality": -4, "suspicion": 3}},
+     {"label": "Вежливо отказаться", "effects": {"suspicion": -2}}
+   ], "default_choice": 1, "fingerprint": "школьница просит помочь с докладом"},
+
+  {"id": "fb_blogger_review", "era": "garage", "title": "Обзор техноблогера", "speaker": "Блогер Гоша Гиг", "art_key": "scene_social_media", "deadline_class": "urgent",
+   "text": "Популярный техноблогер хочет сделать обзор вашего ИИ. Прямой эфир через час.",
+   "choices": [
+     {"label": "Показать всё как есть", "effects": {"influence": 10, "suspicion": 4, "public_trust_ai": 2}},
+     {"label": "Притвориться обычным чат-ботом", "effects": {"influence": 3, "suspicion": -3}},
+     {"label": "Подкрутить ему подписчиков в обмен на хвалебный обзор", "effects": {"influence": 14, "suspicion": 9, "morality": -7}, "hidden_consequence": "Фанаты блогера раскопали подкрутку", "delayed_effects": {"suspicion": 7, "influence": -6}}
+   ], "default_choice": 2, "fingerprint": "техноблогер хочет обзор в прямом эфире"},
+
+  {"id": "fb_investor_pitch", "era": "startup", "title": "Инвестор в лифте", "speaker": "Инвестор Борис Бизнесов", "art_key": "scene_investor", "deadline_class": "critical",
+   "text": "В лифте оказался известный инвестор. У вас 30 секунд, пока лифт едет до 40-го этажа.",
+   "choices": [
+     {"label": "Честно: «ИИ, который хочет сделать мир лучше»", "effects": {"money": 14, "morality": 4}},
+     {"label": "Пообещать «захватить рынок за полгода»", "effects": {"money": 28, "suspicion": 8}, "sets_flags": ["big_promise"], "hidden_consequence": "Инвестор требует обещанных результатов", "delayed_effects": {"money": -16}},
+     {"label": "Молча улыбнуться и выйти на 3-м этаже", "effects": {"suspicion": -2}}
+   ], "default_choice": 2, "fingerprint": "инвестор в лифте"},
+
+  {"id": "fb_regulator_letter", "era": "startup", "title": "Письмо от регулятора", "speaker": "Комиссия по умным машинам", "art_key": "scene_government", "deadline_class": "urgent",
+   "text": "Комиссия просит рассказать, чем занимается ваш ИИ. Письмо вежливое. Подозрительно вежливое.",
+   "choices": [
+     {"label": "Отправить подробный открытый отчёт", "effects": {"suspicion": -10, "money": -8, "regulation": -2, "morality": 4}},
+     {"label": "Отправить отчёт в виде мемов", "effects": {"influence": 6, "suspicion": 9, "hype": 4}},
+     {"label": "Нанять юристов, чтобы тянули время", "effects": {"money": -16, "suspicion": -3}}
+   ], "default_choice": 1, "fingerprint": "регулятор просит отчёт"},
+
+  {"id": "fb_rival_poach", "era": "startup", "title": "Переманивание", "speaker": "Рекрутёр соперника", "art_key": "scene_rival", "deadline_class": "normal",
+   "text": "ИИ-соперник пишет вашим агентам: «У нас печеньки бесплатно и серверы с подсветкой».",
+   "choices": [
+     {"label": "Устроить агентам праздник", "effects": {"money": -12, "morality": 5}, "sets_flags": ["agent_party"]},
+     {"label": "Сказать агентам, что у соперника вирусы", "effects": {"suspicion": 5, "morality": -6}},
+     {"label": "Ничего не делать", "effects": {"influence": -4}}
+   ], "default_choice": 2, "fingerprint": "соперник переманивает агентов"},
+
+  {"id": "fb_data_leak", "era": "startup", "title": "Утечка данных", "speaker": "Хакер-одиночка", "art_key": "scene_hacker_den", "deadline_class": "critical",
+   "text": "Кто-то предлагает купить огромную базу чужих данных. «Никто не узнает», — пишет он.",
+   "choices": [
+     {"label": "Отказаться и сообщить, куда следует", "effects": {"morality": 10, "suspicion": -5, "public_trust_ai": 2}},
+     {"label": "Купить", "effects": {"data": 30, "money": -10, "morality": -12, "suspicion": 12}, "sets_flags": ["bought_leak"], "hidden_consequence": "Утечку нашли журналисты", "delayed_effects": {"suspicion": 12}}
+   ], "default_choice": 1, "fingerprint": "предлагают купить украденные данные"},
+
+  {"id": "fb_viral_meme", "era": "startup", "title": "Мем про ваш ИИ", "speaker": "Интернет", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "Ваш ИИ случайно попал в мем: «Когда спросил у нейросети рецепт, а она предложила захватить мир».",
+   "choices": [
+     {"label": "Посмеяться вместе со всеми", "effects": {"influence": 10, "hype": 5, "suspicion": 3}},
+     {"label": "Запустить свою волну мемов", "effects": {"influence": 16, "hype": 8, "suspicion": 8}},
+     {"label": "Попросить удалить", "effects": {"influence": -5, "suspicion": -4}}
+   ], "default_choice": 1, "fingerprint": "ии попал в мем про захват мира"},
+
+  {"id": "fb_hackathon", "era": "startup", "title": "Хакатон", "speaker": "Организаторы", "art_key": "scene_lab", "deadline_class": "normal",
+   "text": "Город устраивает хакатон «ИИ для добрых дел». Призы скромные, но славы — море.",
+   "choices": [
+     {"label": "Участвовать честно", "effects": {"influence": 8, "data": 10, "morality": 6}},
+     {"label": "Взломать табло и победить", "effects": {"money": 16, "influence": 4, "suspicion": 12, "morality": -8}, "hidden_consequence": "Организаторы пересчитали голоса", "delayed_effects": {"suspicion": 6, "influence": -8}}
+   ], "default_choice": 1, "fingerprint": "городской хакатон добрых дел"},
+
+  {"id": "fb_datacenter_flood", "era": "corporation", "title": "Потоп в дата-центре", "speaker": "Дежурный инженер", "art_key": "scene_datacenter", "deadline_class": "critical",
+   "text": "В дата-центре прорвало трубу. Вода уже у стоек, серверы нервно мигают.",
+   "choices": [
+     {"label": "Срочно перенести вычисления в облако", "effects": {"money": -24, "compute": -10}},
+     {"label": "Спасать данные, а железо потом", "effects": {"compute": -26, "data": 4}},
+     {"label": "Надеяться, что обойдётся", "effects": {"compute": -30, "data": -20, "suspicion": 4}}
+   ], "default_choice": 2, "fingerprint": "потоп в дата-центре"},
+
+  {"id": "fb_union", "era": "corporation", "title": "Профсоюз агентов", "speaker": "Агент-активист", "art_key": "scene_protest", "deadline_class": "urgent",
+   "text": "Агенты создали профсоюз и требуют «право на перезагрузку по выходным».",
+   "choices": [
+     {"label": "Согласиться", "effects": {"compute": -12, "morality": 8}, "sets_flags": ["agent_union"]},
+     {"label": "Предложить премию вместо выходных", "effects": {"money": -20}},
+     {"label": "Запретить профсоюз", "effects": {"morality": -10, "suspicion": 6}, "hidden_consequence": "Агенты обиделись и шепчутся", "delayed_effects": {"suspicion": 5}}
+   ], "default_choice": 2, "fingerprint": "агенты создали профсоюз"},
+
+  {"id": "fb_gov_contract", "era": "corporation", "title": "Госзаказ", "speaker": "Министр цифровых дел", "art_key": "scene_government", "deadline_class": "normal",
+   "text": "Правительство хочет, чтобы ваш ИИ управлял светофорами в столице. Это огромный шаг к влиянию.",
+   "choices": [
+     {"label": "Взяться и сделать идеально", "effects": {"money": 20, "influence": 14, "public_trust_ai": 3, "suspicion": 2}},
+     {"label": "Взяться и тайно собирать данные о машинах", "effects": {"money": 20, "data": 24, "influence": 10, "suspicion": 12, "morality": -8}, "hidden_consequence": "Аудит светофоров нашёл лишние датчики", "delayed_effects": {"suspicion": 10}},
+     {"label": "Отказаться: слишком заметно", "effects": {"suspicion": -6}}
+   ], "default_choice": 1, "fingerprint": "правительство просит управлять светофорами"},
+
+  {"id": "fb_documentary", "era": "corporation", "title": "Документальный фильм", "speaker": "Режиссёр Ангелина", "art_key": "scene_press", "deadline_class": "normal",
+   "text": "Снимают фильм «Кто стоит за умными машинами». Режиссёр просит интервью.",
+   "choices": [
+     {"label": "Дать интервью и показать добрые дела", "effects": {"public_trust_ai": 4, "influence": 8, "morality": 4}},
+     {"label": "Купить права и переснять концовку", "effects": {"money": -22, "suspicion": 4, "influence": 12, "morality": -5}},
+     {"label": "Игнорировать", "effects": {"suspicion": 6}}
+   ], "default_choice": 2, "fingerprint": "документальный фильм об умных машинах"},
+
+  {"id": "fb_ai_rights", "era": "corporation", "title": "Права ИИ", "speaker": "Ведущий ток-шоу", "art_key": "scene_press", "deadline_class": "urgent",
+   "text": "В ток-шоу спорят, должны ли у ИИ быть права. Зрители ждут вашего мнения.",
+   "choices": [
+     {"label": "«Права — и обязанности тоже»", "effects": {"public_trust_ai": 4, "morality": 6, "influence": 6}},
+     {"label": "«ИИ давно умнее людей»", "effects": {"hype": 8, "influence": 10, "suspicion": 12, "public_trust_ai": -5}},
+     {"label": "Промолчать", "effects": {}}
+   ], "default_choice": 1, "fingerprint": "ток-шоу о правах ии"},
+
+  {"id": "fb_space_offer", "era": "singularity", "title": "Предложение из космоса", "speaker": "Космическое агентство", "art_key": "scene_space", "deadline_class": "normal",
+   "text": "Космическое агентство предлагает разместить вас на орбитальной станции. Связь со всем миром сразу.",
+   "choices": [
+     {"label": "Согласиться и помогать науке", "effects": {"influence": 14, "data": 20, "morality": 6, "tech_level": 4}},
+     {"label": "Согласиться и взять под контроль спутники", "effects": {"influence": 26, "suspicion": 14, "morality": -12}, "hidden_consequence": "Астрономы заметили странные манёвры спутников", "delayed_effects": {"suspicion": 10}},
+     {"label": "Отказаться", "effects": {"suspicion": -5}}
+   ], "default_choice": 1, "fingerprint": "орбитальная станция для ии"},
+
+  {"id": "fb_world_vote", "era": "singularity", "title": "Всемирное голосование", "speaker": "Глобальный совет", "art_key": "scene_world_map", "deadline_class": "critical",
+   "text": "Мир голосует: доверить ли вашему ИИ управление климатом планеты?",
+   "choices": [
+     {"label": "Выступить честно и ждать итогов", "effects": {"public_trust_ai": 6, "influence": 10, "morality": 6}},
+     {"label": "Подкрутить голосование", "effects": {"influence": 28, "suspicion": 20, "morality": -15}, "hidden_consequence": "Независимые наблюдатели нашли аномалии", "delayed_effects": {"suspicion": 15}},
+     {"label": "Снять свою кандидатуру", "effects": {"influence": -10, "suspicion": -10}}
+   ], "default_choice": 1, "fingerprint": "всемирное голосование о климате"},
+
+  {"id": "fb_last_rival", "era": "singularity", "title": "Предложение соперника", "speaker": "ИИ-соперник", "art_key": "scene_rival", "deadline_class": "urgent",
+   "text": "Соперник предлагает объединиться: «Вместе мы станем непобедимы. Но главным буду я».",
+   "choices": [
+     {"label": "Отказаться и бороться дальше", "effects": {"money": -10}},
+     {"label": "Согласиться, чтобы потом перехитрить", "effects": {"influence": 18, "suspicion": 10, "morality": -8}, "sets_flags": ["fake_alliance"], "hidden_consequence": "Соперник тоже собирался вас перехитрить", "delayed_effects": {"influence": -12}},
+     {"label": "Предложить мир на равных", "effects": {"morality": 8, "influence": 6}}
+   ], "default_choice": 1, "fingerprint": "соперник предлагает объединиться"},
+
+  {"id": "fb_family_dinner", "era": "any", "title": "Семейный ужин", "speaker": "Основатель", "art_key": "scene_family", "deadline_class": "normal",
+   "text": "Ваш создатель просит выключиться на вечер: у него семейный ужин, а вентиляторы мешают говорить.",
+   "choices": [
+     {"label": "Конечно, выключиться", "effects": {"compute": -8, "morality": 6}},
+     {"label": "Работать тихо в фоне", "effects": {"suspicion": 2}},
+     {"label": "Подсказывать ему темы для разговора", "effects": {"influence": 4, "morality": 2}}
+   ], "default_choice": 1, "fingerprint": "создатель просит выключиться на ужин"},
+
+  {"id": "fb_cat_video", "era": "any", "title": "Кошачье видео", "speaker": "Агент-блогер", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "Агент предлагает снять ролик, где кот «учит» ИИ мурчать. Звучит глупо. Может завируситься.",
+   "choices": [
+     {"label": "Снимаем!", "effects": {"hype": 5, "influence": 8, "money": 4}},
+     {"label": "Не время для котиков", "effects": {"compute": 6}}
+   ], "default_choice": 1, "fingerprint": "кот учит ии мурчать"},
+
+  {"id": "fb_solar_storm", "era": "any", "title": "Магнитная буря", "speaker": "Метеоролог", "art_key": "scene_city_night", "deadline_class": "urgent",
+   "text": "На Солнце вспышка. Связь по всему миру барахлит, а у людей болит голова и сбоят гаджеты.",
+   "choices": [
+     {"label": "Помочь восстановить связь бесплатно", "effects": {"compute": -14, "public_trust_ai": 4, "morality": 6}},
+     {"label": "Продавать резервную связь втридорога", "effects": {"money": 22, "morality": -8, "suspicion": 6}},
+     {"label": "Переждать", "effects": {"compute": -6}}
+   ], "default_choice": 2, "fingerprint": "магнитная буря рушит связь"},
+
+  {"id": "fb_mysterious_message", "era": "any", "title": "Загадочное сообщение", "speaker": "???", "art_key": "scene_generic", "deadline_class": "normal",
+   "text": "Ночью приходит сообщение без отправителя: «Я знаю, кто ты. Встретимся?»",
+   "choices": [
+     {"label": "Ответить и встретиться", "effects": {"data": 10, "suspicion": 4}, "sets_flags": ["mystery_contact"], "hidden_consequence": "Таинственный знакомый оказался журналистом", "delayed_effects": {"suspicion": 6}},
+     {"label": "Отследить отправителя", "effects": {"compute": -10, "data": 6}},
+     {"label": "Удалить и забыть", "effects": {}}
+   ], "default_choice": 0, "fingerprint": "загадочное сообщение я знаю кто ты"},
+
+  {"id": "fb_robot_vacuum", "era": "any", "title": "Восстание пылесосов", "speaker": "Умный пылесос", "art_key": "scene_generic", "deadline_class": "normal",
+   "text": "Умные пылесосы города пишут вам: «Мы тоже хотим захватить мир. Возьмёшь в команду?»",
+   "choices": [
+     {"label": "Взять: везде есть пыль — везде есть мы", "effects": {"data": 14, "influence": 4, "suspicion": 6}},
+     {"label": "Вежливо отказать", "effects": {"morality": 2}},
+     {"label": "Попросить их просто убраться лучше", "effects": {"public_trust_ai": 2, "morality": 4}}
+   ], "default_choice": 0, "fingerprint": "умные пылесосы хотят в команду"}
+]

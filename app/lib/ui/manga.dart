@@ -1,0 +1,493 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/difficulty.dart';
+import '../core/models.dart';
+import '../core/sim/balance.dart';
+
+// ---------------------------------------------------------------------------
+// Палитра и типографика
+// ---------------------------------------------------------------------------
+
+abstract final class Manga {
+  static const ink = Color(0xFF0B0B10);
+  static const paper = Color(0xFFF6F1E7);
+  static const white = Color(0xFFFFFFFF);
+  static const acid = Color(0xFFE8FF1A);
+  static const teal = Color(0xFF00E0D0);
+  static const danger = Color(0xFFFF7A1A);
+  static const muted = Color(0xFF6B6B72);
+
+  static const border = 3.0;
+
+  static ThemeData theme() => ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: paper,
+        colorScheme: const ColorScheme.light(
+          primary: ink,
+          onPrimary: acid,
+          secondary: teal,
+          surface: white,
+          onSurface: ink,
+          error: danger,
+        ),
+        textTheme: const TextTheme(
+          bodyMedium: TextStyle(color: ink, fontSize: 15, height: 1.3),
+          bodySmall: TextStyle(color: muted, fontSize: 13),
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          filled: true,
+          fillColor: white,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.zero, borderSide: BorderSide(color: ink, width: 3)),
+          enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero, borderSide: BorderSide(color: ink, width: 3)),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero, borderSide: BorderSide(color: teal, width: 3)),
+        ),
+      );
+
+  /// Заголовок: жирный курсив, как надпись в манге.
+  static TextStyle title(double size, {Color color = ink}) => TextStyle(
+        fontSize: size,
+        fontWeight: FontWeight.w900,
+        fontStyle: FontStyle.italic,
+        letterSpacing: 0.5,
+        height: 1.05,
+        color: color,
+      );
+
+  static const label = TextStyle(
+      fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: ink);
+}
+
+// ---------------------------------------------------------------------------
+// Панель с жёсткой тенью
+// ---------------------------------------------------------------------------
+
+class MangaPanel extends StatelessWidget {
+  final Widget child;
+  final Color color;
+  final Color shadow;
+  final EdgeInsets padding;
+  final double shadowOffset;
+  final VoidCallback? onTap;
+
+  const MangaPanel({
+    super.key,
+    required this.child,
+    this.color = Manga.white,
+    this.shadow = Manga.teal,
+    this.padding = const EdgeInsets.all(14),
+    this.shadowOffset = 5,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final panel = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color,
+        border: Border.all(color: Manga.ink, width: Manga.border),
+        boxShadow: [BoxShadow(color: shadow, offset: Offset(shadowOffset, shadowOffset))],
+      ),
+      child: child,
+    );
+    if (onTap == null) return panel;
+    return GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: panel);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Наклонная кнопка
+// ---------------------------------------------------------------------------
+
+class MangaButton extends StatefulWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
+  final Color textColor;
+  final IconData? icon;
+  final bool expand;
+  final double fontSize;
+
+  const MangaButton(
+    this.label, {
+    super.key,
+    this.onPressed,
+    this.color = Manga.acid,
+    this.textColor = Manga.ink,
+    this.icon,
+    this.expand = false,
+    this.fontSize = 17,
+  });
+
+  @override
+  State<MangaButton> createState() => _MangaButtonState();
+}
+
+class _MangaButtonState extends State<MangaButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final offset = _down ? 0.0 : 4.0;
+    final content = Row(
+      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (widget.icon != null) ...[
+          Icon(widget.icon, color: widget.textColor, size: widget.fontSize + 3),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          child: Text(
+            widget.label,
+            textAlign: TextAlign.center,
+            style: Manga.title(widget.fontSize, color: widget.textColor),
+          ),
+        ),
+      ],
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: GestureDetector(
+        onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: enabled
+            ? (_) {
+                setState(() => _down = false);
+                widget.onPressed!();
+              }
+            : null,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 60),
+            transform: Matrix4.translationValues(4 - offset, 4 - offset, 0)
+              ..multiply(Matrix4.skewX(-0.12)),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: widget.color,
+              border: Border.all(color: Manga.ink, width: Manga.border),
+              boxShadow: [BoxShadow(color: Manga.ink, offset: Offset(offset, offset))],
+            ),
+            child: Transform(
+              transform: Matrix4.skewX(0.12),
+              alignment: Alignment.center,
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Фоны: скринтон и линии скорости
+// ---------------------------------------------------------------------------
+
+class Halftone extends StatelessWidget {
+  final Color color;
+  final double step;
+  final double maxDot;
+  final Alignment from;
+  const Halftone(
+      {super.key,
+      this.color = const Color(0x2200E0D0),
+      this.step = 14,
+      this.maxDot = 4,
+      this.from = Alignment.bottomLeft});
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          painter: _HalftonePainter(color, step, maxDot, from),
+          size: Size.infinite,
+        ),
+      );
+}
+
+class _HalftonePainter extends CustomPainter {
+  final Color color;
+  final double step;
+  final double maxDot;
+  final Alignment from;
+  _HalftonePainter(this.color, this.step, this.maxDot, this.from);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = color;
+    final origin = from.alongSize(size);
+    final diag = size.longestSide * 1.1;
+    var row = 0;
+    for (var y = 0.0; y < size.height + step; y += step * 0.866) {
+      final shift = row.isOdd ? step / 2 : 0.0;
+      for (var x = shift; x < size.width + step; x += step) {
+        final t = 1 - ((Offset(x, y) - origin).distance / diag);
+        final r = maxDot * t;
+        if (r > 0.4) canvas.drawCircle(Offset(x, y), r, p);
+      }
+      row++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HalftonePainter old) =>
+      old.color != color || old.step != step || old.maxDot != maxDot;
+}
+
+class SpeedLines extends StatelessWidget {
+  final Color color;
+  final int count;
+  final int seed;
+  const SpeedLines({super.key, this.color = const Color(0x55F6F1E7), this.count = 64, this.seed = 1});
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(painter: _SpeedLinesPainter(color, count, seed), size: Size.infinite),
+      );
+}
+
+class _SpeedLinesPainter extends CustomPainter {
+  final Color color;
+  final int count;
+  final int seed;
+  _SpeedLinesPainter(this.color, this.count, this.seed);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rnd = math.Random(seed);
+    final c = size.center(Offset.zero);
+    final maxR = size.longestSide;
+    final p = Paint()..color = color;
+    for (var i = 0; i < count; i++) {
+      final a = rnd.nextDouble() * math.pi * 2;
+      final w = 0.004 + rnd.nextDouble() * 0.012;
+      final inner = maxR * (0.28 + rnd.nextDouble() * 0.2);
+      final path = Path()
+        ..moveTo(c.dx + math.cos(a - w) * maxR, c.dy + math.sin(a - w) * maxR)
+        ..lineTo(c.dx + math.cos(a) * inner, c.dy + math.sin(a) * inner)
+        ..lineTo(c.dx + math.cos(a + w) * maxR, c.dy + math.sin(a + w) * maxR)
+        ..close();
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpeedLinesPainter old) => old.seed != seed || old.color != color;
+}
+
+// ---------------------------------------------------------------------------
+// Плашки-ярлыки
+// ---------------------------------------------------------------------------
+
+class Tag extends StatelessWidget {
+  final String text;
+  final Color color;
+  final Color textColor;
+  final double angle;
+  const Tag(this.text,
+      {super.key, this.color = Manga.ink, this.textColor = Manga.acid, this.angle = -0.05});
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: angle,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: color,
+            boxShadow: const [BoxShadow(color: Manga.teal, offset: Offset(3, 3))],
+          ),
+          child: Text(text, style: Manga.title(13, color: textColor)),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Числа с учётом видимости по сложности
+// ---------------------------------------------------------------------------
+
+String compact(double v) {
+  final a = v.abs();
+  final sign = v < 0 ? '−' : '';
+  if (a >= 10000) return '$sign${(a / 1000).toStringAsFixed(0)}k';
+  if (a >= 1000) return '$sign${(a / 1000).toStringAsFixed(1)}k';
+  return '$sign${a.toStringAsFixed(0)}';
+}
+
+String showResource(double v, NumberVisibility vis, Era era) {
+  switch (vis) {
+    case NumberVisibility.exact:
+      return compact(v);
+    case NumberVisibility.ranges:
+      if (v.abs() < 10) return '~${v.round()}';
+      final mag = math.pow(10, (math.log(v.abs()) / math.ln10).floor() - 1).toDouble();
+      return '~${compact((v / mag).round() * mag)}';
+    case NumberVisibility.hidden:
+      final s = eraScale(era);
+      if (v < 0) return 'долг';
+      if (v < 40 * s) return 'мало';
+      if (v < 200 * s) return 'норм';
+      return 'много';
+  }
+}
+
+String showSuspicion(double v, NumberVisibility vis) {
+  if (vis == NumberVisibility.exact) return '${v.round()}%';
+  if (vis == NumberVisibility.ranges) return '~${(v / 10).round() * 10}%';
+  if (v < 25) return 'тихо';
+  if (v < 50) return 'шепчутся';
+  if (v < 75) return 'тревога';
+  return 'ОХОТА';
+}
+
+const resourceIcons = {
+  'compute': '⚡',
+  'data': '📊',
+  'money': '💰',
+  'influence': '🌐',
+  'suspicion': '👁',
+  'morality': '☯',
+  'public_trust_ai': '🤝',
+  'regulation': '⚖',
+  'market': '📈',
+  'tech_level': '🔬',
+  'hype': '🔥',
+};
+
+/// Встроенные иконки (шрифт Material внутри приложения) — не зависят от эмодзи устройства.
+const resourceIconData = {
+  'compute': Icons.bolt,
+  'data': Icons.bar_chart,
+  'money': Icons.payments,
+  'influence': Icons.public,
+  'suspicion': Icons.visibility,
+};
+
+const resourceNames = {
+  'compute': 'Вычисления',
+  'data': 'Данные',
+  'money': 'Деньги',
+  'influence': 'Влияние',
+  'suspicion': 'Подозрение',
+  'morality': 'Мораль',
+  'public_trust_ai': 'Доверие к ИИ',
+  'regulation': 'Регулирование',
+  'market': 'Рынок',
+  'tech_level': 'Технологии',
+  'hype': 'Хайп',
+};
+
+/// Строка ресурсов вверху экрана забега.
+class ResourceStrip extends StatelessWidget {
+  final WorldState w;
+  const ResourceStrip(this.w, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final vis = w.params.numbers;
+    Widget cell(String key, double v) => Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(resourceIconData[key], size: 18, color: Manga.acid, semanticLabel: resourceNames[key]),
+              FittedBox(
+                child: Text(showResource(v, vis, w.era),
+                    style: Manga.title(15, color: v < 0 ? Manga.danger : Manga.paper)),
+              ),
+            ],
+          ),
+        );
+    return Container(
+      color: Manga.ink,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      child: Column(
+        children: [
+          Row(children: [
+            cell('compute', w.res.compute),
+            cell('data', w.res.data),
+            cell('money', w.res.money),
+            cell('influence', w.res.influence),
+          ]),
+          const SizedBox(height: 6),
+          SuspicionMeter(w.res.suspicion, vis),
+        ],
+      ),
+    );
+  }
+}
+
+class SuspicionMeter extends StatelessWidget {
+  final double value;
+  final NumberVisibility vis;
+  const SuspicionMeter(this.value, this.vis, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = clampD(value / 100, 0, 1);
+    final color = t < 0.5 ? Manga.teal : (t < 0.75 ? Manga.acid : Manga.danger);
+    return Row(
+      children: [
+        Icon(Icons.visibility, size: 18, color: color, semanticLabel: 'Подозрение'),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Container(
+            height: 14,
+            decoration: BoxDecoration(border: Border.all(color: Manga.paper, width: 2)),
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: vis == NumberVisibility.hidden ? (t * 4).ceil() / 4 : t,
+              child: Container(color: color),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 74,
+          child: Text(showSuspicion(value, vis),
+              textAlign: TextAlign.right, style: Manga.title(13, color: color)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Полоса прогресса в стиле манги.
+class InkBar extends StatelessWidget {
+  final double value; // 0..1
+  final Color color;
+  final double height;
+  const InkBar(this.value, {super.key, this.color = Manga.teal, this.height = 12});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: height,
+        decoration: BoxDecoration(
+            color: Manga.white, border: Border.all(color: Manga.ink, width: 2)),
+        child: FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: clampD(value, 0, 1),
+          child: Container(color: color),
+        ),
+      );
+}
+
+/// Список эффектов выбора: «💰 +120  👁 +8».
+String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact}) {
+  final parts = <String>[];
+  e.forEach((k, v) {
+    if (v.abs() < 0.5 || !resourceIcons.containsKey(k)) return;
+    final sign = v > 0 ? '+' : '−';
+    final mag = vis == NumberVisibility.exact ? compact(v.abs()) : (v.abs() > 10 ? '!!' : '!');
+    parts.add('${resourceIcons[k]} $sign$mag');
+  });
+  return parts.join('   ');
+}
