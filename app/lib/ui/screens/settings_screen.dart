@@ -17,8 +17,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _checking = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     _url = TextEditingController(text: GameScope.read(context).profile.serverUrl);
   }
 
@@ -103,6 +103,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     content: Text(ok ? 'Уведомления включены' : 'Уведомления не разрешены')));
               }),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+            const SizedBox(height: 12),
+            MangaButton(
+              'ТОЧНОЕ ВРЕМЯ НАПОМИНАНИЙ',
+              color: Manga.paper,
+              onPressed: () async {
+                final exact = await game.notifications.requestPreciseTiming();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(exact
+                      ? 'Точное время разрешено системой'
+                      : 'Android выбирает время доставки самостоятельно'),
+                ));
+              },
+            ),
+          ],
           if (kDebugMode && game.world != null) ...[
             const SizedBox(height: 28),
             Text('ОТЛАДКА', style: Manga.label),

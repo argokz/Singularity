@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/sim/contracts.dart';
 import '../../main.dart';
 import '../manga.dart';
 
 class FeedTab extends StatelessWidget {
-  const FeedTab({super.key});
+  final ValueChanged<String> onOpenDecision;
+
+  const FeedTab({super.key, required this.onOpenDecision});
 
   static const _icons = {
     LogKind.info: '•',
@@ -23,9 +26,28 @@ class FeedTab extends StatelessWidget {
     final w = game.world!;
     final news = game.news.where((n) => w.appliedNews.contains(n.id)).toList();
     final log = w.log.reversed.take(150).toList();
+    final queue = [...w.pending]
+      ..sort((a, b) => a.minutesLeft.compareTo(b.minutesLeft));
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (queue.isNotEmpty) ...[
+          Text('РЕШЕНИЯ', style: Manga.label),
+          const SizedBox(height: 6),
+          for (final decision in queue)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(decision.event.title, style: Manga.title(16)),
+              subtitle: Text(
+                'Осталось ${game.minutesLeft(decision).ceil()} активных мин.',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onOpenDecision(decision.event.id),
+            ),
+          const Divider(height: 24),
+        ],
+        _ContractPanel(w),
+        const SizedBox(height: 16),
         Text('МИРОВАЯ ЛЕНТА', style: Manga.label),
         const SizedBox(height: 8),
         if (news.isEmpty)
@@ -43,10 +65,15 @@ class FeedTab extends StatelessWidget {
                 children: [
                   Text(n.headline, style: Manga.title(16)),
                   const SizedBox(height: 4),
-                  Text('Основано на реальной новости от ${n.date}',
-                      style: const TextStyle(fontSize: 12, color: Manga.muted)),
+                  Text(
+                    'Основано на реальной новости от ${n.date}',
+                    style: const TextStyle(fontSize: 12, color: Manga.muted),
+                  ),
                   if (n.effects.isNotEmpty)
-                    Text(describeEffects(n.effects), style: const TextStyle(fontSize: 13)),
+                    Text(
+                      describeEffects(n.effects),
+                      style: const TextStyle(fontSize: 13),
+                    ),
                 ],
               ),
             ),
@@ -62,21 +89,94 @@ class FeedTab extends StatelessWidget {
               children: [
                 SizedBox(
                   width: 40,
-                  child: Text('${l.tick}', style: const TextStyle(color: Manga.muted, fontSize: 12)),
+                  child: Text(
+                    '${l.tick}',
+                    style: const TextStyle(color: Manga.muted, fontSize: 12),
+                  ),
                 ),
                 Text(_icons[l.kind]!, style: const TextStyle(fontSize: 14)),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(l.text,
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: l.kind == LogKind.info ? FontWeight.w400 : FontWeight.w700,
-                          color: l.kind == LogKind.bad ? Manga.danger : Manga.ink)),
+                  child: Text(
+                    l.text,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: l.kind == LogKind.info
+                          ? FontWeight.w400
+                          : FontWeight.w700,
+                      color: l.kind == LogKind.bad ? Manga.danger : Manga.ink,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ContractPanel extends StatelessWidget {
+  final WorldState world;
+
+  const _ContractPanel(this.world);
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = GameScope.of(context);
+    final active = world.contract;
+    final contract = active ?? contractOffer(world);
+    final slot = contractSlot(world);
+    return MangaPanel(
+      shadow: Manga.pulse,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            active == null ? 'КОНТРАКТЫ' : 'АКТИВНЫЙ КОНТРАКТ',
+            style: Manga.label,
+          ),
+          const SizedBox(height: 8),
+          if (contract == null)
+            const Text(
+              'Новое предложение появится после обновления контрактов.',
+            )
+          else ...[
+            Text(contractSponsor(contract.kind), style: Manga.title(18)),
+            const SizedBox(height: 6),
+            Text(contractGoal(world, contract)),
+            const SizedBox(height: 6),
+            Text(
+              'Награда: ${contract.reward.round()} кредитов. '
+              'За просрочку: +${contractPenalty(world).toStringAsFixed(1)} п. п. подозрения.',
+            ),
+            const SizedBox(height: 8),
+            if (active == null) ...[
+              Text(
+                'Срок после принятия: ${contract.deadline - world.tick} тик.',
+              ),
+              const SizedBox(height: 10),
+              MangaButton(
+                'ПРИНЯТЬ',
+                onPressed: () async {
+                  final result = await controller.takeContract(slot, contract);
+                  if (!result.ok && context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(result.message)));
+                  }
+                },
+              ),
+            ] else ...[
+              InkBar(contractProgress(world, contract) / contract.target),
+              const SizedBox(height: 6),
+              Text(
+                'Прогресс ${contractProgress(world, contract).round()}/${contract.target.round()} · '
+                'осталось ${contract.deadline - world.tick} тик.',
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }

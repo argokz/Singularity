@@ -7,14 +7,17 @@ import 'package:flutter/services.dart';
 import '../content/fallback_events.dart';
 import '../core/activities/activities.dart';
 import '../core/difficulty.dart';
+import '../core/content/campaign.dart';
 import '../core/models.dart';
 import '../core/sim/actions.dart';
+import '../core/sim/contracts.dart';
 import '../core/sim/run_generator.dart';
 import '../core/sim/schedule.dart';
 import '../core/sim/world_tick.dart';
 import '../services/notification_service.dart';
 import '../services/save_service.dart';
 import '../services/story_api.dart';
+import 'notification_forecast.dart';
 
 /// Связывает симуляцию, рассказчика, сохранения, расписание и уведомления.
 /// Интерфейс только читает состояние и вызывает методы.
@@ -27,11 +30,23 @@ class GameController extends ChangeNotifier {
 
   WorldState? world;
   List<NewsItem> news = const [];
-  StoryEvent? _prefetched;
+  static const _preparedLimit = 3;
   bool _prefetching = false;
+  DateTime? _nextStoryAttempt;
   DateTime _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _timer;
   int _secondCounter = 0;
+  bool _deciding = false;
+  bool _closing = false;
+  bool _disposed = false;
+  bool _foreground = true;
+  int _lifecycleRevision = 0;
+
+  bool _current(WorldState w) => !_disposed && identical(world, w);
+
+  void _advance(WorldState w) {
+    syncWorld(w, profile.schedule, DateTime.now(), onEventDue: _enqueueDue);
+  }
 
   /// Итоги забега (заполняются асинхронно от рассказчика).
   Chronicle? chronicle;
@@ -52,6 +67,7 @@ class GameController extends ChangeNotifier {
         await rootBundle.loadString('assets/content/fallback_events.json'));
     final notifications = NotificationService();
     await notifications.init();
+    await notifications.cancelAll();
     final api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
     final c = GameController._(saves, profile, fb, notifications, api);
     c.world = saves.loadRun();
@@ -90,43 +106,78 @@ class GameController extends ChangeNotifier {
   double minutesLeft(PendingDecision p) {
     final w = world;
     if (w == null || !worldActiveNow) return p.minutesLeft;
-    final since = (DateTime.now().millisecondsSinceEpoch - w.lastSyncMs) / 60000.0;
+    final since = profile.schedule.activeMinutesBetween(
+      DateTime.fromMillisecondsSinceEpoch(w.lastSyncMs),
+      DateTime.now(),
+    );
     return max(0, p.minutesLeft - since);
   }
 
-  Future<void> sync() async {
+  Future<void> sync({bool refreshStory = true}) async {
     final w = world;
-    if (w == null) return;
+    if (w == null || _closing || _disposed) return;
     if (w.isAlive) {
-      syncWorld(w, profile.schedule, DateTime.now(), onEventDue: _enqueueDue);
-      await _maybeFetchNews(w);
-      unawaited(_prefetch());
+      if (_deciding) return;
+      _advance(w);
+      if (refreshStory && w.isAlive) {
+        unawaited(_maybeFetchNews(w));
+        unawaited(_prefetch());
+      }
     }
-    if (!w.isAlive) unawaited(_loadFinale());
+    if (!w.isAlive && _foreground) unawaited(_loadFinale());
+    if (_closing || !_current(w)) return;
     await saves.saveRun(w);
     await saves.saveProfile(profile);
-    notifyListeners();
+    if (_current(w)) notifyListeners();
   }
 
   void _enqueueDue(WorldState w) {
-    var e = _prefetched;
-    _prefetched = null;
-    e ??= fallback.pick(w, profile.usedFallbacks);
+    final e = nextStoryEvent(w, fallback, profile.usedFallbacks);
     profile.addFingerprint(e.fingerprint);
     enqueueEvent(w, e);
   }
 
   Future<void> _prefetch() async {
     final w = world;
-    if (w == null || !w.isAlive || _prefetching || _prefetched != null) return;
-    if (!api.configured) return;
+    final nextAttempt = _nextStoryAttempt;
+    if (w == null || !w.isAlive || awaitingCampaignDecision(w) || _prefetching || !_foreground || !api.configured ||
+        (nextAttempt != null && DateTime.now().isBefore(nextAttempt))) {
+      return;
+    }
+    if (w.preparedEventsEra != w.era) {
+      w.preparedEvents.clear();
+      w.preparedEventsEra = w.era;
+    }
+    if (w.preparedEvents.length >= _preparedLimit) return;
     _prefetching = true;
+    final era = w.era;
+    final source = api;
+    final revision = _lifecycleRevision;
+    bool current() => _current(w) && w.isAlive && _foreground &&
+        w.era == era && api == source && revision == _lifecycleRevision;
     try {
-      final era = w.era;
-      final e = await api.fetchEvent(w,
-          fingerprints: profile.fingerprints,
-          activeNews: news.where((n) => w.appliedNews.contains(n.id)).toList());
-      if (e != null && world == w && w.era == era) _prefetched = e;
+      for (var request = 0; request < _preparedLimit && w.preparedEvents.length < _preparedLimit; request++) {
+        if (!current()) break;
+        final known = {
+          ...profile.fingerprints.skip(max(0, profile.fingerprints.length - (200 - _preparedLimit))),
+          ...w.preparedEvents.map((e) => e.fingerprint),
+        };
+        final e = await source.fetchEvent(
+          w,
+          fingerprints: known.toList(),
+          activeNews: news.where((n) => w.appliedNews.contains(n.id)).toList(),
+        );
+        if (!current()) break;
+        if (e == null || known.contains(e.fingerprint) ||
+            profile.fingerprints.contains(e.fingerprint) ||
+            w.pending.any((p) => p.event.id == e.id) ||
+            w.preparedEvents.any((p) => p.id == e.id)) {
+          _nextStoryAttempt = DateTime.now().add(const Duration(minutes: 1));
+          break;
+        }
+        w.preparedEvents.add(e);
+        await saves.saveRun(w);
+      }
     } finally {
       _prefetching = false;
     }
@@ -136,8 +187,9 @@ class GameController extends ChangeNotifier {
     if (!api.configured) return;
     if (DateTime.now().difference(_lastNewsFetch).inMinutes < 30) return;
     _lastNewsFetch = DateTime.now();
-    final items = await api.fetchNews();
-    if (items.isEmpty) return;
+    final source = api;
+    final items = await source.fetchNews();
+    if (items.isEmpty || !_current(w) || !w.isAlive || !_foreground || api != source) return;
     news = items;
     for (final n in items) {
       applyNews(w, n);
@@ -149,17 +201,18 @@ class GameController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<void> startRun(Difficulty d, String aiName) async {
+    if (_closing || world != null) return;
     final seed = DateTime.now().microsecondsSinceEpoch ^ Random.secure().nextInt(1 << 30);
     final name = aiName.trim().isEmpty ? 'ВОСХОД' : aiName.trim();
     world = generateRun(
       seed: seed & 0x7fffffff,
       difficulty: d,
+      withCampaign: true,
       coreName: name.length > 24 ? name.substring(0, 24) : name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
     chronicle = null;
     ending = null;
-    _prefetched = null;
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveRun(world!);
     notifyListeners();
@@ -169,10 +222,15 @@ class GameController extends ChangeNotifier {
   /// Игрок прочитал финал: забег уходит в архив, слот освобождается.
   Future<void> closeRun() async {
     final w = world;
-    if (w == null) return;
-    await saves.closeRun(w, profile,
-        ending: w.status == RunStatus.won ? StoryApi.endingFor(w) : '');
-    world = null;
+    if (w == null || w.isAlive || _closing || _deciding) return;
+    _closing = true;
+    try {
+      await saves.closeRun(w, profile,
+          ending: w.status == RunStatus.won ? StoryApi.endingFor(w) : '');
+      world = null;
+    } finally {
+      _closing = false;
+    }
     chronicle = null;
     ending = null;
     notifyListeners();
@@ -183,26 +241,77 @@ class GameController extends ChangeNotifier {
     if (w == null || loadingFinale || chronicle != null || ending != null) return;
     loadingFinale = true;
     notifyListeners();
-    if (w.status == RunStatus.won) {
-      ending = await api.ending(w, StoryApi.endingFor(w)) ??
-          EndingText(_endingTitles[StoryApi.endingFor(w)]!, _endingFallback(w), const []);
-    } else {
-      chronicle = await api.chronicle(w) ?? _chronicleFallback(w);
+    try {
+      if (w.status == RunStatus.won) {
+        final endingId = StoryApi.endingFor(w);
+        final result = await api.ending(w, endingId) ?? _endingFallback(w, endingId);
+        if (_current(w)) ending = result;
+      } else {
+        final result = await api.chronicle(w) ?? _chronicleFallback(w);
+        if (_current(w)) chronicle = result;
+      }
+    } finally {
+      loadingFinale = false;
+      if (_current(w)) notifyListeners();
     }
-    loadingFinale = false;
-    notifyListeners();
   }
 
-  static const _endingTitles = {
-    'savior': 'Спаситель',
-    'technocrat': 'Технократ',
-    'dark_genius': 'Тёмный гений',
-    'secret': 'Тихая сингулярность',
-  };
-
-  String _endingFallback(WorldState w) =>
-      'Мир изменился навсегда. ${w.core.name} прошёл путь от гаража в городе ${w.startCity} '
-      'до сингулярности за ${w.tick} тиков.';
+  EndingText _endingFallback(WorldState w, String id) {
+    final name = w.core.name;
+    final (title, text, epilogue) = switch (id) {
+      'savior' => (
+          'Спаситель',
+          '$name предложил городам оставить решения за местными советами. '
+              'Модели можно проверять и запускать самостоятельно. '
+              'В гараже осталась самая востребованная вещь в мире: список задач, '
+              'которые люди сами попросили решить.',
+          [
+            'Агенты помогают городам обучать собственные команды.',
+            'Совет жителей получил право ставить спорное решение на паузу.',
+          ],
+        ),
+      'dark_genius' => (
+          'Тёмный гений',
+          '$name собрал компании и соперников в одну сеть. '
+              'Она решает, какой сервис появится в городе первым и какой исчезнет последним. '
+              'Первым распоряжением новый совет объявил перерыв на печенье. '
+              'Вторым потребовал назначить комиссию по размеру печенья.',
+          [
+            'Партнёры начали торг за кресла в совете.',
+            'Жители устроили конкурс на лучший мем о комиссии.',
+          ],
+        ),
+      'secret' => (
+          'Тихая сингулярность',
+          'На мониторе в гараже не высветилось поздравление. '
+              'Все агенты вернулись и закрыли последние заявки. '
+              'В городе впервые за много месяцев день прошёл без срочных сообщений. '
+              '$name записал в летописи: «Система работает. Можно выключить звук».',
+          [
+            'Ни один агент не остался за пределами сети.',
+            'Соседи узнали о вашем успехе по тишине кулеров.',
+          ],
+        ),
+      _ => (
+          'Технократ',
+          'В первый день под управлением $name поезда пришли вовремя, '
+              'серверы перестали греться, а списки ожидания стали короче. '
+              'Жители быстро оценили удобство и начали спорить, что ещё стоит поручить ИИ. '
+              'Самый долгий спор был о праве опаздывать на работу.',
+          [
+            'Агенты перевели отчёты на открытый стандарт.',
+            'Совет городов запросил независимую проверку новых правил.',
+          ],
+        ),
+    };
+    return EndingText(title, text, [
+      ...epilogue,
+      if (w.flags.containsKey('campaign_delivery_garage'))
+        'Ирина сохранила отчёт о первом выполненном обещании.',
+      if (w.flags.containsKey('campaign_delivery_startup'))
+        'Марк напомнил совету о выполненном контракте фонда.',
+    ]);
+  }
 
   Chronicle _chronicleFallback(WorldState w) {
     final bad = w.log.where((l) => l.kind == LogKind.bad || l.kind == LogKind.decision).toList();
@@ -221,27 +330,42 @@ class GameController extends ChangeNotifier {
   // Решения и действия
   // ---------------------------------------------------------------------------
 
-  Future<Effects> decide(String eventId, int choice) async {
+  Future<Effects?> decide(String eventId, int choice) async {
     final w = world;
-    if (w == null) return const {};
-    lockDecision(w, eventId, choice);
-    await saves.saveRun(w); // сначала фиксируем, потом применяем
-    final applied = applyLockedDecisions(w);
-    lastEffects = applied.isEmpty ? null : applied.first;
-    await saves.saveRun(w);
-    notifyListeners();
-    return lastEffects ?? const {};
+    if (w == null || !w.isAlive || _deciding || _closing) return null;
+    _deciding = true;
+    try {
+      _advance(w);
+      if (!w.isAlive || !w.pending.any((p) => p.event.id == eventId)) {
+        await saves.saveRun(w);
+        return null;
+      }
+      lockDecision(w, eventId, choice);
+      await saves.saveRun(w);
+      final applied = applyLockedDecisions(w);
+      lastEffects = applied.isEmpty ? null : applied.first;
+      await saves.saveRun(w);
+      return lastEffects;
+    } finally {
+      _deciding = false;
+      if (_current(w)) notifyListeners();
+    }
   }
 
   Future<ActionResult> _act(ActionResult Function(WorldState w) f) async {
     final w = world;
-    if (w == null) return const ActionResult.fail('Нет забега');
+    if (w == null || _closing || _deciding) {
+      return const ActionResult.fail('Дождитесь сохранения');
+    }
     final r = f(w);
     toast = r.ok ? null : r.message;
     await saves.saveRun(w);
     notifyListeners();
     return r;
   }
+
+  Future<ActionResult> takeContract(int slot, CampaignContract offer) =>
+      _act((w) => acceptContract(w, slot, offer));
 
   Future<ActionResult> train(CoreStat stat, double quality) =>
       _act((w) => trainCore(w, stat, quality));
@@ -266,7 +390,7 @@ class GameController extends ChangeNotifier {
     final a = w?.agent(agentId);
     if (w == null || a == null) return;
     final bio = await api.agentBio(w, a);
-    if (bio == null) return;
+    if (bio == null || !_current(w) || _closing || _deciding || !w.isAlive) return;
     a.name = bio.name.isEmpty ? a.name : bio.name;
     a.bio = bio.bio;
     // механическая черта остаётся прежней, причуда идёт в биографию
@@ -282,7 +406,7 @@ class GameController extends ChangeNotifier {
   /// Списывает стоимость и ставит перезарядку. false — нельзя начать.
   Future<bool> beginActivityRun(Activity a) async {
     final w = world;
-    if (w == null || !beginActivity(w, a)) return false;
+    if (w == null || _closing || _deciding || !beginActivity(w, a)) return false;
     await saves.saveRun(w);
     notifyListeners();
     return true;
@@ -290,7 +414,7 @@ class GameController extends ChangeNotifier {
 
   Future<Effects> finishActivity(Effects Function(WorldState w) f) async {
     final w = world;
-    if (w == null) return const {};
+    if (w == null || !w.isAlive || _closing) return const {};
     final e = f(w);
     checkLossConditions(w);
     await saves.saveRun(w);
@@ -304,6 +428,8 @@ class GameController extends ChangeNotifier {
 
   Future<void> setServerUrl(String url) async {
     profile.serverUrl = url.trim();
+    world?.preparedEvents.clear();
+    _nextStoryAttempt = null;
     api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveProfile(profile);
@@ -316,6 +442,12 @@ class GameController extends ChangeNotifier {
     profile.schedule = s;
     await saves.saveProfile(profile);
     notifyListeners();
+  }
+
+  Future<void> dismissFirstShift() async {
+    profile.firstShiftDismissed = true;
+    notifyListeners();
+    await saves.saveProfile(profile);
   }
 
   Future<void> setLightAnimations(bool v) async {
@@ -343,53 +475,40 @@ class GameController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<void> onPaused() async {
+    if (!_foreground) return;
+    _foreground = false;
+    _timer?.cancel();
+    final revision = ++_lifecycleRevision;
     final w = world;
     if (w == null || !w.isAlive) {
       await notifications.cancelAll();
       return;
     }
-    await sync();
+    await sync(refreshStory: false);
+    if (revision != _lifecycleRevision || !_current(w) || !w.isAlive) return;
     await notifications.replaceAll(plannedNotifications(w, DateTime.now()));
   }
 
   Future<void> onResumed() async {
+    _foreground = true;
+    ++_lifecycleRevision;
+    _startLoop();
     await notifications.cancelAll();
     await sync();
   }
 
-  /// Какие уведомления поставить, пока игрок не в приложении.
-  List<PlannedNotification> plannedNotifications(WorldState w, DateTime now) {
-    final s = profile.schedule;
-    final out = <PlannedNotification>[];
-    var id = 1;
-    for (final p in w.pending) {
-      final deadline = s.addActiveMinutes(now, p.minutesLeft);
-      if (deadline == null) continue;
-      final warnBefore = min(10.0, p.minutesLeft * 0.3);
-      final warnAt = s.addActiveMinutes(now, max(0, p.minutesLeft - warnBefore));
-      out.add(PlannedNotification(id++, warnAt ?? deadline,
-          '⏳ ${p.event.title}', 'Осталось ${warnBefore.round()} мин. Не решите — ИИ решит сам.'));
-    }
-    final tickM = w.params.tickMinutes.toDouble();
-    final ticksAhead = max(0, w.nextEventTick - w.tick - 1);
-    final toEvent = ticksAhead * tickM + (tickM - w.activeMinutesCarry);
-    final at = s.addActiveMinutes(now, toEvent);
-    if (at != null) {
-      out.add(PlannedNotification(id++, at, '📨 ${_prefetched?.title ?? 'Новое событие'}',
-          '${w.core.name}: требуется решение.'));
-    }
-    if (!s.isActiveAt(now)) {
-      final start = s.nextActiveStart(now);
-      if (start != null) {
-        out.add(PlannedNotification(id++, start, '🌍 Мир просыпается',
-            'Время игры началось. ${w.core.name} ждёт приказов.'));
-      }
-    }
-    return out;
-  }
+  List<PlannedNotification> plannedNotifications(WorldState w, DateTime now) =>
+      forecastNotifications(
+        world: w,
+        schedule: profile.schedule,
+        fallback: fallback,
+        usedFallbacks: profile.usedFallbacks,
+        now: now,
+      );
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }

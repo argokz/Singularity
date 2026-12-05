@@ -28,13 +28,19 @@ class _SingularityAppState extends State<SingularityApp> {
   void initState() {
     super.initState();
     GameController.create().then((g) {
+      if (!mounted) {
+        g.dispose();
+        return;
+      }
       _lifecycle = AppLifecycleListener(
         onPause: g.onPaused,
         onHide: g.onPaused,
         onResume: g.onResumed,
       );
       setState(() => _game = g);
-    }, onError: (Object e) => setState(() => _error = e));
+    }, onError: (Object e) {
+      if (mounted) setState(() => _error = e);
+    });
   }
 
   @override

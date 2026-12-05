@@ -1,7 +1,10 @@
 import '../content/world_content.dart';
+import '../content/campaign.dart';
 import '../difficulty.dart';
 import '../models.dart';
 import '../rng.dart';
+import 'actions.dart';
+import 'balance.dart';
 
 /// Создаёт новый забег. Один и тот же seed даёт один и тот же мир.
 WorldState generateRun({
@@ -9,6 +12,7 @@ WorldState generateRun({
   required Difficulty difficulty,
   String coreName = 'ВОСХОД',
   int nowMs = 0,
+  bool withCampaign = false,
 }) {
   final rng = Rng(seed);
   final p = difficulty.params;
@@ -115,6 +119,12 @@ WorldState generateRun({
       '$city, гараж. Основатель — ${founder.title}. Ядро «$coreName» включено.');
   w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
       LogKind.good);
+  if (withCampaign) {
+    w.flags[campaignFlag] = 0;
+    final opening = campaignEvent(w);
+    if (opening != null) enqueueEvent(w, eventToGameUnits(opening, w.era));
+    w.nextEventTick = 3;
+  }
   return w;
 }
 

@@ -12,7 +12,7 @@ void main() {
   final fb = FallbackEvents.parse(File('assets/content/fallback_events.json').readAsStringSync());
 
   test('набор разбирается и корректен', () {
-    expect(fb.length, greaterThanOrEqualTo(20));
+    expect(fb.length, greaterThanOrEqualTo(60));
     final w = generateRun(seed: 1, difficulty: Difficulty.engineer);
     final used = <String>{};
     for (var i = 0; i < fb.length; i++) {
@@ -35,6 +35,19 @@ void main() {
         }
       }
     }
+  });
+
+  test('процедурные дилеммы сохраняют разнообразие между забегами', () {
+    final procedural = FallbackEvents.parse('[]');
+    final used = <String>{'fb_first_client'};
+    final titles = <String>{};
+    for (var seed = 0; seed < 120; seed++) {
+      final w = generateRun(seed: seed, difficulty: Difficulty.engineer);
+      final event = procedural.pick(w, used);
+      expect(titles.add(event.title), isTrue);
+      expect(event.choices.length, 2);
+    }
+    expect(used, contains('fb_first_client'));
   });
 
   test('событие встаёт в очередь в момент созревания, даже без игрока', () {

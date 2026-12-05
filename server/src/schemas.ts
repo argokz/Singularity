@@ -244,6 +244,7 @@ export const NewsOutput = z.strictObject({
     z.strictObject({
       headline: z.string(),
       source: z.string(),
+      source_url: z.string().max(500).nullable().default(null),
       date: z.string(),
       category: NewsCategory,
       effects: z.strictObject({

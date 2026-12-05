@@ -26,9 +26,12 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
 
   static const _details = {
     Difficulty.intern: 'Решения ждут час. Видно, к чему ведёт выбор. Одно предупреждение перед отключением.',
-    Difficulty.engineer: 'Полчаса на решение. Все числа видны. Соперники не дремлют.',
-    Difficulty.architect: '15 минут на решение. Числа примерные. Соперники агрессивны.',
-    Difficulty.singularity: '5 минут на решение. Чисел нет — только ощущения. Новости бьют вдвое.',
+    Difficulty.engineer:
+        'Полчаса на решение. Все числа видны. Соперники не дремлют.',
+    Difficulty.architect:
+        '15 минут на решение. Числа примерные. Соперники агрессивны.',
+    Difficulty.singularity:
+        '5 минут на решение. Чисел нет — только ощущения. Новости бьют вдвое.',
   };
 
   @override
@@ -45,7 +48,33 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
       appBar: AppBar(
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
-        title: Text('НАСКОЛЬКО ВЫ ХРАБРЫ?', style: Manga.title(20, color: Manga.acid)),
+        title: Text(
+          'НАСКОЛЬКО ВЫ ХРАБРЫ?',
+          style: Manga.title(20, color: Manga.acid),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: ColoredBox(
+          color: Manga.paper,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(19, 8, 22, 14),
+            child: MangaButton(
+              hasRun ? 'ЗАБЕГ УЖЕ ИДЁТ' : 'ВКЛЮЧИТЬ ЯДРО',
+              expand: true,
+              fontSize: 22,
+              icon: Icons.bolt,
+              onPressed: hasRun
+                  ? null
+                  : () async {
+                      await game.startRun(_picked, _name.text);
+                      if (context.mounted) {
+                        Navigator.of(context).popUntil((r) => r.isFirst);
+                      }
+                    },
+            ),
+          ),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -57,18 +86,36 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
               onTap: () => setState(() => _picked = d),
               child: Row(
                 children: [
-                  AiOrb(size: 72, mood: _moods[d]!, animate: _picked == d),
+                  AiOrb(
+                    size: 72,
+                    mood: _moods[d]!,
+                    animate:
+                        _picked == d &&
+                        !game.profile.lightAnimations &&
+                        !MediaQuery.disableAnimationsOf(context),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(d.params.title.toUpperCase(), style: Manga.title(20)),
+                        Text(
+                          d.params.title.toUpperCase(),
+                          style: Manga.title(20),
+                        ),
                         const SizedBox(height: 2),
-                        Text('«${d.params.tagline}»',
-                            style: const TextStyle(fontStyle: FontStyle.italic, fontWeight: FontWeight.w700)),
+                        Text(
+                          '«${d.params.tagline}»',
+                          style: const TextStyle(
+                            fontStyle: FontStyle.italic,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 4),
-                        Text(_details[d]!, style: const TextStyle(fontSize: 13)),
+                        Text(
+                          _details[d]!,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ],
                     ),
                   ),
@@ -91,19 +138,6 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             'Смерть навсегда на любой сложности. Отменить решение нельзя: '
             'проиграли — начнёте в совсем другом мире.',
             style: TextStyle(fontSize: 13, color: Manga.muted),
-          ),
-          const SizedBox(height: 18),
-          MangaButton(
-            hasRun ? 'ЗАБЕГ УЖЕ ИДЁТ' : 'ВКЛЮЧИТЬ ЯДРО',
-            expand: true,
-            fontSize: 22,
-            icon: Icons.bolt,
-            onPressed: hasRun
-                ? null
-                : () async {
-                    await game.startRun(_picked, _name.text);
-                    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-                  },
           ),
         ],
       ),

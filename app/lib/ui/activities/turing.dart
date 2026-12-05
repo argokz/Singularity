@@ -26,6 +26,9 @@ class _TuringScreenState extends State<TuringScreen> {
   int? _picked;
   bool _loading = true;
   Effects? _result;
+  bool _finishing = false;
+  bool _aborted = false;
+  double _average = 0;
 
   @override
   void initState() {
@@ -54,7 +57,7 @@ class _TuringScreenState extends State<TuringScreen> {
       _judge ??= rng.pick(_judges);
       r = TuringRound(_judge!.$1, _judge!.$2, q.question, opts, best);
     }
-    if (!mounted) return;
+    if (!mounted || _finishing || _aborted) return;
     setState(() {
       _current = r;
       _asked.add(r!.question);
@@ -78,14 +81,25 @@ class _TuringScreenState extends State<TuringScreen> {
           : 'Так-так… Слишком гладко для человека.';
 
   Future<void> _next() async {
+    if (_finishing || _loading) return;
     if (_round + 1 >= _rounds) {
-      final avg = _scores.reduce((a, b) => a + b) / _scores.length;
-      final e = await GameScope.read(context).finishActivity((w) => finishTuring(w, humanlike: avg));
-      if (mounted) setState(() => _result = e);
+      await _finish(aborted: false);
       return;
     }
     _round++;
     await _load();
+  }
+
+  Future<void> _finish({required bool aborted}) async {
+    if (_finishing || _result != null) return;
+    setState(() {
+      _finishing = true;
+      _aborted = aborted;
+      _average = aborted ? 0 : _scores.reduce((a, b) => a + b) / _scores.length;
+    });
+    final effects = await GameScope.read(context)
+        .finishActivity((w) => finishTuring(w, humanlike: _average));
+    if (mounted) setState(() => _result = effects);
   }
 
   @override
@@ -93,11 +107,21 @@ class _TuringScreenState extends State<TuringScreen> {
     final r = _current;
     return PopScope(
       canPop: _result != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish(aborted: true);
+      },
       child: Scaffold(
         backgroundColor: Manga.ink,
         appBar: AppBar(
           automaticallyImplyLeading: false,
           backgroundColor: Manga.ink,
+          actions: [
+            if (_result == null)
+              TextButton(
+                onPressed: _finishing ? null : () => _finish(aborted: true),
+                child: const Text('Прервать', style: TextStyle(color: Manga.paper)),
+              ),
+          ],
           title: Text('ТЕСТ ТЬЮРИНГА · ${_round + 1}/$_rounds', style: Manga.title(18, color: Manga.acid)),
         ),
         body: SafeArea(
@@ -106,10 +130,10 @@ class _TuringScreenState extends State<TuringScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: ActivityResult(
-                      headline: (_scores.reduce((a, b) => a + b) / _scores.length) >= 60 ? 'ЧЕЛОВЕК!' : 'МАШИНА?!',
-                      subtitle: 'Средняя «человечность»: ${(_scores.reduce((a, b) => a + b) / _scores.length).round()}%',
+                      headline: _aborted ? 'ПРЕРВАНО' : (_average >= 60 ? 'ЧЕЛОВЕК!' : 'МАШИНА?!'),
+                      subtitle: _aborted ? 'Попытка засчитана как провал.' : 'Средняя «человечность»: ${_average.round()}%',
                       effects: _result!,
-                      good: (_scores.reduce((a, b) => a + b) / _scores.length) >= 60,
+                      good: _average >= 60,
                     ),
                   ),
                 )
@@ -134,7 +158,7 @@ class _TuringScreenState extends State<TuringScreen> {
                                 : i == _picked
                                     ? (r.options[i].humanlike >= 60 ? Manga.teal : Manga.danger)
                                     : const Color(0xFF8A8A90),
-                            onPressed: _picked == null
+                            onPressed: !_finishing && _picked == null
                                 ? () => setState(() {
                                       _picked = i;
                                       _scores.add(r.options[i].humanlike);
@@ -154,7 +178,7 @@ class _TuringScreenState extends State<TuringScreen> {
                           ),
                           const SizedBox(height: 16),
                           MangaButton(_round + 1 >= _rounds ? 'ИТОГ' : 'СЛЕДУЮЩИЙ ВОПРОС',
-                              expand: true, onPressed: _next),
+                              expand: true, onPressed: _finishing ? null : _next),
                         ],
                       ],
                     ),

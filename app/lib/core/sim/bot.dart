@@ -1,8 +1,10 @@
 import '../content/world_content.dart';
+import '../content/campaign.dart';
 import '../difficulty.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart';
+import 'balance.dart';
 import 'missions.dart';
 import 'run_generator.dart';
 import 'world_tick.dart';
@@ -225,7 +227,8 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
 
   while (w.isAlive && w.tick < maxTicks) {
     while (w.eventsDue > 0) {
-      enqueueEvent(w, syntheticEvent(w, rng));
+      final chapter = campaignEvent(w);
+      enqueueEvent(w, chapter == null ? syntheticEvent(w, rng) : eventToGameUnits(chapter, w.era));
     }
     track('events', () => bot.decide(w, rng));
     track('actions', () => bot.act(w, rng));
@@ -240,5 +243,5 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
 }
 
 /// Удобный конструктор забега для бота.
-WorldState Function(int) runFactory(Difficulty difficulty) =>
-    (seed) => generateRun(seed: seed, difficulty: difficulty);
+WorldState Function(int) runFactory(Difficulty difficulty, {bool withCampaign = false}) =>
+    (seed) => generateRun(seed: seed, difficulty: difficulty, withCampaign: withCampaign);

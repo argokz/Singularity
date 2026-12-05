@@ -2,10 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voskhod/main.dart';
+import 'package:voskhod/ui/tabs/map_tab.dart';
 
 Future<void> waitFor(WidgetTester t, Finder f, {int tries = 40}) async {
   for (var i = 0; i < tries; i++) {
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await t.pump(const Duration(milliseconds: 50));
     if (f.evaluate().isNotEmpty) return;
   }
@@ -27,7 +30,11 @@ void main() {
     expect(find.text('ИНЖЕНЕР'), findsOneWidget);
 
     final start = find.text('ВКЛЮЧИТЬ ЯДРО');
-    await t.scrollUntilVisible(start, 300, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(
+      start,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     await t.ensureVisible(start);
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(start);
@@ -40,6 +47,32 @@ void main() {
     }
     expect(find.text('АРХИТЕКТОР'), findsNothing);
 
+    await waitFor(t, find.text('ВОПРОС ЭПОХИ'));
+    expect(find.text('Договор на салфетке'), findsWidgets);
+    final deadlinePreview = find.textContaining(
+      'Если срок истечёт: Обменять скидку',
+    );
+    await t.scrollUntilVisible(
+      deadlinePreview,
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(deadlinePreview, findsOneWidget);
+    final selection = find.text('Дать жителям право проверять пилот');
+    await t.scrollUntilVisible(
+      selection,
+      170,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await Scrollable.ensureVisible(t.element(selection), alignment: 0.5);
+    await t.pump(const Duration(milliseconds: 200));
+    await t.tap(selection);
+    await waitFor(t, find.text('РЕШЕНО!'));
+    await t.tap(find.text('ДАЛЬШЕ'));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+
     // вкладка агентов и найм
     await t.tap(find.text('Агенты'));
     await t.pump(const Duration(milliseconds: 100));
@@ -50,6 +83,36 @@ void main() {
     }
     await t.tap(find.text('Хакер'));
     await waitFor(t, find.text('Хакер-1'));
+
+    await t.tap(find.text('Карта'));
+    await t.pump(const Duration(milliseconds: 100));
+    final game = GameScope.read(t.element(find.byType(MapTab)));
+    final region = game.world!.regions.first;
+    final pin = find.byTooltip('${region.name}: ${region.control.round()}%');
+    await t.tap(pin);
+    await waitFor(t, find.text('ОТПРАВИТЬ АГЕНТА'));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Штаб: ${game.world!.startCity}'), findsOneWidget);
+    await t.tap(find.text('ОТПРАВИТЬ АГЕНТА'));
+    await waitFor(t, find.text('КОГО ОТПРАВИТЬ?'));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.tap(find.text('Хакер-1'));
+    await waitFor(t, find.text('Хакер-1: ЗАДАНИЕ'));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.tap(find.text(region.name).hitTestable().last);
+    await waitFor(t, find.text('Заданий в пути: 1'));
+
+    await t.tap(find.text('Лента'));
+    await waitFor(t, find.text('КОНТРАКТЫ'));
+    await t.tap(find.text('ПРИНЯТЬ'));
+    await waitFor(t, find.text('АКТИВНЫЙ КОНТРАКТ'));
+    expect(game.world!.contract, isNotNull);
 
     // демонтируем приложение, чтобы остановить таймеры контроллера
     await t.pumpWidget(const SizedBox());

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../content/world_content.dart';
 import '../models.dart';
+import '../content/campaign.dart';
 import '../rng.dart';
 import 'balance.dart';
 
@@ -88,6 +89,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
             LogKind.good);
     }
     w.res.suspicion += info.suspicionOnSuccess * susMult;
+    recordCampaignDelivery(w, contract: false);
     a.xp += 1;
     a.loyalty = clampD(a.loyalty + 3, 0, 100);
     if (a.xp >= a.level * 3) {

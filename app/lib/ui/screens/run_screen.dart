@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/content/campaign.dart';
 import '../../core/sim/run_generator.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -39,9 +40,12 @@ class _RunScreenState extends State<RunScreen> {
     if (_cardOpen || !mounted) return;
     _shown.add(eventId);
     _cardOpen = true;
+    final reducedMotion = GameScope.read(context).profile.lightAnimations ||
+        MediaQuery.disableAnimationsOf(context);
     await Navigator.of(context).push(PageRouteBuilder(
       opaque: false,
-      transitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: reducedMotion ? Duration.zero : const Duration(milliseconds: 220),
+      reverseTransitionDuration: reducedMotion ? Duration.zero : const Duration(milliseconds: 180),
       pageBuilder: (_, _, _) => EventCardScreen(eventId: eventId),
       transitionsBuilder: (_, a, _, child) => FadeTransition(
         opacity: a,
@@ -60,7 +64,7 @@ class _RunScreenState extends State<RunScreen> {
       CoreTab(light: light),
       const AgentsTab(),
       const MapTab(),
-      const FeedTab(),
+      FeedTab(onOpenDecision: _open),
     ];
     return Scaffold(
       body: SafeArea(
@@ -107,7 +111,8 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Tag('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}'),
+                  Tag('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}',
+                      color: Manga.pulse, textColor: Manga.white),
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
@@ -119,6 +124,10 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ]),
+                if (w.flags.containsKey(campaignFlag)) ...[
+                  const SizedBox(height: 6),
+                  Text(campaignChapter(w.era), style: Manga.title(15)),
+                ],
                 const SizedBox(height: 8),
                 Row(children: [
                   const Icon(Icons.flag, size: 18),
@@ -134,6 +143,12 @@ class _Header extends StatelessWidget {
                   Text('${(progress * 100).round()}% · $left тик.',
                       style: Manga.title(13, color: left < 5 ? Manga.danger : Manga.ink)),
                 ]),
+                if (progress >= 1 && awaitingCampaignDecision(w))
+                  const Padding(
+                    padding: EdgeInsets.only(top: 5),
+                    child: Text('Для перехода решите сюжетный вопрос.',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
               ],
             ),
           ),
@@ -159,27 +174,32 @@ class _PendingBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
-    final p = game.world!.pending.first;
+    final queue = [...game.world!.pending]..sort((a, b) => a.minutesLeft.compareTo(b.minutesLeft));
+    final p = queue.first;
     final m = game.minutesLeft(p);
     final mm = m.floor();
     final ss = ((m - mm) * 60).floor();
+    final foreground = m < 3 ? Manga.white : Manga.ink;
     return GestureDetector(
       onTap: () => onOpen(p.event.id),
       child: Container(
-        color: Manga.acid,
+        decoration: BoxDecoration(
+          color: m < 3 ? Manga.pulse : Manga.acid,
+          border: const Border(bottom: BorderSide(color: Manga.ink, width: 2)),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            const Icon(Icons.mark_email_unread, size: 22),
+            Icon(Icons.mark_email_unread, size: 22, color: foreground),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(p.event.title,
-                  overflow: TextOverflow.ellipsis, style: Manga.title(16)),
+              child: Text(queue.length > 1 ? '${p.event.title} (+${queue.length - 1})' : p.event.title,
+                  overflow: TextOverflow.ellipsis, style: Manga.title(16, color: foreground)),
             ),
             Text('${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}',
-                style: Manga.title(18, color: m < 3 ? Manga.danger : Manga.ink)),
+                style: Manga.title(18, color: foreground)),
             const SizedBox(width: 6),
-            const Icon(Icons.chevron_right),
+            Icon(Icons.chevron_right, color: foreground),
           ],
         ),
       ),
@@ -205,7 +225,7 @@ class _BottomBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
         color: Manga.ink,
-        border: Border(top: BorderSide(color: Manga.teal, width: 3)),
+        border: Border(top: BorderSide(color: Manga.pulse, width: 3)),
       ),
       child: SafeArea(
         top: false,
@@ -222,7 +242,15 @@ class _BottomBar extends StatelessWidget {
                     onTap: () => onTap(i),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      color: index == i ? Manga.acid : Colors.transparent,
+                      decoration: BoxDecoration(
+                        color: index == i ? Manga.acid : Colors.transparent,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: index == i ? Manga.teal : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

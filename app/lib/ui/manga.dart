@@ -17,6 +17,8 @@ abstract final class Manga {
   static const acid = Color(0xFFE8FF1A);
   static const teal = Color(0xFF00E0D0);
   static const danger = Color(0xFFFF7A1A);
+  static const pulse = Color(0xFFB91849);
+  static const graphite = Color(0xFF211D2C);
   static const muted = Color(0xFF6B6B72);
 
   static const border = 3.0;
@@ -31,6 +33,11 @@ abstract final class Manga {
           surface: white,
           onSurface: ink,
           error: danger,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: ink,
+          foregroundColor: paper,
+          surfaceTintColor: Colors.transparent,
         ),
         textTheme: const TextTheme(
           bodyMedium: TextStyle(color: ink, fontSize: 15, height: 1.3),
@@ -194,6 +201,49 @@ class _MangaButtonState extends State<MangaButton> {
 // Фоны: скринтон и линии скорости
 // ---------------------------------------------------------------------------
 
+/// Короткое появление кадра с одной диагональной границей раскрытия.
+class ComicReveal extends StatelessWidget {
+  final Widget child;
+  final bool animate;
+
+  const ComicReveal({super.key, required this.child, this.animate = true});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!animate || MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      child: RepaintBoundary(child: child),
+      builder: (_, progress, art) => progress == 1
+          ? art!
+          : ClipPath(clipper: _ComicRevealClipper(progress), child: art),
+    );
+  }
+}
+
+class _ComicRevealClipper extends CustomClipper<Path> {
+  final double progress;
+
+  const _ComicRevealClipper(this.progress);
+
+  @override
+  Path getClip(Size size) {
+    final edge = (size.width + 20) * progress;
+    return Path()
+      ..moveTo(0, 0)
+      ..lineTo(edge, 0)
+      ..lineTo(edge - 20, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _ComicRevealClipper oldClipper) =>
+      oldClipper.progress != progress;
+}
+
 class Halftone extends StatelessWidget {
   final Color color;
   final double step;
@@ -241,7 +291,7 @@ class _HalftonePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HalftonePainter old) =>
-      old.color != color || old.step != step || old.maxDot != maxDot;
+      old.color != color || old.step != step || old.maxDot != maxDot || old.from != from;
 }
 
 class SpeedLines extends StatelessWidget {
@@ -407,8 +457,8 @@ class ResourceStrip extends StatelessWidget {
           ),
         );
     return Container(
-      color: Manga.ink,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      color: Manga.graphite,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
         children: [
           Row(children: [

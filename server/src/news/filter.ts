@@ -113,7 +113,31 @@ function clampEffect(v: number): number {
   return Math.max(-10, Math.min(10, Math.round(v)));
 }
 
-export function newsId(date: string, headline: string): string {
+function canonicalSource(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+      return null;
+    }
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
+    const host = url.hostname.replace(/^www\./, "");
+    const path = url.pathname.replace(/\/+$/, "");
+    return path || url.search ? `${host}${path}${url.search}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export function newsId(date: string, headline: string, sourceUrl: string | null = null): string {
+  const source = canonicalSource(sourceUrl);
+  if (source) {
+    const hash = createHash("sha256").update(source).digest("hex").slice(0, 16);
+    return `news-source-${hash}`;
+  }
   const hash = createHash("sha256").update(`${date}|${normalizeText(headline)}`).digest("hex").slice(0, 12);
   return `news-${date.replaceAll("-", "")}-${hash}`;
 }
@@ -122,11 +146,13 @@ export function newsId(date: string, headline: string): string {
  * Отсеивает запрещённые темы, мат, настоящие имена и битые даты, ограничивает
  * эффекты ±10 и выдаёт не больше 15 новостей с постоянными id.
  */
-export function prepareNews(items: NewsOutput["items"], now = new Date()): FilterReport {
+export function prepareNews(items: readonly (Omit<NewsOutput["items"][number], "source_url"> & { source_url?: string | null })[], now = new Date()): FilterReport {
   const kept: PreparedNews[] = [];
   const dropped: FilterReport["dropped"] = [];
   const seen = new Set<string>();
-  const tomorrow = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const seenIds = new Set<string>();
+  const today = now.toISOString().slice(0, 10);
+  const oldest = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
 
   for (const item of items) {
     const headline = item.headline.trim().slice(0, 160);
@@ -135,7 +161,7 @@ export function prepareNews(items: NewsOutput["items"], now = new Date()): Filte
     const reject = (reason: string) => dropped.push({ headline, reason });
 
     if (!headline) { reject("empty"); continue; }
-    if (!DATE_RE.test(item.date) || Number.isNaN(Date.parse(item.date)) || item.date > tomorrow) {
+    if (!DATE_RE.test(item.date) || Number.isNaN(Date.parse(item.date)) || item.date > today || item.date < oldest) {
       reject(`bad_date:${item.date}`);
       continue;
     }
@@ -146,15 +172,17 @@ export function prepareNews(items: NewsOutput["items"], now = new Date()): Filte
     const name = realPersonName(headline);
     if (name) { reject(`real_name:${name}`); continue; }
     const key = normalizeText(headline);
-    if (seen.has(key)) { reject("duplicate"); continue; }
+    const id = newsId(item.date, headline, item.source_url ?? null);
+    if (seen.has(key) || seenIds.has(id)) { reject("duplicate"); continue; }
     seen.add(key);
+    seenIds.add(id);
 
     const effects: Record<string, number> = {};
     for (const k of GLOBAL_KEYS) {
       const v = clampEffect(item.effects[k]);
       if (v !== 0) effects[k] = v;
     }
-    kept.push({ id: newsId(item.date, headline), headline, source, date: item.date, category: item.category, effects });
+    kept.push({ id, headline, source, date: item.date, category: item.category, effects });
     if (kept.length >= MAX_ITEMS) break;
   }
   return { kept, dropped };

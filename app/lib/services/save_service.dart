@@ -71,6 +71,7 @@ class Profile {
   final Set<String> endings;
   final List<RunRecord> history;
   bool lightAnimations;
+  bool firstShiftDismissed;
 
   Profile({
     required this.deviceId,
@@ -81,6 +82,7 @@ class Profile {
     Set<String>? endings,
     List<RunRecord>? history,
     this.lightAnimations = false,
+    this.firstShiftDismissed = false,
   })  : fingerprints = fingerprints ?? [],
         usedFallbacks = usedFallbacks ?? {},
         endings = endings ?? {},
@@ -106,6 +108,7 @@ class Profile {
         'endings': endings.toList(),
         'history': history.map((h) => h.toJson()).toList(),
         'lightAnimations': lightAnimations,
+        'firstShiftDismissed': firstShiftDismissed,
       };
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -124,6 +127,7 @@ class Profile {
             .map((e) => RunRecord.fromJson(e.cast<String, dynamic>()))
             .toList(),
         lightAnimations: j['lightAnimations'] == true,
+        firstShiftDismissed: j['firstShiftDismissed'] == true,
       );
 
   factory Profile.fresh() => Profile(deviceId: _newDeviceId());

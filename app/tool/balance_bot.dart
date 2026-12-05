@@ -20,7 +20,7 @@ void main(List<String> args) {
     suspicionDebug = {};
     var allTicks = 0;
     for (var i = 0; i < runs; i++) {
-      final r = simulateRun(1000 + i * 7919, runFactory(d), skill: skill);
+      final r = simulateRun(1000 + i * 7919, runFactory(d, withCampaign: true), skill: skill);
       if (r.status == RunStatus.won) wins++;
       if (r.status == RunStatus.lost) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
       eras[r.era] = (eras[r.era] ?? 0) + 1;

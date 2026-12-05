@@ -29,13 +29,30 @@ class AgentsTab extends StatelessWidget {
             expand: true, icon: Icons.person_add_alt_1, onPressed: () => _hireSheet(context)),
         const SizedBox(height: 16),
         if (agents.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('Пока вы одни. Агенты делают грязную (и не очень) работу в мире.',
-                textAlign: TextAlign.center),
+          MangaPanel(
+            color: Manga.graphite,
+            shadow: Manga.pulse,
+            child: Column(
+              children: [
+                LayoutBuilder(builder: (context, limits) {
+                  const gap = 4.0;
+                  final size = ((limits.maxWidth - gap * 4) / 5).clamp(1.0, 86.0);
+                  return Wrap(
+                    spacing: gap,
+                    children: [
+                      for (final cls in AgentClass.values)
+                        _AgentPortrait(cls: cls, size: size),
+                    ],
+                  );
+                }),
+                const SizedBox(height: 14),
+                const Text('Создайте первого агента, чтобы поручать задания.',
+                    textAlign: TextAlign.center, style: TextStyle(color: Manga.paper)),
+              ],
+            ),
           ),
         for (final a in agents) ...[
-          _AgentCard(a: a),
+          _AgentCard(key: ValueKey(a.id), a: a),
           const SizedBox(height: 14),
         ],
       ],
@@ -80,7 +97,7 @@ class AgentsTab extends StatelessWidget {
                             : null,
                         color: blocker == null ? Manga.white : const Color(0xFFE6E1D6),
                         child: Row(children: [
-                          Text(info.emoji, style: const TextStyle(fontSize: 30)),
+                          _AgentPortrait(cls: info.cls, size: 66),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -115,7 +132,7 @@ class AgentsTab extends StatelessWidget {
 
 class _AgentCard extends StatelessWidget {
   final Agent a;
-  const _AgentCard({required this.a});
+  const _AgentCard({super.key, required this.a});
 
   @override
   Widget build(BuildContext context) {
@@ -136,20 +153,29 @@ class _AgentCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Text(info.emoji, style: const TextStyle(fontSize: 30)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(a.name, style: Manga.title(18)),
-                    Text('${info.title} · ур. ${a.level} · ${a.trait}',
-                        style: const TextStyle(fontSize: 13)),
-                  ],
-                ),
+            ColoredBox(
+              color: Manga.graphite,
+              child: Row(
+                children: [
+                  _AgentPortrait(cls: a.cls, size: 96, animate: !game.profile.lightAnimations),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(a.name, style: Manga.title(21, color: Manga.paper)),
+                          const SizedBox(height: 4),
+                          Text('${info.title} · ур. ${a.level}',
+                              style: Manga.title(13, color: Manga.acid)),
+                          Text(a.trait, style: const TextStyle(color: Manga.paper, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ]),
+            ),
             if (a.bio.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(a.bio, style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
@@ -179,6 +205,35 @@ class _AgentCard extends StatelessWidget {
               ]),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AgentPortrait extends StatelessWidget {
+  final AgentClass cls;
+  final double size;
+  final bool animate;
+
+  const _AgentPortrait({required this.cls, required this.size, this.animate = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 384);
+    return SizedBox.square(
+      dimension: size,
+      child: ComicReveal(
+        animate: animate,
+        child: Image.asset(
+          'assets/art/agents/${cls.name}.webp',
+          fit: BoxFit.cover,
+          cacheWidth: pixels,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => const ColoredBox(
+            color: Manga.graphite,
+            child: Icon(Icons.person, color: Manga.paper),
+          ),
         ),
       ),
     );
@@ -274,7 +329,7 @@ Future<void> sendAgentToRegion(BuildContext context, String regionId) async {
         const SizedBox(height: 10),
         for (final a in idle)
           ListTile(
-            leading: Text(agentClasses[a.cls]!.emoji, style: const TextStyle(fontSize: 26)),
+            leading: _AgentPortrait(cls: a.cls, size: 44),
             title: Text(a.name, style: Manga.title(16)),
             subtitle: Text('${agentClasses[a.cls]!.title} · ур. ${a.level}'),
             onTap: () => Navigator.of(ctx).pop(a),

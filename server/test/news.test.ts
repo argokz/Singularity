@@ -82,6 +82,19 @@ describe("prepareNews", () => {
     expect(reasons).toEqual(expect.arrayContaining(["topic", "real_name", "bad_date", "duplicate", "banned"]));
   });
 
+  it("объединяет пересказы одного источника даже при разных датах и метках", () => {
+    const { kept } = prepareNews([
+      item("Гуголь показал танцующего робота", {
+        source_url: "https://www.example.com/announcements/robot/?utm_source=feed",
+      }),
+      item("Робот станцевал на презентации", {
+        date: "2026-12-01",
+        source_url: "https://example.com/announcements/robot#demo",
+      }),
+    ], NOW);
+    expect(kept).toHaveLength(1);
+  });
+
   it("не больше 15 новостей", () => {
     const many = Array.from({ length: 20 }, (_, i) => item(`Робот номер ${i} научился жонглировать`));
     expect(prepareNews(many, NOW).kept).toHaveLength(15);

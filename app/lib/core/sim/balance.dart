@@ -11,6 +11,40 @@ double eraScale(Era era) => switch (era) {
 
 const resourceKeys = {'compute', 'data', 'money', 'influence'};
 
+/// Перевод «сюжетных очков» рассказчика (сервер ограничивает ресурсы ±30)
+/// в игровые единицы: ресурсы растут вместе с экономикой эпохи.
+Effects narrativeToGame(Effects e, Era era) {
+  final s = eraScale(era);
+  return {
+    for (final entry in e.entries)
+      entry.key: resourceKeys.contains(entry.key)
+          ? entry.value * 5 * s
+          : entry.value,
+  };
+}
+
+StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
+      id: e.id,
+      title: e.title,
+      text: e.text,
+      speaker: e.speaker,
+      artKey: e.artKey,
+      deadlineClass: e.deadlineClass,
+      fingerprint: e.fingerprint,
+      defaultChoice: e.defaultChoice,
+      fromFallback: e.fromFallback,
+      choices: [
+        for (final c in e.choices)
+          Choice(
+            label: c.label,
+            effects: narrativeToGame(c.effects, era),
+            setsFlags: c.setsFlags,
+            hiddenConsequence: c.hiddenConsequence,
+            delayedEffects: narrativeToGame(c.delayedEffects, era),
+          ),
+      ],
+    );
+
 /// Ограничивает эффекты, присланные рассказчиком (Claude), чтобы ответ
 /// модели не мог сломать баланс. Неизвестные ключи отбрасываются.
 Effects clampEffects(Effects raw, DifficultyParams p, Era era) {

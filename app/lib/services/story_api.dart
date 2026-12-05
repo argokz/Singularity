@@ -5,43 +5,10 @@ import 'package:http/http.dart' as http;
 
 import '../content/art_keys.dart';
 import '../core/models.dart';
+import '../core/content/campaign.dart';
 import '../core/sim/actions.dart';
 import '../core/sim/balance.dart';
 import '../core/sim/run_generator.dart';
-
-/// Перевод «сюжетных очков» рассказчика (сервер ограничивает ресурсы ±30)
-/// в игровые единицы: ресурсы растут вместе с экономикой эпохи.
-Effects narrativeToGame(Effects e, Era era) {
-  final s = eraScale(era);
-  return {
-    for (final entry in e.entries)
-      entry.key: resourceKeys.contains(entry.key)
-          ? entry.value * 5 * s
-          : entry.value,
-  };
-}
-
-StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
-      id: e.id,
-      title: e.title,
-      text: e.text,
-      speaker: e.speaker,
-      artKey: e.artKey,
-      deadlineClass: e.deadlineClass,
-      fingerprint: e.fingerprint,
-      defaultChoice: e.defaultChoice,
-      fromFallback: e.fromFallback,
-      choices: [
-        for (final c in e.choices)
-          Choice(
-            label: c.label,
-            effects: narrativeToGame(c.effects, era),
-            setsFlags: c.setsFlags,
-            hiddenConsequence: c.hiddenConsequence,
-            delayedEffects: narrativeToGame(c.delayedEffects, era),
-          ),
-      ],
-    );
 
 class TuringOption {
   final String text;
@@ -179,6 +146,7 @@ class StoryApi {
             }
         ],
         'world_control': w.worldControl.round(),
+        'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
         'goal': describeGoal(w),
         'goal_progress': (goalProgress(w) * 100).round(),
         'ticks_left': w.goal.deadlineTick - w.tick,
@@ -342,6 +310,7 @@ class StoryApi {
         'money': w.res.money.round(),
         'hype': w.globals.hype.round(),
         'world_control': w.worldControl.round(),
+        'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
       },
     });
     if (j == null) return null;
@@ -382,6 +351,7 @@ class StoryApi {
         'public_trust_ai': w.globals.publicTrustAi.round(),
         'hype': w.globals.hype.round(),
         'world_control': w.worldControl.round(),
+        'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
       },
     });
     if (j == null) return null;
@@ -396,6 +366,8 @@ class StoryApi {
 
   /// Какая концовка у победившего забега.
   static String endingFor(WorldState w) {
+    final charter = charterEnding(w);
+    if (charter != null) return charter;
     if (w.morality >= 35) return 'savior';
     if (w.morality <= -35) return 'dark_genius';
     // Секрет: победа почти без подозрения и со всеми агентами живыми.

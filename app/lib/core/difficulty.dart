@@ -87,7 +87,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 4,
-    eraDeadlineMultiplier: 2.15,
+    eraDeadlineMultiplier: 2.40,
   ),
   Difficulty.engineer: DifficultyParams(
     title: 'Инженер',
@@ -105,7 +105,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 3,
-    eraDeadlineMultiplier: 2.0,
+    eraDeadlineMultiplier: 2.12,
   ),
   Difficulty.architect: DifficultyParams(
     title: 'Архитектор',
@@ -123,7 +123,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: false,
     numbers: NumberVisibility.ranges,
     bankruptcyGraceTicks: 2,
-    eraDeadlineMultiplier: 1.65,
+    eraDeadlineMultiplier: 1.9,
   ),
   Difficulty.singularity: DifficultyParams(
     title: 'Сингулярность',
@@ -132,16 +132,16 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     tickMinutes: 4,
     maxEffect: 22,
     startMultiplier: 0.9,
-    suspicionDecay: 0.75,
+    suspicionDecay: 1.08,
     suspicionGain: 1.1,
-    rivalAggression: 0.75,
+    rivalAggression: 0.67,
     newsMultiplier: 2.0,
     lastChanceWarning: false,
     previewEffects: false,
     hints: false,
     numbers: NumberVisibility.hidden,
     bankruptcyGraceTicks: 1,
-    eraDeadlineMultiplier: 1.45,
+    eraDeadlineMultiplier: 1.82,
   ),
 };
 

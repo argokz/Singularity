@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import '../content/world_content.dart';
+import '../content/campaign.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'balance.dart';
+import 'contracts.dart';
 import 'missions.dart';
 import 'run_generator.dart';
 
@@ -34,6 +36,7 @@ void advanceTick(WorldState w) {
   _globals(w, rng);
   _phase(w, 'echoes', () => _echoes(w));
   _events(w, rng);
+  updateContract(w);
 
   w.res.normalize();
   checkLossConditions(w);
@@ -250,8 +253,10 @@ void _echoes(WorldState w) {
 }
 
 void _events(WorldState w, Rng rng) {
-  if (w.tick < w.nextEventTick) return;
+  final reportDue = campaignReportDueThisTick(w);
+  if (w.tick < w.nextEventTick && !reportDue) return;
   w.eventsDue++;
+  if (w.tick < w.nextEventTick) return;
   // На высокой сложности события приходят чаще.
   final gap = switch (w.difficulty.index) {
     0 => rng.range(3, 4),
@@ -315,7 +320,7 @@ void _lose(WorldState w, LossReason reason) {
 
 void _checkGoal(WorldState w, Rng rng) {
   final progress = goalProgress(w);
-  if (progress >= 1) {
+  if (progress >= 1 && !awaitingCampaignDecision(w)) {
     if (w.era == Era.singularity) {
       w.status = RunStatus.won;
       w.addLog('Сингулярность достигнута. Мир изменился навсегда.', LogKind.good);
@@ -325,6 +330,9 @@ void _checkGoal(WorldState w, Rng rng) {
     w.addLog('Эпоха «${eraTitles[w.era]}» пройдена!', LogKind.good);
     w.era = next;
     w.goal = pickEraGoal(w, next, rng);
+    if (awaitingCampaignDecision(w)) {
+      w.nextEventTick = math.min(w.nextEventTick, w.tick + 1);
+    }
     w.res.money += 150 * eraScale(next);
     // Смена эпохи — новая вывеска: внимание к вам немного спадает.
     w.res.suspicion = clampD(w.res.suspicion - 10, 0, 100);

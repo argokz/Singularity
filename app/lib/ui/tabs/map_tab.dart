@@ -1,105 +1,354 @@
+import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../game/world_map.dart';
 import '../../main.dart';
 import '../manga.dart';
 import 'agents_tab.dart';
 
-/// Схематичная карта мира: регионы-плитки с долями контроля.
-/// (Анимированная карта на Flame — следующим этапом.)
-class MapTab extends StatelessWidget {
+class MapTab extends StatefulWidget {
   const MapTab({super.key});
 
-  static const _rivalColors = [Color(0xFFB04BFF), Manga.danger, Color(0xFF3D7BFF)];
+  @override
+  State<MapTab> createState() => _MapTabState();
+}
+
+class _MapTabState extends State<MapTab> {
+  WorldMapGame? _game;
 
   @override
   Widget build(BuildContext context) {
-    final game = GameScope.of(context);
-    final w = game.world!;
-    Color rivalColor(String id) {
-      final i = w.rivals.indexWhere((r) => r.id == id);
-      return _rivalColors[i < 0 ? 0 : i % _rivalColors.length];
+    final controller = GameScope.of(context);
+    final world = controller.world!;
+    final activeMissions = world.activeAgents
+        .where((a) => a.mission != null)
+        .length;
+    final animate =
+        activeMissions > 0 &&
+        !controller.profile.lightAnimations &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (animate) {
+      (_game ??= WorldMapGame(world)).snapshot = world;
+    } else {
+      _game = null;
     }
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         MangaPanel(
-          color: Manga.ink,
-          shadow: Manga.acid,
+          color: Manga.graphite,
+          shadow: Manga.pulse,
+          padding: EdgeInsets.zero,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('ВАШ МИР: ${w.worldControl.toStringAsFixed(1)}%',
-                  style: Manga.title(20, color: Manga.acid)),
-              const SizedBox(height: 8),
-              for (final r in w.rivals)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(children: [
-                    Container(width: 12, height: 12, color: rivalColor(r.id)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        r.defeated
-                            ? '${r.name} — повержен'
-                            : '${r.name} (${rivalPersonalityTitles[r.personality]}) · мир ${w.rivalWorldControl(r.id).toStringAsFixed(1)}% · сила ${r.power.round()}'
-                                '${w.tick < r.activeFrom ? ' · пока дремлет' : ''}',
-                        style: const TextStyle(color: Manga.paper, fontSize: 13),
-                      ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 13, 13, 7),
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'ВАШ МИР: ${world.worldControl.toStringAsFixed(1)}%',
+                      style: Manga.title(20, color: Manga.acid),
                     ),
-                  ]),
+                    if (activeMissions > 0)
+                      Text(
+                        'Заданий в пути: $activeMissions',
+                        style: const TextStyle(
+                          color: Manga.paper,
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
                 ),
+              ),
+              AspectRatio(
+                aspectRatio: mapSize.aspectRatio,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        IgnorePointer(
+                          child: animate
+                              ? GameWidget(game: _game!, autofocus: false)
+                              : CustomPaint(painter: _StaticMap(world)),
+                        ),
+                        for (final region in world.regions)
+                          if (mapPins[region.id] case final pin?)
+                            Positioned(
+                              left:
+                                  pin.dx /
+                                      mapSize.width *
+                                      constraints.maxWidth -
+                                  20,
+                              top:
+                                  pin.dy /
+                                      mapSize.height *
+                                      constraints.maxHeight -
+                                  20,
+                              width: 40,
+                              height: 40,
+                              child: _RegionPin(
+                                region: region,
+                                isHome: world.regions.first == region,
+                                isGoal: region.id == world.goal.param,
+                                onTap: () => _openRegion(context, region.id),
+                              ),
+                            ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(13, 5, 13, 13),
+                child: Text(
+                  'Выберите точку на карте или регион в списке.',
+                  style: TextStyle(color: Manga.paper, fontSize: 13),
+                ),
+              ),
             ],
           ),
         ),
         const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 14,
-          childAspectRatio: 1.15,
-          children: [
-            for (final r in w.regions)
-              MangaPanel(
-                padding: const EdgeInsets.all(10),
-                shadow: r.id == w.goal.param ? Manga.acid : Manga.teal,
-                onTap: () => sendAgentToRegion(context, r.id),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(r.name, maxLines: 2, style: Manga.title(14)),
-                    const Spacer(),
-                    // полоса долей: вы / соперники / свободно
-                    Container(
-                      height: 16,
-                      decoration: BoxDecoration(border: Border.all(color: Manga.ink, width: 2)),
-                      child: Row(children: [
-                        if (r.control > 0.5) Expanded(flex: r.control.round().clamp(1, 100), child: Container(color: Manga.teal)),
-                        for (final e in r.rivalControl.entries)
-                          if (e.value > 0.5)
-                            Expanded(flex: e.value.round().clamp(1, 100), child: Container(color: rivalColor(e.key))),
-                        if (r.free > 0.5) Expanded(flex: r.free.round().clamp(1, 100), child: Container(color: Manga.white)),
-                      ]),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('вы ${r.control.round()}%', style: Manga.title(16)),
-                    Text(
-                      '${r.stance >= 20 ? '🙂' : r.stance <= -20 ? '😠' : '😐'} власти · ⚖ ${r.regulation.round()}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
+        _RivalsLegend(world),
+        const SizedBox(height: 14),
+        for (final region in world.regions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: Manga.white,
+              child: ListTile(
+                shape: const Border(
+                  left: BorderSide(color: Manga.pulse, width: 3),
+                  bottom: BorderSide(color: Manga.ink, width: 1),
                 ),
+                title: Text(region.name, style: Manga.title(16)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: _ControlBar(world: world, region: region),
+                ),
+                trailing: Text(
+                  '${region.control.round()}%',
+                  style: Manga.title(16),
+                ),
+                onTap: () => _openRegion(context, region.id),
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        const Text('Нажмите на регион, чтобы отправить туда агента.',
-            textAlign: TextAlign.center, style: TextStyle(color: Manga.muted, fontSize: 13)),
-        const SizedBox(height: 24),
+            ),
+          ),
       ],
     );
+  }
+}
+
+class _StaticMap extends CustomPainter {
+  final WorldState world;
+
+  _StaticMap(this.world);
+
+  @override
+  void paint(Canvas canvas, Size size) => paintWorldMap(canvas, size, world);
+
+  @override
+  bool shouldRepaint(covariant _StaticMap oldDelegate) => true;
+}
+
+class _RegionPin extends StatelessWidget {
+  final Region region;
+  final bool isHome;
+  final bool isGoal;
+  final VoidCallback onTap;
+
+  const _RegionPin({
+    required this.region,
+    required this.isHome,
+    required this.isGoal,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isGoal
+        ? Manga.acid
+        : (region.control > 0 ? Manga.teal : Manga.paper);
+    return IconButton(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      tooltip: '${region.name}: ${region.control.round()}%',
+      onPressed: onTap,
+      icon: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: Manga.ink, width: 2),
+        ),
+        child: SizedBox.square(
+          dimension: 23,
+          child: Icon(
+            isHome ? Icons.home : (isGoal ? Icons.flag : Icons.circle),
+            size: isHome || isGoal ? 14 : 7,
+            color: Manga.ink,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RivalsLegend extends StatelessWidget {
+  final WorldState world;
+
+  const _RivalsLegend(this.world);
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 15,
+      runSpacing: 7,
+      children: [
+        const _LegendEntry(color: mapPlayer, label: 'Вы'),
+        const _LegendEntry(color: Manga.paper, label: 'Свободно'),
+        for (final rival in world.rivals)
+          Tooltip(
+            message: rival.defeated
+                ? 'Повержен'
+                : '${rivalPersonalityTitles[rival.personality]} · сила ${rival.power.round()}'
+                      '${world.tick < rival.activeFrom ? ' · пока дремлет' : ''}',
+            child: _LegendEntry(
+              color: mapRivalColor(world, rival.id),
+              label:
+                  '${rival.name} · ${world.rivalWorldControl(rival.id).toStringAsFixed(1)}%',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _LegendEntry extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _LegendEntry({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: color,
+            border: Border.all(color: Manga.ink),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(label, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+  }
+}
+
+class _ControlBar extends StatelessWidget {
+  final WorldState world;
+  final Region region;
+
+  const _ControlBar({required this.world, required this.region});
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = [
+      (Manga.teal, region.control),
+      for (final entry in region.rivalControl.entries)
+        (mapRivalColor(world, entry.key), entry.value),
+      (Manga.paper, region.free),
+    ];
+    return Semantics(
+      label:
+          'Доля игрока ${region.control.round()} процентов. '
+          'Доля соперников ${region.rivalTotal.round()} процентов',
+      child: Container(
+        height: 10,
+        decoration: BoxDecoration(border: Border.all(color: Manga.ink)),
+        child: Row(
+          children: [
+            for (final (color, share) in parts)
+              if (share > 0)
+                Expanded(
+                  flex: (share * 10).round().clamp(1, 1000),
+                  child: ColoredBox(color: color),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _openRegion(BuildContext context, String regionId) async {
+  final send = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: Manga.paper,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) {
+      final world = GameScope.of(sheet).world;
+      final region = world?.region(regionId);
+      if (world == null || region == null) return const SizedBox.shrink();
+      final missions = world.activeAgents.where(
+        (a) => a.mission?.regionId == regionId,
+      );
+      final stance = region.stance >= 20
+          ? 'дружелюбны'
+          : (region.stance <= -20 ? 'враждебны' : 'нейтральны');
+      final available = world.activeAgents.any((a) => a.isIdle);
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(region.name, style: Manga.title(25)),
+              const SizedBox(height: 10),
+              _ControlBar(world: world, region: region),
+              const SizedBox(height: 8),
+              Text(
+                'Вы ${region.control.round()}% · соперники ${region.rivalTotal.round()}% · свободно ${region.free.round()}%',
+              ),
+              Text(
+                'Власти $stance · регулирование ${region.regulation.round()}/100',
+              ),
+              if (region.id == world.regions.first.id)
+                Text('Штаб: ${world.startCity}'),
+              const SizedBox(height: 8),
+              for (final agent in missions)
+                Text(
+                  '${agent.name} · осталось ${agent.mission!.endTick - world.tick} тик.',
+                ),
+              const SizedBox(height: 16),
+              MangaButton(
+                available ? 'ОТПРАВИТЬ АГЕНТА' : 'НЕТ СВОБОДНЫХ АГЕНТОВ',
+                expand: true,
+                onPressed: available
+                    ? () => Navigator.of(sheet).pop(true)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if (send == true && context.mounted) {
+    await sendAgentToRegion(context, regionId);
   }
 }

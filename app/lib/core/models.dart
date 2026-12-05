@@ -429,6 +429,45 @@ class EraGoal {
       );
 }
 
+enum ContractKind { data, outreach, foothold }
+
+/// Принятое обязательство, включая стартовое значение для расчёта прироста.
+class CampaignContract {
+  final ContractKind kind;
+  final String regionId;
+  final int deadline;
+  final double baseline;
+  final double target;
+  final double reward;
+
+  const CampaignContract({
+    required this.kind,
+    required this.regionId,
+    required this.deadline,
+    required this.baseline,
+    required this.target,
+    required this.reward,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind.name,
+        'regionId': regionId,
+        'deadline': deadline,
+        'baseline': baseline,
+        'target': target,
+        'reward': reward,
+      };
+
+  factory CampaignContract.fromJson(Map<String, dynamic> json) => CampaignContract(
+        kind: _enum(ContractKind.values, json['kind'], ContractKind.data),
+        regionId: _s(json['regionId']),
+        deadline: _i(json['deadline']),
+        baseline: _d(json['baseline']),
+        target: _d(json['target']),
+        reward: _d(json['reward']),
+      );
+}
+
 // ---------------------------------------------------------------------------
 // События (от Claude или запасные) и решения
 // ---------------------------------------------------------------------------
@@ -693,6 +732,12 @@ class WorldState {
   /// Активности прокачки: id → тик, с которого снова доступна.
   final Map<String, int> cooldowns;
 
+  CampaignContract? contract;
+  int lastContractSlot;
+
+  Era? preparedEventsEra;
+  final List<StoryEvent> preparedEvents;
+
   WorldState({
     required this.seed,
     required this.difficulty,
@@ -726,10 +771,15 @@ class WorldState {
     this.lastSyncMs = 0,
     this.nextEventTick = 1,
     this.eventsDue = 0,
+    this.contract,
+    this.lastContractSlot = -1,
+    this.preparedEventsEra,
+    List<StoryEvent>? preparedEvents,
     Map<String, int>? locked,
     Map<String, int>? cooldowns,
   })  : locked = locked ?? {},
-        cooldowns = cooldowns ?? {};
+        cooldowns = cooldowns ?? {},
+        preparedEvents = preparedEvents ?? [];
 
   DifficultyParams get params => difficulty.params;
   bool get isAlive => status == RunStatus.alive;
@@ -808,6 +858,10 @@ class WorldState {
         'eventsDue': eventsDue,
         'locked': locked,
         'cooldowns': cooldowns,
+        'contract': contract?.toJson(),
+        'lastContractSlot': lastContractSlot,
+        'preparedEventsEra': preparedEventsEra?.name,
+        'preparedEvents': preparedEvents.map((e) => e.toJson()).toList(),
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -855,6 +909,14 @@ class WorldState {
       lastSyncMs: _i(j['lastSyncMs']),
       nextEventTick: _i(j['nextEventTick'], 1),
       eventsDue: _i(j['eventsDue']),
+      contract: j['contract'] is Map
+          ? CampaignContract.fromJson((j['contract'] as Map).cast<String, dynamic>())
+          : null,
+      lastContractSlot: _i(j['lastContractSlot'], -1),
+      preparedEventsEra: j['preparedEventsEra'] is String
+          ? _enum(Era.values, j['preparedEventsEra'], Era.garage)
+          : null,
+      preparedEvents: list('preparedEvents').map(StoryEvent.fromJson).toList(),
       locked: ((j['locked'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, _i(v))),
       cooldowns: ((j['cooldowns'] as Map?) ?? {})

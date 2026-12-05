@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models.dart';
 
 /// Шаблон региона мира. Веса в сумме дают 1.
@@ -310,7 +312,7 @@ final goalTemplates = <GoalTemplate>[
     id: 'garage_money',
     era: Era.garage,
     baseTicks: 24,
-    describe: (w, p) => 'Накопить 500 💰 на первый офис',
+    describe: (w, p) => 'Накопить 500 кредитов на первый офис',
     progress: (w, p) => _ratio(w.res.money, 500),
   ),
   GoalTemplate(
@@ -348,7 +350,7 @@ final goalTemplates = <GoalTemplate>[
     id: 'startup_influence',
     era: Era.startup,
     baseTicks: 32,
-    describe: (w, p) => 'Набрать 250 🌐 влияния',
+    describe: (w, p) => 'Набрать 250 очков влияния',
     progress: (w, p) => _ratio(w.res.influence, 250),
   ),
   GoalTemplate(
@@ -357,11 +359,11 @@ final goalTemplates = <GoalTemplate>[
     baseTicks: 34,
     chooseParam: _strongestRival,
     describe: (w, p) =>
-        'Ослабить соперника ${w.rival(p)?.name ?? ''} до силы 15',
+        'Ослабить соперника ${w.rival(p)?.name ?? ''} до силы 22',
     progress: (w, p) {
       final r = w.rival(p);
       if (r == null || r.defeated) return 1;
-      return clampD((60 - r.power) / 45, 0, 1);
+      return clampD((60 - r.power) / 38, 0, 1);
     },
   ),
   // --- Корпорация ---
@@ -392,24 +394,19 @@ final goalTemplates = <GoalTemplate>[
     id: 'sing_world',
     era: Era.singularity,
     baseTicks: 40,
-    describe: (w, p) => 'Контроль 40% всего мира',
-    progress: (w, p) => _ratio(w.worldControl, 40),
+    describe: (w, p) => 'Контроль 43% всего мира',
+    progress: (w, p) => _ratio(w.worldControl, 43),
   ),
   GoalTemplate(
     id: 'sing_rivals',
     era: Era.singularity,
     baseTicks: 42,
-    describe: (w, p) =>
-        'Ослабить всех соперников до силы 20 и держать 30% мира',
+    describe: (w, p) => 'Обойти каждого соперника и контролировать 40% мира',
     progress: (w, p) {
-      final total = w.rivals.isEmpty ? 1 : w.rivals.length;
-      var weak = 0.0;
-      for (final r in w.rivals) {
-        weak += r.defeated ? 1 : clampD((60 - r.power) / 40, 0, 1);
-      }
-      final a = weak / total;
-      final b = _ratio(w.worldControl, 30);
-      return a >= 1 && b >= 1 ? 1 : (a + b) / 2 * 0.99;
+      final leading = w.rivals.where((r) => !r.defeated).fold(
+        0.0, (best, r) => math.max(best, w.rivalWorldControl(r.id)),
+      );
+      return _ratio(w.worldControl, math.max(40, leading + 1));
     },
   ),
 ];

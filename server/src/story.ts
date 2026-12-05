@@ -158,7 +158,7 @@ export function finishEvent(
   const choices = out.choices.slice(0, 3).map((c) => ({
     label: clip(c.label, 90),
     effects: tidyEffects(c.effects),
-    sets_flags: c.sets_flags.filter((f) => FLAG_RE.test(f)).slice(0, 3),
+    sets_flags: c.sets_flags.filter((f) => FLAG_RE.test(f) && !f.startsWith("campaign_")).slice(0, 3),
     hidden_consequence: clip(c.hidden_consequence, 160),
     delayed_effects: tidyEffects(c.delayed_effects),
   }));
