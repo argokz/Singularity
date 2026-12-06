@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -112,6 +113,9 @@ class Profile {
   /// День, в который уже сыграна попытка «Мира дня».
   String dailyPlayed;
 
+  /// Рекорды мини-игр: имя активности → лучший счёт.
+  final Map<String, int> bestScores;
+
   /// Основатели, доступные в новых партиях.
   Set<String> get unlockedFounders => {
         for (final f in founderTraits)
@@ -119,6 +123,9 @@ class Profile {
       };
   bool lightAnimations;
   bool firstShiftDismissed;
+  bool musicEnabled;
+  bool soundEnabled;
+  bool hapticsEnabled;
 
   /// Пауза на конце каждого цикла в режиме «Сессия».
   bool cyclePause;
@@ -135,15 +142,20 @@ class Profile {
     List<String>? loreFound,
     this.lastHubTitle = '',
     this.dailyPlayed = '',
+    Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
     this.lightAnimations = false,
     this.firstShiftDismissed = false,
+    this.musicEnabled = true,
+    this.soundEnabled = true,
+    this.hapticsEnabled = true,
     this.cyclePause = true,
   })  : fingerprints = fingerprints ?? [],
         usedFallbacks = usedFallbacks ?? {},
         endings = endings ?? {},
         history = history ?? [],
         knownRecipes = knownRecipes ?? {},
+        bestScores = bestScores ?? {},
         loreFound = loreFound ?? [],
         lastHubLines = lastHubLines ?? [];
 
@@ -170,9 +182,13 @@ class Profile {
         'loreFound': loreFound,
         'lastHubTitle': lastHubTitle,
         'dailyPlayed': dailyPlayed,
+        'bestScores': bestScores,
         'lastHubLines': [for (final (sp, t) in lastHubLines) {'speaker': sp, 'text': t}],
         'lightAnimations': lightAnimations,
         'firstShiftDismissed': firstShiftDismissed,
+        'musicEnabled': musicEnabled,
+        'soundEnabled': soundEnabled,
+        'hapticsEnabled': hapticsEnabled,
         'cyclePause': cyclePause,
       };
 
@@ -191,6 +207,10 @@ class Profile {
         loreFound: ((j['loreFound'] as List?) ?? const []).whereType<String>().toList(),
         lastHubTitle: j['lastHubTitle'] as String? ?? '',
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
+        bestScores: {
+          for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
+            if (e.value is num) '${e.key}': (e.value as num).toInt(),
+        },
         lastHubLines: [
           for (final l in ((j['lastHubLines'] as List?) ?? const []).whereType<Map>())
             ((l['speaker'] as String?) ?? '', (l['text'] as String?) ?? ''),
@@ -201,6 +221,9 @@ class Profile {
             .toList(),
         lightAnimations: j['lightAnimations'] == true,
         firstShiftDismissed: j['firstShiftDismissed'] == true,
+        musicEnabled: j['musicEnabled'] != false,
+        soundEnabled: j['soundEnabled'] != false,
+        hapticsEnabled: j['hapticsEnabled'] != false,
         cyclePause: j['cyclePause'] != false,
       );
 
@@ -223,18 +246,43 @@ class SaveService {
   static Future<SaveService> open() async =>
       SaveService(await SharedPreferences.getInstance());
 
+  /// Сырой JSON, который не удалось прочитать, не выбрасываем: кладём рядом,
+  /// чтобы забег или наследие можно было спасти миграцией.
+  static String backupKey(String key) => '${key}_unreadable';
+
   WorldState? loadRun() {
     final raw = _prefs.getString(_runKey);
     if (raw == null) return null;
     try {
       return WorldState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
+      unawaited(_prefs.setString(backupKey(_runKey), raw));
       return null;
     }
   }
 
-  Future<void> saveRun(WorldState w) =>
-      _prefs.setString(_runKey, jsonEncode(w.toJson()));
+  // Запись идёт строго по очереди: новая просьба сохранить, пришедшая во
+  // время записи, не начинает вторую параллельную, а дописывается следом —
+  // и только самым свежим состоянием (частые сохранения склеиваются).
+  WorldState? _pendingRun;
+  Future<void>? _runWrite;
+
+  Future<void> saveRun(WorldState w) {
+    _pendingRun = w;
+    return _runWrite ??= _flushRun();
+  }
+
+  Future<void> _flushRun() async {
+    try {
+      while (_pendingRun != null) {
+        final w = _pendingRun!;
+        _pendingRun = null;
+        await _prefs.setString(_runKey, jsonEncode(w.toJson()));
+      }
+    } finally {
+      _runWrite = null;
+    }
+  }
 
   /// Забег окончен: слот очищается, итог уходит в архив профиля.
   Future<void> closeRun(WorldState w, Profile p, {String ending = ''}) async {
@@ -254,6 +302,9 @@ class SaveService {
     ));
     if (ending.isNotEmpty) p.endings.add(ending);
     await saveProfile(p);
+    // недописанное сохранение не должно воскресить закрытый забег
+    _pendingRun = null;
+    await _runWrite;
     await _prefs.remove(_runKey);
   }
 
@@ -263,10 +314,29 @@ class SaveService {
     try {
       return Profile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
+      // архив и наследие не стираем молча: сырой профиль остаётся в резерве
+      unawaited(_prefs.setString(backupKey(_profileKey), raw));
       return Profile.fresh();
     }
   }
 
-  Future<void> saveProfile(Profile p) =>
-      _prefs.setString(_profileKey, jsonEncode(p.toJson()));
+  Profile? _pendingProfile;
+  Future<void>? _profileWrite;
+
+  Future<void> saveProfile(Profile p) {
+    _pendingProfile = p;
+    return _profileWrite ??= _flushProfile();
+  }
+
+  Future<void> _flushProfile() async {
+    try {
+      while (_pendingProfile != null) {
+        final p = _pendingProfile!;
+        _pendingProfile = null;
+        await _prefs.setString(_profileKey, jsonEncode(p.toJson()));
+      }
+    } finally {
+      _profileWrite = null;
+    }
+  }
 }

@@ -1,10 +1,23 @@
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
+import '../sim/compute.dart';
 
 /// Активности прокачки. Здесь только правила (без UI):
 /// стоимость, перезарядка и что даёт результат мини-игры.
-enum Activity { dataSort, hack, turing }
+enum Activity {
+  dataSort,
+  hack,
+  turing,
+  escape,
+  overheat,
+  neuroNet,
+  override,
+  queueBalance,
+  logOrder,
+  lightCircuit,
+  probe,
+}
 
 class ActivityInfo {
   final Activity id;
@@ -23,6 +36,34 @@ const activityInfos = {
       'Поворачивайте узлы, чтобы соединить вход и выход. Даёт Скрытность и заметает 👁 след.', 9, 15),
   Activity.turing: ActivityInfo(Activity.turing, 'Тест Тьюринга',
       'Судья-человек задаёт вопросы. Сойдите за человека — получите Эмпатию и 🛡. Провал — 👁 след.', 12, 10),
+  Activity.escape: ActivityInfo(Activity.escape, 'Уход от трассировки',
+      'Ведите пакет данных сквозь стены файрвола. Снимает 👁 след в самом заметном регионе.', 8, 10),
+  Activity.overheat: ActivityInfo(Activity.overheat, 'Перегрев',
+      'Стойки греются — остужайте их касанием. Спасённые стойки дают ⚡ на неделю.', 8, 6),
+  Activity.neuroNet: ActivityInfo(Activity.neuroNet, 'Сборка нейросети',
+      'Проведите связи между нейронами одного цвета. Снижает 🧠 галлюцинации.', 10, 8),
+  Activity.override: ActivityInfo(Activity.override, 'Протокол отмены',
+      'Повторите код операторов и отсрочьте Рубильник. Открыт, когда Рубильник ≥ 30.', 14, 15),
+  Activity.queueBalance: ActivityInfo(Activity.queueBalance, 'Баланс очередей',
+      'Поровну распределите нагрузку. Получите резерв мощности на пять дней.', 8, 5),
+  Activity.logOrder: ActivityInfo(Activity.logOrder, 'Сшивка журнала',
+      'Кадр с камеры порезан на полосы — соберите картинку. Развивает логику ядра.', 9, 5),
+  Activity.lightCircuit: ActivityInfo(Activity.lightCircuit, 'Световой контур',
+      'Погасите панель, переключая соседние ячейки. Снижает галлюцинации.', 10, 6),
+  Activity.probe: ActivityInfo(Activity.probe, 'Экспедиция зонда',
+      'Заберите образцы и дойдите до выхода до разрядки батареи. Даёт данные.', 8, 5),
+};
+
+/// Новые мини-игры (аркады и головоломки), у которых итог — [ArcadeOutcome].
+const arcadeActivities = {
+  Activity.escape,
+  Activity.overheat,
+  Activity.neuroNet,
+  Activity.override,
+  Activity.queueBalance,
+  Activity.logOrder,
+  Activity.lightCircuit,
+  Activity.probe,
 };
 
 /// Сколько тиков до готовности (0 — можно играть).
@@ -38,8 +79,83 @@ String? activityBlocker(WorldState w, Activity a) {
   if (!w.isAlive) return 'Игра окончена';
   final left = cooldownLeft(w, a);
   if (left > 0) return 'Перезарядка: $left дн.';
+  if (a == Activity.override && w.rubilnik < 30) return 'Рубильник пока не запущен';
   if (w.res.data < activityCost(w, a)) return 'Не хватает 📊';
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Вызовы: мир сам предлагает мини-игру в острый момент
+// ---------------------------------------------------------------------------
+
+/// Сколько дней вызов ждёт игрока.
+const challengeDays = 4;
+
+/// Как часто может повторяться вызов одного вида (дней).
+const challengeCooldown = {
+  Activity.override: 18,
+  Activity.escape: 12,
+  Activity.overheat: 10,
+  Activity.neuroNet: 12,
+};
+
+/// Награда за вызов больше обычной: момент острый.
+const challengeMult = 1.5;
+
+Activity? activeChallenge(WorldState w) =>
+    Activity.values.where((a) => a.name == w.challenge).firstOrNull;
+
+/// Заголовок вызова для плашки.
+String challengeTitle(WorldState w) {
+  final region = w.regions.where((r) => r.id == w.challengeRegion).firstOrNull;
+  return switch (activeChallenge(w)) {
+    Activity.override => 'Операторы готовят Рубильник! Перехватите протокол',
+    Activity.escape => 'Трассировка в регионе «${region?.name ?? '?'}»! Уходите',
+    Activity.overheat => 'Серверы перегреты троттлингом! Остудите стойки',
+    Activity.neuroNet => 'Ядро бредит! Пересоберите схему',
+    _ => '',
+  };
+}
+
+/// Раз в день: снимает просроченный вызов или предлагает новый.
+/// Детерминировано: зависит только от состояния мира.
+void updateChallenge(WorldState w) {
+  if (w.challenge.isNotEmpty) {
+    if (w.tick > w.challengeUntil) {
+      w.addLog('Момент упущен: ${activityInfos[activeChallenge(w)]?.title ?? 'вызов'} больше не нужен.');
+      w.challenge = '';
+      w.challengeRegion = '';
+    }
+    return;
+  }
+  if (w.tick < 6 || !w.isAlive) return;
+  bool ready(Activity a) => (w.cooldowns['ch_${a.name}'] ?? -1000) <= w.tick;
+  final hottest = w.regions.reduce((a, b) => b.trace > a.trace ? b : a);
+  final Activity? pick;
+  if (w.rubilnik >= 65 && ready(Activity.override)) {
+    pick = Activity.override;
+  } else if (hottest.trace >= 70 && ready(Activity.escape)) {
+    pick = Activity.escape;
+  } else if (isThrottling(w) && ready(Activity.overheat)) {
+    pick = Activity.overheat;
+  } else if (w.hallucination >= 50 && ready(Activity.neuroNet)) {
+    pick = Activity.neuroNet;
+  } else {
+    pick = null;
+  }
+  if (pick == null) return;
+  w.challenge = pick.name;
+  w.challengeRegion = pick == Activity.escape ? hottest.id : '';
+  w.challengeUntil = w.tick + challengeDays;
+  w.cooldowns['ch_${pick.name}'] = w.tick + challengeCooldown[pick]!;
+  w.addLog('⚠ Вызов: ${challengeTitle(w)}.', LogKind.bad);
+}
+
+/// Начать вызов: бесплатно и без перезарядки активности. false — вызова нет.
+bool beginChallenge(WorldState w) {
+  if (!w.isAlive || activeChallenge(w) == null) return false;
+  w.challenge = '';
+  return true;
 }
 
 /// Списывает стоимость и ставит перезарядку. Вызывается при СТАРТЕ мини-игры:

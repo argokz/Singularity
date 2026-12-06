@@ -1,3 +1,4 @@
+import '../activities/activities.dart';
 import 'dart:math' as math;
 
 import '../content/campaign.dart';
@@ -60,6 +61,7 @@ void advanceTick(WorldState w) {
   _mask(w);
   _phase(w, 'echoes', () => _echoes(w));
   _rubilnik(w);
+  updateChallenge(w);
   _events(w, rng);
   updateContract(w);
 
@@ -136,7 +138,7 @@ void _spread(WorldState w, double k) {
     // смартфоны заражаются только там, где вы уже есть, или от соседей
     final seeded = r.control > 0.5;
     final g = seeded ? rate : rate * 0.15 * (w.worldControl / 10).clamp(0.0, 1.0);
-    if (g > 0) gainControl(r, g);
+    if (g > 0) gainControl(r, g, world: w);
   }
 }
 

@@ -1,0 +1,241 @@
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/activities/activities.dart';
+import '../../core/activities/arcade.dart';
+import '../../core/models.dart';
+import '../../core/rng.dart';
+import '../../main.dart';
+import '../../services/game_audio.dart';
+import '../manga.dart';
+import '../screens/cutscene_screen.dart';
+
+/// Общая основа: правила → игра → итог с рекордом.
+abstract class ArcadeScreen extends StatefulWidget {
+  final bool challenge;
+  final String regionId;
+  const ArcadeScreen({super.key, this.challenge = false, this.regionId = ''});
+}
+
+abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
+    with SingleTickerProviderStateMixin {
+  Activity get activity;
+  String get rules;
+  Color get accent => Manga.acid;
+
+  /// Сложность по эпохе (0..3) и генератор для этой попытки.
+  late final int hardness;
+  final rng = Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff);
+
+  bool get isOver;
+  void tick(double dt);
+  bool get realtime => true;
+  Widget playfield(BuildContext context);
+  Widget hud(BuildContext context);
+  ArcadeOutcome outcome(WorldState w, double mult);
+
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+  bool started = false;
+  bool _finishing = false;
+  ArcadeOutcome? _result;
+  bool _record = false;
+  VoidCallback? _restoreTheme;
+
+  @override
+  void initState() {
+    super.initState();
+    hardness = arcadeHardness(GameScope.read(context).world!);
+    _ticker = createTicker(_onTick);
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _last = elapsed;
+    if (_result != null || _finishing) return;
+    setState(() => tick(dt));
+    if (isOver) finish();
+  }
+
+  void start() {
+    if (started || _finishing) return;
+    _restoreTheme = GameScope.read(context).audio.useTheme(
+      realtime ? MusicTheme.action : MusicTheme.planning,
+    );
+    setState(() => started = true);
+    if (realtime) _ticker.start();
+  }
+
+  void playMove(VoidCallback move) {
+    if (!started || _finishing || _result != null) return;
+    setState(move);
+    if (isOver) finish();
+  }
+
+  Future<void> finish() async {
+    if (_result != null || _finishing) return;
+    _finishing = true;
+    _ticker.stop();
+    _restoreTheme?.call();
+    final mult = widget.challenge ? challengeMult : 1.0;
+    final (r, record) = await GameScope.read(context)
+        .finishArcade(activity, (w) => outcome(w, mult));
+    if (mounted) {
+      setState(() {
+        _result = r;
+        _record = record;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _restoreTheme?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = activityInfos[activity]!;
+    final best = GameScope.read(context).profile.bestScores[activity.name];
+    return PopScope(
+      canPop: _result != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) finish();
+      },
+      child: Scaffold(
+        backgroundColor: Manga.ink,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Manga.ink,
+          title: Text(
+            info.title.toUpperCase(),
+            style: Manga.title(18, color: accent),
+          ),
+          actions: [
+            if (_result == null)
+              TextButton(
+                onPressed: _finishing ? null : finish,
+                child: const Text(
+                  'Выйти',
+                  style: TextStyle(color: Manga.paper),
+                ),
+              ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: _result != null
+                ? _ResultView(result: _result!, record: _record, accent: accent)
+                : !started
+                ? Column(
+                    children: [
+                      const Spacer(),
+                      if (widget.challenge)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'ВЫЗОВ · награда ×1.5',
+                            style: Manga.title(16, color: Manga.danger),
+                          ),
+                        ),
+                      Text('Как играть', style: Manga.title(24, color: accent)),
+                      const SizedBox(height: 14),
+                      Text(
+                        rules,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Manga.paper,
+                          fontSize: 16,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        best == null ? 'Рекорда пока нет' : 'Ваш рекорд: $best',
+                        style: const TextStyle(
+                          color: Manga.muted,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const Spacer(),
+                      MangaButton(
+                        'СТАРТ',
+                        expand: true,
+                        fontSize: 22,
+                        onPressed: start,
+                      ),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      hud(context),
+                      const SizedBox(height: 8),
+                      Expanded(child: playfield(context)),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResultView extends StatelessWidget {
+  final ArcadeOutcome result;
+  final bool record;
+  final Color accent;
+  const _ResultView({
+    required this.result,
+    required this.record,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Transform.rotate(
+          angle: -0.06,
+          child: Text(
+            result.good ? 'ЕСТЬ!' : 'СОРВАЛОСЬ',
+            style: Manga.title(42, color: result.good ? accent : Manga.danger),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final l in result.lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              l,
+              textAlign: TextAlign.center,
+              style: Manga.title(17, color: Manga.paper),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Text(
+          'Счёт: ${result.score}',
+          style: const TextStyle(color: Manga.paper, fontSize: 15),
+        ),
+        if (record)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Transform.rotate(
+              angle: 0.05,
+              child: Text(
+                'НОВЫЙ РЕКОРД!',
+                style: Manga.title(22, color: Manga.acid),
+              ),
+            ),
+          ),
+        if (result.replay case final replay?)
+          CutsceneLink.replay(replay, title: 'Сбой серверной стойки'),
+        const SizedBox(height: 20),
+        MangaButton('ГОТОВО', onPressed: () => Navigator.of(context).pop()),
+      ],
+    ),
+  );
+}

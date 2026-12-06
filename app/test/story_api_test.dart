@@ -113,4 +113,30 @@ void main() {
     g.morality = -50;
     expect(StoryApi.endingFor(g), 'dark_genius');
   });
+
+  test('«Мир дня»: место и таблица приходят и от сервера без поля fallback', () async {
+    for (final body in [
+      {'date': '2026-12-06', 'me': {'rank': 2, 'score': 120}, 'top': [{'name': 'БИТ', 'score': 200, 'era': 'startup', 'days': 60}]},
+      {'fallback': false, 'date': '2026-12-06', 'me': {'rank': 2, 'score': 120}, 'top': [{'name': 'БИТ', 'score': 200, 'era': 'startup', 'days': 60}]},
+    ]) {
+      final api = StoryApi(
+        baseUrl: '192.168.1.5:8787',
+        deviceId: 'device-test-1234',
+        client: MockClient((req) async {
+          expect(req.url.path, '/v1/daily/score');
+          return jsonResponse(body);
+        }),
+      );
+      final board = await api.dailyScore(date: '2026-12-06', name: 'ВОСХОД', score: 120, era: Era.startup, days: 60);
+      expect(board, isNotNull);
+      expect(board!.me?.rank, 2);
+      expect(board.top.single.name, 'БИТ');
+    }
+    final broken = StoryApi(
+      baseUrl: '192.168.1.5:8787',
+      deviceId: 'device-test-1234',
+      client: MockClient((_) async => jsonResponse({'fallback': true, 'reason': 'bad_request'}, 400)),
+    );
+    expect(await broken.dailyScore(date: 'x', name: 'n', score: 1, era: Era.garage, days: 1), isNull);
+  });
 }

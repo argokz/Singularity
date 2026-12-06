@@ -21,7 +21,7 @@ void main() {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
 
-    await t.pumpWidget(const SingularityApp());
+    await t.pumpWidget(const SingularityApp(enableAudio: false));
     await waitFor(t, find.text('НОВЫЙ МИР'));
 
     await t.tap(find.text('НОВЫЙ МИР'));

@@ -87,19 +87,29 @@ class StoryApi {
         'content-type': 'application/json',
       };
 
+  /// Ответ рассказчика: только успешный и с явным `fallback: false`.
   Future<Map<String, dynamic>?> _post(String path, Map<String, dynamic> body) async {
+    final j = await _postJson(path, body);
+    return j == null || j['fallback'] != false ? null : j;
+  }
+
+  /// Любой успешный JSON-объект (служебные эндпоинты без `fallback`).
+  Future<Map<String, dynamic>?> _postJson(String path, Map<String, dynamic> body) async {
     if (!configured) return null;
     try {
       final r = await _http
           .post(_uri(path), headers: _headers, body: jsonEncode(body))
           .timeout(timeout);
+      if (r.statusCode != 200) return null;
       final j = jsonDecode(utf8.decode(r.bodyBytes));
-      if (j is! Map<String, dynamic> || j['fallback'] != false) return null;
-      return j;
+      return j is Map<String, dynamic> ? j : null;
     } catch (_) {
       return null;
     }
   }
+
+  /// Закрыть HTTP-клиент (смена адреса сервера, выход из игры).
+  void close() => _http.close();
 
   Future<bool> health() async {
     if (!configured) return false;
@@ -290,8 +300,9 @@ class StoryApi {
   /// Реплика ключевой фигуры («Связи»): `/v1/contact`.
   /// «Мир дня»: отправить результат и получить таблицу.
   Future<DailyBoard?> dailyScore({required String date, required String name, required int score, required Era era, required int days}) async {
-    final j = await _post('/v1/daily/score', {'date': date, 'name': name, 'score': score, 'era': era.name, 'days': days});
-    return j == null ? null : DailyBoard.fromJson(j);
+    // таблица — служебный ответ: старые серверы не присылали fallback: false
+    final j = await _postJson('/v1/daily/score', {'date': date, 'name': name, 'score': score, 'era': era.name, 'days': days});
+    return j == null || j['top'] is! List ? null : DailyBoard.fromJson(j);
   }
 
   Future<DailyBoard?> dailyTop(String date) async {

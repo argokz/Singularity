@@ -15,7 +15,10 @@ void main() {
 }
 
 class SingularityApp extends StatefulWidget {
-  const SingularityApp({super.key});
+  const SingularityApp({super.key, this.enableAudio = true});
+
+  /// Widget tests do not provide the native platform channels for playback.
+  final bool enableAudio;
 
   @override
   State<SingularityApp> createState() => _SingularityAppState();
@@ -29,20 +32,23 @@ class _SingularityAppState extends State<SingularityApp> {
   @override
   void initState() {
     super.initState();
-    GameController.create().then((g) {
-      if (!mounted) {
-        g.dispose();
-        return;
-      }
-      _lifecycle = AppLifecycleListener(
-        onPause: g.onPaused,
-        onHide: g.onPaused,
-        onResume: g.onResumed,
-      );
-      setState(() => _game = g);
-    }, onError: (Object e) {
-      if (mounted) setState(() => _error = e);
-    });
+    GameController.create(enableAudio: widget.enableAudio).then(
+      (g) {
+        if (!mounted) {
+          g.dispose();
+          return;
+        }
+        _lifecycle = AppLifecycleListener(
+          onPause: g.onPaused,
+          onHide: g.onPaused,
+          onResume: g.onResumed,
+        );
+        setState(() => _game = g);
+      },
+      onError: (Object e) {
+        if (mounted) setState(() => _error = e);
+      },
+    );
   }
 
   @override
@@ -60,8 +66,15 @@ class _SingularityAppState extends State<SingularityApp> {
       debugShowCheckedModeBanner: false,
       theme: Manga.theme(),
       // GameScope над навигатором: его видят все экраны, включая открытые через push.
-      builder: (context, child) =>
-          game == null ? child! : GameScope(game: game, child: child!),
+      builder: (context, child) => game == null
+          ? child!
+          : GameScope(
+              game: game,
+              child: Listener(
+                onPointerDown: (_) => game.audio.activate(),
+                child: child!,
+              ),
+            ),
       home: _error != null
           ? Scaffold(
               body: Center(
@@ -72,16 +85,19 @@ class _SingularityAppState extends State<SingularityApp> {
               ),
             )
           : game == null
-              ? const _Splash()
-              : const _Root(),
+          ? const _Splash()
+          : const _Root(),
     );
   }
 }
 
 /// Доступ к контроллеру игры из любого экрана.
 class GameScope extends InheritedNotifier<GameController> {
-  const GameScope({super.key, required GameController game, required super.child})
-      : super(notifier: game);
+  const GameScope({
+    super.key,
+    required GameController game,
+    required super.child,
+  }) : super(notifier: game);
 
   static GameController of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GameScope>()!.notifier!;
@@ -111,7 +127,7 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        backgroundColor: Manga.ink,
-        body: Center(child: CircularProgressIndicator(color: Manga.acid)),
-      );
+    backgroundColor: Manga.ink,
+    body: Center(child: CircularProgressIndicator(color: Manga.acid)),
+  );
 }

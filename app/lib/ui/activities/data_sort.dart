@@ -6,6 +6,7 @@ import '../../core/activities/activities.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
+import '../../services/game_audio.dart';
 import '../manga.dart';
 import 'activity_result.dart';
 
@@ -31,9 +32,12 @@ class _DataSortScreenState extends State<DataSortScreen> {
   String? _flash;
 
   bool _started = false;
+  VoidCallback? _restoreTheme;
 
   /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
   void _start() {
+    if (_started || _finishing) return;
+    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.action);
     setState(() => _started = true);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (_result != null) return;
@@ -45,6 +49,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _restoreTheme?.call();
     super.dispose();
   }
 
@@ -52,6 +57,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
     if (_result != null || _finishing || _index >= _deck.length) return;
     final card = _deck[_index];
     final right = card.useful == keep;
+    GameScope.read(context).audio.play(right ? GameCue.hit : GameCue.miss);
     setState(() {
       right ? _correct++ : _wrong++;
       _flash = right ? '✔' : '✘';
@@ -69,6 +75,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
     if (_result != null || _finishing) return;
     _finishing = true;
     _timer?.cancel();
+    _restoreTheme?.call();
     final e = await GameScope.read(context)
         .finishActivity((w) => finishDataSort(w, correct: _correct, wrong: _wrong));
     if (mounted) setState(() => _result = e);

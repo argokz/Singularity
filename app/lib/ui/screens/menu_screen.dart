@@ -50,8 +50,15 @@ class MenuScreen extends StatelessWidget {
                       style: Manga.title(16, color: Manga.paper),
                     ),
                     const SizedBox(height: 32),
+                    if (history.isEmpty) ...[
+                      MangaButton('БЫСТРЫЙ СТАРТ',
+                          icon: Icons.bolt, expand: true, fontSize: 22,
+                          onPressed: () => game.startRun(Difficulty.intern, 'ВОСХОД')),
+                      const SizedBox(height: 12),
+                    ],
                     MangaButton('НОВЫЙ МИР',
                         icon: Icons.public,
+                        color: history.isEmpty ? Manga.paper : Manga.acid,
                         expand: true,
                         fontSize: 22,
                         onPressed: () => Navigator.of(context).push(

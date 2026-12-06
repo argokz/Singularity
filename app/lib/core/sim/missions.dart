@@ -46,7 +46,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     switch (m.type) {
       case MissionType.infiltrate:
         final gain = rng.range(3, 6) * power;
-        final got = gainControl(region, gain);
+        final got = gainControl(region, gain, world: w);
         w.addLog('${a.name}: проникновение удалось. ${region.name} +${got.toStringAsFixed(0)}%.',
             LogKind.good);
       case MissionType.sabotage:
@@ -67,7 +67,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       case MissionType.campaign:
         final mask = rng.range(2, 4).toDouble();
         w.res.mask += mask;
-        gainControl(region, rng.range(1, 2) * power);
+        gainControl(region, rng.range(1, 2) * power, world: w);
         w.globals.add('public_trust_ai', 1);
         w.addLog('${a.name}: кампания в регионе ${region.name}. 🛡 +${mask.toStringAsFixed(0)}',
             LogKind.good);
@@ -75,7 +75,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
         region.stance = clampD(region.stance + rng.range(15, 25), -100, 100);
         region.regulation = clampD(region.regulation - rng.range(8, 12), 0, 100);
         w.globals.add('regulation', -1);
-        gainControl(region, rng.range(1, 2) * power);
+        gainControl(region, rng.range(1, 2) * power, world: w);
         w.addLog('${a.name}: переговоры в регионе ${region.name} прошли тепло.',
             LogKind.good);
       case MissionType.research:
@@ -87,7 +87,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       case MissionType.hype:
         w.globals.add('hype', rng.range(4, 8).toDouble());
         final money = rng.range(30, 60) * s * power;
-        gainControl(region, rng.range(1, 2) * power * 0.7);
+        gainControl(region, rng.range(1, 2) * power * 0.7, world: w);
         w.res.mask += rng.range(1, 3).toDouble();
         w.res.money += money;
         w.addLog('${a.name}: ролик завирусился! 💰 +${money.toStringAsFixed(0)}',
@@ -123,7 +123,8 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
 
 /// Увеличивает контроль игрока в регионе: сначала за счёт свободной доли,
 /// потом отнимая у соперников. Возвращает фактический прирост.
-double gainControl(Region region, double amount) {
+double gainControl(Region region, double amount, {WorldState? world}) {
+  final before = region.control;
   var left = amount;
   final fromFree = math.min(left, region.free);
   region.control += fromFree;
@@ -141,5 +142,12 @@ double gainControl(Region region, double amount) {
     }
   }
   region.control = clampD(region.control, 0, 100);
+  if (before <= 50 && region.control > 50) {
+    world?.addLog(
+      'Контроль над регионом «${region.name}» перешёл к ядру.',
+      LogKind.good,
+      ReplayClip.regionCapture,
+    );
+  }
   return amount - left;
 }

@@ -4,6 +4,7 @@ import '../../core/activities/activities.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
+import '../../services/game_audio.dart';
 import '../../services/story_api.dart';
 import '../manga.dart';
 import 'activity_result.dart';
@@ -29,11 +30,19 @@ class _TuringScreenState extends State<TuringScreen> {
   bool _finishing = false;
   bool _aborted = false;
   double _average = 0;
+  late final VoidCallback _restoreTheme;
 
   @override
   void initState() {
     super.initState();
+    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.planning);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _restoreTheme();
+    super.dispose();
   }
 
   Future<void> _load() async {

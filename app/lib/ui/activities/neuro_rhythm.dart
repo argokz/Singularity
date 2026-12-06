@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../main.dart';
+import '../../services/game_audio.dart';
 import '../manga.dart';
 
 /// Мини-игра «Нейро-ритм»: тапай вспыхивающие нейроны.
@@ -28,6 +30,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
   late int _left = widget.seconds * 10;
   bool _started = false;
   bool _done = false;
+  VoidCallback? _restoreTheme;
 
   double get quality {
     if (_spawned == 0) return 0;
@@ -35,6 +38,8 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
   }
 
   void _start() {
+    if (_started) return;
+    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.action);
     setState(() => _started = true);
     _spawn = Timer.periodic(const Duration(milliseconds: 520), (_) {
       final now = DateTime.now();
@@ -55,6 +60,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
   void _finish() {
     _spawn?.cancel();
     _clock?.cancel();
+    _restoreTheme?.call();
     setState(() {
       _lit.clear();
       _done = true;
@@ -63,9 +69,11 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
 
   void _tap(int i) {
     if (!_started || _done) return;
+    final t = _lit.remove(i);
+    final hit = t != null && DateTime.now().difference(t).inMilliseconds <= 900;
+    GameScope.read(context).audio.play(hit ? GameCue.hit : GameCue.miss);
     setState(() {
-      final t = _lit.remove(i);
-      if (t != null && DateTime.now().difference(t).inMilliseconds <= 900) {
+      if (hit) {
         _hits++;
       } else {
         _misses++;
@@ -77,6 +85,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
   void dispose() {
     _spawn?.cancel();
     _clock?.cancel();
+    _restoreTheme?.call();
     super.dispose();
   }
 

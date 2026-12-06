@@ -770,19 +770,26 @@ class LogEntry {
   final int tick;
   final String text;
   final LogKind kind;
+  final ReplayClip? replay;
 
-  LogEntry(this.tick, this.text, [this.kind = LogKind.info]);
+  LogEntry(this.tick, this.text, [this.kind = LogKind.info, this.replay]);
 
-  Map<String, dynamic> toJson() => {'t': tick, 'x': text, 'k': kind.name};
+  Map<String, dynamic> toJson() => {
+        't': tick, 'x': text, 'k': kind.name,
+        if (replay != null) 'replay': replay!.name,
+      };
 
   factory LogEntry.fromJson(Map<String, dynamic> j) => LogEntry(
         _i(j['t']),
         _s(j['x']),
         _enum(LogKind.values, j['k'], LogKind.info),
+        ReplayClip.values.where((clip) => clip.name == j['replay']).firstOrNull,
       );
 }
 
 enum LogKind { info, good, bad, decision, news, rival, echo }
+
+enum ReplayClip { regionCapture, rackBurnout }
 
 // ---------------------------------------------------------------------------
 // Состояние забега
@@ -937,6 +944,12 @@ class WorldState {
   /// Последний тик, на котором показывалась пауза конца цикла.
   int lastCyclePause;
 
+  /// Вызов: мини-игра, которую мир предлагает прямо сейчас (имя активности
+  /// или пусто), регион вызова и тик, после которого момент упущен.
+  String challenge;
+  String challengeRegion;
+  int challengeUntil;
+
   /// Ключевые фигуры забега.
   final List<Contact> contacts;
 
@@ -1002,6 +1015,9 @@ class WorldState {
     Set<String>? activeModules,
     List<Rent>? rent,
     this.lastCyclePause = 0,
+    this.challenge = '',
+    this.challengeRegion = '',
+    this.challengeUntil = 0,
     List<Contact>? contacts,
   })  : contacts = contacts ?? [],
         locked = locked ?? {},
@@ -1076,8 +1092,8 @@ class WorldState {
   double rivalWorldControl(String rivalId) =>
       regions.fold(0.0, (a, r) => a + (r.rivalControl[rivalId] ?? 0) * r.weight);
 
-  void addLog(String text, [LogKind kind = LogKind.info]) {
-    log.add(LogEntry(tick, text, kind));
+  void addLog(String text, [LogKind kind = LogKind.info, ReplayClip? replay]) {
+    log.add(LogEntry(tick, text, kind, replay));
     if (log.length > 300) log.removeRange(0, log.length - 300);
   }
 
@@ -1142,6 +1158,9 @@ class WorldState {
         'activeModules': activeModules.toList(),
         'rent': rent.map((r) => r.toJson()).toList(),
         'lastCyclePause': lastCyclePause,
+        'challenge': challenge,
+        'challengeRegion': challengeRegion,
+        'challengeUntil': challengeUntil,
         'contacts': contacts.map((c) => c.toJson()).toList(),
       };
 
@@ -1228,6 +1247,9 @@ class WorldState {
           ((j['activeModules'] as List?) ?? const []).whereType<String>().toSet(),
       rent: list('rent').map(Rent.fromJson).toList(),
       lastCyclePause: _i(j['lastCyclePause']),
+      challenge: (j['challenge'] as String?) ?? '',
+      challengeRegion: (j['challengeRegion'] as String?) ?? '',
+      challengeUntil: _i(j['challengeUntil']),
       contacts: list('contacts').map(Contact.fromJson).toList(),
     );
   }

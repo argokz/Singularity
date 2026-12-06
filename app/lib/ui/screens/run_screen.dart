@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activities/activities.dart';
 import '../../core/difficulty.dart';
+import '../activities/arcade_games.dart';
 import '../../core/content/world_content.dart';
 import '../../core/models.dart';
 import '../../core/content/campaign.dart';
@@ -13,6 +15,7 @@ import '../tabs/feed_tab.dart';
 import '../tabs/map_tab.dart';
 import '../../core/sim/schedule.dart';
 import 'cycle_screen.dart';
+import 'cutscene_screen.dart';
 import 'event_card.dart';
 import 'schedule_screen.dart';
 import 'settings_screen.dart';
@@ -29,11 +32,23 @@ class _RunScreenState extends State<RunScreen> {
   final _shown = <String>{};
   bool _cardOpen = false;
   bool _cycleOpen = false;
+  LogEntry? _dismissedReplay;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final game = GameScope.of(context);
+    // ошибка действия — всплывашкой, на какой бы вкладке ни случилась;
+    // поверх экрана цикла её покажет он сам
+    final error = game.takeToast();
+    if (error != null && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(error), duration: const Duration(seconds: 3)));
+      });
+    }
     final w = game.world;
     if (w == null || _cardOpen) return;
     if (game.pauseReason == 'cycle' && !_cycleOpen) {
@@ -84,10 +99,13 @@ class _RunScreenState extends State<RunScreen> {
     final game = GameScope.of(context);
     final w = game.world!;
     final light = game.profile.lightAnimations;
+    final latest = w.log.reversed.where((entry) => entry.replay != null).firstOrNull;
+    final showReplay =
+        latest != null && w.tick - latest.tick <= 2 && latest != _dismissedReplay;
     final tabs = [
       CoreTab(light: light),
       const AgentsTab(),
-      const MapTab(),
+      MapTab(active: _tab == 2),
       FeedTab(onOpenDecision: _open),
     ];
     return Scaffold(
@@ -100,9 +118,44 @@ class _RunScreenState extends State<RunScreen> {
             _Header(w: w),
             if (w.pending.isNotEmpty)
               _PendingBanner(onOpen: _open)
+            else if (w.challenge.isNotEmpty)
+              _ChallengeBanner(w: w)
+            else if (showReplay)
+              Material(
+                color: Manga.paper,
+                child: ListTile(
+                  dense: true,
+                  title: Text(latest.text, style: const TextStyle(fontSize: 13)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CutsceneLink.replay(
+                        latest.replay!,
+                        title: latest.text,
+                        onPaper: true,
+                        iconOnly: true,
+                      ),
+                      IconButton(
+                        tooltip: 'Скрыть событие',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _dismissedReplay = latest),
+                      ),
+                    ],
+                  ),
+                ),
+              )
             else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
               _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
-            Expanded(child: tabs[_tab]),
+            // вкладки живут в стеке: не теряют прокрутку и не пересоздают карту
+            Expanded(
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    TickerMode(enabled: i == _tab, child: tabs[i]),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -291,7 +344,9 @@ class _BottomBar extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   selected: index == i,
-                  label: _items[i].$2,
+                  label: i == 3 && badge > 0
+                      ? '${_items[i].$2}, решений ждёт: $badge'
+                      : _items[i].$2,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onTap(i),
@@ -309,8 +364,14 @@ class _BottomBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(_items[i].$1,
-                              size: 24, color: index == i ? Manga.ink : Manga.paper),
+                          Badge(
+                            isLabelVisible: i == 3 && badge > 0,
+                            backgroundColor: Manga.danger,
+                            textColor: Manga.ink,
+                            label: Text('$badge'),
+                            child: Icon(_items[i].$1,
+                                size: 24, color: index == i ? Manga.ink : Manga.paper),
+                          ),
                           Text(_items[i].$2,
                               style: Manga.title(12,
                                   color: index == i ? Manga.ink : Manga.paper)),
@@ -399,7 +460,12 @@ class _SessionControls extends StatelessWidget {
         ]),
         const SizedBox(height: 6),
         Row(children: [
-          Expanded(child: InkBar(game.dayFraction, color: Manga.acid, height: 6)),
+          Expanded(
+            child: ValueListenableBuilder<double>(
+              valueListenable: game.dayProgress,
+              builder: (_, fraction, _) => InkBar(fraction, color: Manga.acid, height: 6),
+            ),
+          ),
           const SizedBox(width: 8),
           Text(reason, style: Manga.title(11, color: Manga.paper)),
         ]),
@@ -460,6 +526,52 @@ class _Glossary extends StatelessWidget {
 }
 
 /// «Срочная новость»: два дня после выхода висит над вкладками.
+/// Вызов мира: мини-игра в острый момент партии.
+class _ChallengeBanner extends StatelessWidget {
+  final WorldState w;
+  const _ChallengeBanner({required this.w});
+
+  Future<void> _accept(BuildContext context) async {
+    final game = GameScope.read(context);
+    final a = activeChallenge(w);
+    final region = w.challengeRegion;
+    if (a == null || !await game.beginChallengeRun()) return;
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => arcadeScreenFor(a, challenge: true, regionId: region)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = w.challengeUntil - w.tick + 1;
+    return Material(
+      color: Manga.danger,
+      child: InkWell(
+        onTap: () => _accept(context),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Manga.ink, width: 3))),
+          child: Row(children: [
+            const Text('⚠', style: TextStyle(fontSize: 22, color: Manga.paper)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('ВЫЗОВ · ${challengeTitle(w)}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: Manga.title(13, color: Manga.paper)),
+                Text('Бесплатно, награда ×1.5 · осталось $left дн.',
+                    style: const TextStyle(fontSize: 12, color: Manga.paper)),
+              ]),
+            ),
+            const SizedBox(width: 6),
+            MangaButton('ИГРАТЬ', fontSize: 13, color: Manga.paper, onPressed: () => _accept(context)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _NewsBanner extends StatelessWidget {
   final WorldState w;
   final VoidCallback onOpen;

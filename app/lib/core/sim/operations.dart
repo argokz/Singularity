@@ -147,7 +147,7 @@ bool runOperation(WorldState w, Operation op, {String? regionId}) {
       w.res.mask -= 6;
       w.addLog('Перехваченные бюджеты: деньги нашлись «в смете».', LogKind.good);
     case 'backbone':
-      gainControl(region!, 3);
+      gainControl(region!, 3, world: w);
       trace(region, 6);
       w.addLog('Магистраль: трафик региона ${region.name} идёт через ваши узлы.', LogKind.good);
     default:

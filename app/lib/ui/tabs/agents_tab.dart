@@ -65,15 +65,15 @@ class AgentsTab extends StatelessWidget {
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              iconColor: Manga.paper,
-              collapsedIconColor: Manga.paper,
-              title: Text('ПОТЕРЯНЫ: ${lost.length}', style: Manga.title(15, color: Manga.paper)),
+              iconColor: Manga.ink,
+              collapsedIconColor: Manga.ink,
+              title: Text('ПОТЕРЯНЫ: ${lost.length}', style: Manga.title(15, color: Manga.ink)),
               children: [
                 for (final a in lost)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: _AgentPortrait(cls: a.cls, size: 40),
-                    title: Text(a.name, style: Manga.title(15, color: Manga.paper)),
+                    title: Text(a.name, style: Manga.title(15, color: Manga.ink)),
                     subtitle: Text(
                       a.status == AgentStatus.captured
                           ? g(a.gender, 'пойман на задании', 'поймана на задании')

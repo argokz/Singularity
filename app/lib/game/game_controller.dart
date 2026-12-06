@@ -9,6 +9,10 @@ import '../core/content/contacts.dart';
 import '../core/content/fusion.dart';
 import '../core/sim/operations.dart';
 import '../core/activities/activities.dart';
+import '../core/activities/arcade.dart';
+import '../core/activities/city_pilots.dart';
+import '../core/activities/night_route.dart';
+import '../core/activities/route_audit.dart';
 import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
 import '../core/models.dart';
@@ -18,6 +22,7 @@ import '../core/sim/run_generator.dart';
 import '../core/sim/schedule.dart';
 import '../core/sim/world_tick.dart';
 import '../services/notification_service.dart';
+import '../services/game_audio.dart';
 import '../services/save_service.dart';
 import '../services/story_api.dart';
 import 'notification_forecast.dart';
@@ -35,6 +40,13 @@ class GameController extends ChangeNotifier {
   final FallbackEvents fallback;
   final NotificationService notifications;
   StoryApi api;
+  final bool _enableAudio;
+  late final GameAudio audio = GameAudio(
+    music: profile.musicEnabled,
+    effects: profile.soundEnabled,
+    haptics: profile.hapticsEnabled,
+    enablePlayback: _enableAudio,
+  );
 
   WorldState? world;
   List<NewsItem> news = const [];
@@ -75,6 +87,10 @@ class GameController extends ChangeNotifier {
 
   /// Доля текущего дня (для плавной полоски времени).
   double get dayFraction => (_dayAccumulator / sessionSecondsPerDay).clamp(0.0, 1.0);
+
+  /// Та же доля дня, но отдельным сигналом: её слушает только полоска
+  /// времени, а весь экран партии перестраивается лишь при смене дня.
+  final dayProgress = ValueNotifier<double>(0);
 
   /// На «Сингулярности» мир не ждёт: события не ставят игру на паузу.
   bool _eventsPause(WorldState w) => w.difficulty != Difficulty.singularity;
@@ -121,6 +137,18 @@ class GameController extends ChangeNotifier {
     if (pauseReason == 'cycle') setSpeed(_resumeSpeed);
   }
 
+  VoidCallback pauseForReplay() {
+    final w = world;
+    if (w == null || !w.isAlive || !isSession || !_eventsPause(w) || paused) {
+      return () {};
+    }
+    _pauseFor('replay');
+    notifyListeners();
+    return () {
+      if (_current(w) && pauseReason == 'replay') setSpeed(_resumeSpeed);
+    };
+  }
+
   /// Кадр сессии: накапливаем реальное время и крутим игровые дни.
   void _sessionFrame() {
     final w = world;
@@ -128,11 +156,15 @@ class GameController extends ChangeNotifier {
     final last = _lastFrame ?? now;
     _lastFrame = now;
     if (w == null || !w.isAlive || !isSession || _deciding || _closing) return;
+    final before = (speed, pauseReason);
     // ждём решения — стоим (кроме «Сингулярности»)
     if (speed > 0 && w.pending.isNotEmpty && _eventsPause(w)) {
       _pauseFor('event');
     }
-    if (speed == 0) return;
+    if (speed == 0) {
+      if (before != (speed, pauseReason)) notifyListeners();
+      return;
+    }
     final dt = now.difference(last).inMilliseconds / 1000.0;
     _dayAccumulator += dt.clamp(0.0, 1.0) * speed;
     var changed = false;
@@ -149,7 +181,9 @@ class GameController extends ChangeNotifier {
     }
     if (changed) unawaited(saves.saveRun(w));
     if (!w.isAlive) unawaited(_loadFinale());
-    notifyListeners();
+    dayProgress.value = dayFraction;
+    // экран перестраиваем только когда что-то изменилось, а не 4 раза в секунду
+    if (changed || before != (speed, pauseReason) || !w.isAlive) notifyListeners();
   }
 
   /// Мир, финал которого уже сохранён (чтобы не писать его каждые 5 секунд).
@@ -162,11 +196,19 @@ class GameController extends ChangeNotifier {
 
   /// Последний применённый эффект — для всплывающей «плашки» в интерфейсе.
   Effects? lastEffects;
+  /// Ошибка последнего действия. Экран партии забирает её через [takeToast]
+  /// и показывает всплывающей подсказкой на любой вкладке.
   String? toast;
 
-  GameController._(this.saves, this.profile, this.fallback, this.notifications, this.api);
+  String? takeToast() {
+    final t = toast;
+    toast = null;
+    return t;
+  }
 
-  static Future<GameController> create() async {
+  GameController._(this.saves, this.profile, this.fallback, this.notifications, this.api, this._enableAudio);
+
+  static Future<GameController> create({bool enableAudio = true}) async {
     final saves = await SaveService.open();
     final profile = saves.loadProfile();
     await saves.saveProfile(profile);
@@ -176,7 +218,7 @@ class GameController extends ChangeNotifier {
     await notifications.init();
     await notifications.cancelAll();
     final api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
-    final c = GameController._(saves, profile, fb, notifications, api);
+    final c = GameController._(saves, profile, fb, notifications, api, enableAudio);
     c.world = saves.loadRun();
     final w = c.world;
     if (w != null) {
@@ -184,10 +226,17 @@ class GameController extends ChangeNotifier {
       applyLockedDecisions(w);
       await saves.saveRun(w);
     }
+    c._updateSoundtrack();
+    c.addListener(c._updateSoundtrack);
     c._startLoop();
     unawaited(c.sync());
     return c;
   }
+
+  void _updateSoundtrack() => audio.selectFor(
+        world,
+        planningPause: pauseReason == 'user' || pauseReason == 'cycle',
+      );
 
   // ---------------------------------------------------------------------------
   // Время
@@ -383,6 +432,7 @@ class GameController extends ChangeNotifier {
     _resumeSpeed = 1;
     pauseReason = null;
     _dayAccumulator = 0;
+    dayProgress.value = 0;
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveRun(world!);
     notifyListeners();
@@ -442,6 +492,7 @@ class GameController extends ChangeNotifier {
     _resumeSpeed = 1;
     pauseReason = null;
     _dayAccumulator = 0;
+    dayProgress.value = 0;
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveRun(world!);
     await saves.saveProfile(profile);
@@ -474,6 +525,7 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       final b = await api.dailyScore(
           date: w.daily, name: w.core.name, score: dailyLastScore!, era: w.era, days: w.tick);
+      if (_disposed) return;
       if (b != null) dailyBoard = b;
       notifyListeners();
       return;
@@ -509,7 +561,7 @@ class GameController extends ChangeNotifier {
       fragment: fragment,
       previousScene: _clip690([for (final (s, t) in profile.lastHubLines) '$s: $t'].join(' ')),
     );
-    if (hub != visit || visit == null) return;
+    if (_disposed || hub != visit || visit == null) return;
     hub = HubVisit(
       fragment: fragment,
       title: r?.title ?? visit.title,
@@ -650,6 +702,9 @@ class GameController extends ChangeNotifier {
       lastEffects = applied.isEmpty ? null : applied.first;
       _resumeAfterEvents(w);
       await saves.saveRun(w);
+      if (lastEffects != null && _current(w)) {
+        audio.play(w.isAlive ? GameCue.decision : GameCue.failure, tactile: true);
+      }
       return lastEffects;
     } finally {
       _deciding = false;
@@ -669,6 +724,95 @@ class GameController extends ChangeNotifier {
     notifyListeners();
     return r;
   }
+
+  Future<ActionResult> _submitCampaignActivity(
+    String eventId,
+    String closedMessage,
+    ActionResult Function(WorldState) submit,
+  ) async {
+    final result = await _act((w) {
+      _advance(w);
+      if (!w.isAlive || !w.pending.any((item) => item.event.id == eventId)) {
+        return ActionResult.fail(closedMessage);
+      }
+      return submit(w);
+    });
+    if (result.ok) audio.play(GameCue.success, tactile: true);
+    return result;
+  }
+
+  Future<ActionResult> submitNightRoute(int inbound, int outbound) =>
+      _submitCampaignActivity(
+        nightRouteEventId,
+        'Ирина уже закрыла обсуждение маршрута.',
+        (w) {
+          if (w.flags.containsKey(nightRouteSolved)) {
+            return const ActionResult.fail('Этот маршрут уже проверен.');
+          }
+          if (!NightRoute.forSeed(w.seed).accepts(inbound, outbound)) {
+            return const ActionResult.fail(
+              'Проверьте остановку и время пересадки.',
+            );
+          }
+          w.flags[nightRouteSolved] = w.tick;
+          w.res.data += nightRouteData;
+          w.addLog('Ирина приняла ночной маршрут. Данные +8.', LogKind.good);
+          return const ActionResult.ok();
+        },
+      );
+
+  Future<ActionResult> submitCityPilots(Set<CityPilot> cities) {
+    final plan = PilotPlan(cities);
+    return _submitCampaignActivity(
+      cityPilotsEventId,
+      'Марк уже закрыл обсуждение пилотов.',
+      (w) {
+        if (PilotPackage.fromFlags(w.flags) != null) {
+          return const ActionResult.fail('План пилотов уже утверждён.');
+        }
+        final package = plan.package;
+        if (package == null) {
+          return const ActionResult.fail(
+            'Подберите два пилота в пределах лимитов.',
+          );
+        }
+        w.flags[package.flag] = w.tick;
+        w.res.data += package.data;
+        w.res.money += package.money;
+        final names = package.cities.map((city) => city.title).join(' и ');
+        w.addLog(
+          'Марк утвердил план: $names. ${package.reward}.',
+          LogKind.good,
+        );
+        return const ActionResult.ok();
+      },
+    );
+  }
+
+  Future<ActionResult> submitRouteAudit(
+    AuditTheory theory,
+    AuditLead lead,
+  ) => _submitCampaignActivity(
+    routeAuditEventId,
+    'София уже закончила разбор.',
+    (w) {
+      if (AuditLead.fromFlags(w.flags) != null) {
+        return const ActionResult.fail(
+          'Причина исчезновения рейса уже записана.',
+        );
+      }
+      if (theory.error case final error?) {
+        return ActionResult.fail(error);
+      }
+      w.flags[lead.flag] = w.tick;
+      w.res.data += routeAuditData;
+      w.addLog(
+        'София подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',
+        LogKind.good,
+      );
+      return const ActionResult.ok();
+    },
+  );
 
   Future<ActionResult> takeContract(int slot, CampaignContract offer) =>
       _act((w) => acceptContract(w, slot, offer));
@@ -775,6 +919,45 @@ class GameController extends ChangeNotifier {
     return e;
   }
 
+  /// Принять вызов мира: мини-игра бесплатно и с бонусом. false — вызова нет.
+  Future<bool> beginChallengeRun() async {
+    final w = world;
+    if (w == null || _closing || _deciding || !beginChallenge(w)) return false;
+    if (w.mode == GameMode.session && !paused) _pauseFor('activity');
+    await saves.saveRun(w);
+    notifyListeners();
+    return true;
+  }
+
+  /// Итог аркады: применяет к миру, обновляет рекорд. Второе значение —
+  /// новый ли это рекорд.
+  Future<(ArcadeOutcome, bool)> finishArcade(Activity a, ArcadeOutcome Function(WorldState w) f) async {
+    final w = world;
+    if (w == null || !w.isAlive || _closing) {
+      return (const ArcadeOutcome(good: false, lines: ['Мир уже закрыт.'], score: 0), false);
+    }
+    final r = f(w);
+    w.challengeRegion = '';
+    checkLossConditions(w);
+    if (pauseReason == 'activity') {
+      speed = _resumeSpeed;
+      pauseReason = null;
+      _lastFrame = DateTime.now();
+    }
+    final best = profile.bestScores[a.name];
+    final record = r.score > 0 && (best == null || r.score > best);
+    if (record) {
+      profile.bestScores[a.name] = r.score;
+      await saves.saveProfile(profile);
+    }
+    await saves.saveRun(w);
+    notifyListeners();
+    if (_current(w)) {
+      audio.play(r.good ? GameCue.success : GameCue.failure, tactile: true);
+    }
+    return (r, record);
+  }
+
   // ---------------------------------------------------------------------------
   // Настройки
   // ---------------------------------------------------------------------------
@@ -783,7 +966,9 @@ class GameController extends ChangeNotifier {
     profile.serverUrl = url.trim();
     world?.preparedEvents.clear();
     _nextStoryAttempt = null;
+    final old = api;
     api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
+    old.close(); // запросы старого клиента завершатся ошибкой и уйдут в запасной текст
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveProfile(profile);
     notifyListeners();
@@ -799,6 +984,22 @@ class GameController extends ChangeNotifier {
 
   Future<void> dismissFirstShift() async {
     profile.firstShiftDismissed = true;
+    notifyListeners();
+    await saves.saveProfile(profile);
+  }
+
+  Future<void> setAudio({bool? music, bool? sound, bool? haptics}) async {
+    profile.musicEnabled = music ?? profile.musicEnabled;
+    profile.soundEnabled = sound ?? profile.soundEnabled;
+    profile.hapticsEnabled = haptics ?? profile.hapticsEnabled;
+    audio.configure(
+      music: profile.musicEnabled,
+      effects: profile.soundEnabled,
+      haptics: profile.hapticsEnabled,
+    );
+    if (sound == true || haptics == true) {
+      audio.play(GameCue.decision, tactile: haptics == true);
+    }
     notifyListeners();
     await saves.saveProfile(profile);
   }
@@ -830,6 +1031,7 @@ class GameController extends ChangeNotifier {
   Future<void> onPaused() async {
     if (!_foreground) return;
     _foreground = false;
+    audio.setForeground(false);
     _timer?.cancel();
     final revision = ++_lifecycleRevision;
     final w = world;
@@ -846,6 +1048,7 @@ class GameController extends ChangeNotifier {
 
   Future<void> onResumed() async {
     _foreground = true;
+    audio.setForeground(true);
     ++_lifecycleRevision;
     _startLoop();
     await notifications.cancelAll();
@@ -861,10 +1064,19 @@ class GameController extends ChangeNotifier {
         now: now,
       );
 
+  /// После dispose асинхронные хвосты (сеть, запись) молча ничего не будят.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    audio.dispose();
     _timer?.cancel();
+    dayProgress.dispose();
+    api.close();
     super.dispose();
   }
 }

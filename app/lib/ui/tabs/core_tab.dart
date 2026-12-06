@@ -7,13 +7,10 @@ import '../../core/content/campaign.dart';
 import '../../core/models.dart';
 import '../../core/sim/actions.dart';
 import '../../main.dart';
-import '../../core/activities/activities.dart';
-import '../activities/data_sort.dart';
-import '../activities/hack.dart';
 import '../activities/neuro_rhythm.dart';
-import '../activities/turing.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
+import '../screens/training_screen.dart';
 
 class CoreTab extends StatelessWidget {
   final bool light;
@@ -39,6 +36,15 @@ class CoreTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        MangaButton(
+          'МИНИ-ИГРЫ',
+          icon: Icons.sports_esports,
+          expand: true,
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const TrainingScreen()),
+          ),
+        ),
+        const SizedBox(height: 16),
         if (w.era == Era.garage && !game.profile.firstShiftDismissed) ...[
           _FirstShift(world: w, onDismiss: game.dismissFirstShift),
           const SizedBox(height: 16),
@@ -139,22 +145,9 @@ class CoreTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        _Activities(w: w),
-        const SizedBox(height: 16),
         _ComputePanel(w: w),
         const SizedBox(height: 16),
         _Modules(w: w),
-        if (game.toast != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              game.toast!,
-              style: const TextStyle(
-                color: Manga.danger,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
         const SizedBox(height: 24),
       ],
     );
@@ -464,94 +457,6 @@ class _CorePortrait extends StatelessWidget {
               },
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Activities extends StatelessWidget {
-  final WorldState w;
-  const _Activities({required this.w});
-
-  static const _icons = {
-    Activity.dataSort: Icons.swipe,
-    Activity.hack: Icons.lan,
-    Activity.turing: Icons.record_voice_over,
-  };
-
-  Widget _screen(Activity a) => switch (a) {
-    Activity.dataSort => const DataSortScreen(),
-    Activity.hack => const HackScreen(),
-    Activity.turing => const TuringScreen(),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final game = GameScope.of(context);
-    return MangaPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('АКТИВНОСТИ', style: Manga.label),
-          const SizedBox(height: 4),
-          const Text(
-            'Стоимость списывается при старте. Сбежать посреди игры — значит проиграть её.',
-            style: TextStyle(fontSize: 12, color: Manga.muted),
-          ),
-          for (final a in Activity.values)
-            Builder(
-              builder: (context) {
-                final info = activityInfos[a]!;
-                final blocker = activityBlocker(w, a);
-                return Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Row(
-                    children: [
-                      Icon(_icons[a], size: 28),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(info.title, style: Manga.title(16)),
-                            Text(
-                              info.description,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            Text(
-                              blocker ??
-                                  '📊 ${compact(activityCost(w, a))} · перезарядка ${info.cooldownTicks} дн.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: blocker == null
-                                    ? Manga.muted
-                                    : Manga.danger,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      MangaButton(
-                        'ИГРАТЬ',
-                        fontSize: 14,
-                        onPressed: blocker != null
-                            ? null
-                            : () async {
-                                if (!await game.beginActivityRun(a)) return;
-                                if (!context.mounted) return;
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => _screen(a)),
-                                );
-                              },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
         ],
       ),
     );

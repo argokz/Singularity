@@ -152,14 +152,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const name = sanitizeName(b.name, "Безымянный ИИ");
     const device = deviceOf(request.headers["x-device-id"]);
     deps.store.saveDailyScore(b.date, device, { name: findBanned(name) ? "Безымянный ИИ" : name, score: b.score, era: b.era, days: b.days });
-    return { date: b.date, me: deps.store.dailyRank(b.date, device), top: deps.store.dailyTop(b.date) };
+    return { fallback: false, date: b.date, me: deps.store.dailyRank(b.date, device), top: deps.store.dailyTop(b.date) };
   });
 
   app.get("/v1/daily/top", async (request) => {
     const q = request.query as { date?: string };
     const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : today();
     const device = deviceOf(request.headers["x-device-id"]);
-    return { date, me: deps.store.dailyRank(date, device), top: deps.store.dailyTop(date) };
+    return { fallback: false, date, me: deps.store.dailyRank(date, device), top: deps.store.dailyTop(date) };
   });
 
   app.get("/v1/news", async () => deps.store.latest());

@@ -5,6 +5,7 @@ import '../../core/activities/activities.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
+import '../../services/game_audio.dart';
 import '../manga.dart';
 import 'activity_result.dart';
 
@@ -33,9 +34,12 @@ class _HackScreenState extends State<HackScreen> {
   }
 
   bool _started = false;
+  VoidCallback? _restoreTheme;
 
   /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
   void _start() {
+    if (_started || _finishing) return;
+    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.action);
     setState(() => _started = true);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (_result != null) return;
@@ -47,6 +51,7 @@ class _HackScreenState extends State<HackScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _restoreTheme?.call();
     super.dispose();
   }
 
@@ -67,6 +72,7 @@ class _HackScreenState extends State<HackScreen> {
     if (_result != null || _finishing) return;
     _finishing = true;
     _timer?.cancel();
+    _restoreTheme?.call();
     final share = _left / (_seconds * 10);
     final e = await GameScope.read(context)
         .finishActivity((w) => finishHack(w, solved: _solved, timeLeftShare: share));

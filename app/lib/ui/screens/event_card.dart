@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activities/city_pilots.dart';
+import '../../core/activities/night_route.dart';
+import '../../core/activities/route_audit.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/sim/actions.dart';
 import '../../core/models.dart';
 import '../../core/sim/balance.dart';
 import '../../main.dart';
+import '../../services/game_audio.dart';
+import '../activities/city_pilots_screen.dart';
+import '../activities/night_route_screen.dart';
+import '../activities/route_audit_screen.dart';
 import '../manga.dart';
+import 'cutscene_screen.dart';
 
 /// Карточка события в виде страницы манги. Решение необратимо.
 class EventCardScreen extends StatefulWidget {
@@ -21,6 +29,21 @@ class _EventCardScreenState extends State<EventCardScreen> {
   Effects? _result;
   String? _picked;
   bool _busy = false;
+  late final VoidCallback _restoreMusic;
+
+  @override
+  void initState() {
+    super.initState();
+    final audio = GameScope.read(context).audio;
+    _restoreMusic = audio.duckMusic();
+    audio.play(GameCue.event);
+  }
+
+  @override
+  void dispose() {
+    _restoreMusic();
+    super.dispose();
+  }
 
   Future<void> _choose(PendingDecision p, int i) async {
     if (_busy) return;
@@ -49,19 +72,60 @@ class _EventCardScreenState extends State<EventCardScreen> {
     if (p == null) {
       if (_busy) return const Scaffold(backgroundColor: Manga.ink);
       // решение уже принято (например, истёк срок)
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      if (ModalRoute.isCurrentOf(context) == true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.of(context).maybePop();
+          }
+        });
+      }
       return const SizedBox.shrink();
     }
 
     final e = p.event;
+    final portrait = switch (e.speaker) {
+      'Ирина Ланская' => 'assets/art/characters/irina.webp',
+      'Марк Седов' => 'assets/art/characters/mark.webp',
+      'София Рябина' => 'assets/art/characters/sofia.webp',
+      _ => null,
+    };
     final total = switch (e.deadlineClass) {
       DeadlineClass.normal => w!.params.deadlineMinutes.toDouble(),
       DeadlineClass.urgent => w!.params.deadlineMinutes * 0.6,
       DeadlineClass.critical => w!.params.deadlineMinutes * 0.35,
     };
     final left = game.minutesLeft(p);
+    final cityPackage = PilotPackage.fromFlags(w.flags);
+    final auditLead = AuditLead.fromFlags(w.flags);
+    final activity = switch (e.id) {
+      nightRouteEventId => _CampaignActivity(
+        label: 'СОБРАТЬ НОЧНОЙ МАРШРУТ',
+        icon: Icons.directions_bus_outlined,
+        page: const NightRouteScreen(),
+        enabled: !_busy,
+        reward: w.flags.containsKey(nightRouteSolved)
+            ? 'Данные +${nightRouteData.toInt()}'
+            : null,
+        reply: '«Успеваем к закрытию. Возьму расписание на встречу с городом».',
+      ),
+      cityPilotsEventId => _CampaignActivity(
+        label: 'ПОДОБРАТЬ ГОРОДСКИЕ ПИЛОТЫ',
+        icon: Icons.location_city,
+        page: const CityPilotsScreen(),
+        enabled: !_busy,
+        reward: cityPackage?.reward,
+        reply: cityPackage?.reply,
+      ),
+      routeAuditEventId => _CampaignActivity(
+        label: 'РАЗОБРАТЬ ИСЧЕЗНОВЕНИЕ РЕЙСА',
+        icon: Icons.find_in_page_outlined,
+        page: const RouteAuditScreen(),
+        enabled: !_busy,
+        reward: auditLead == null ? null : 'Данные +${routeAuditData.toInt()}',
+        reply: auditLead?.reply,
+      ),
+      _ => null,
+    };
 
     return Scaffold(
       backgroundColor: Manga.ink.withValues(alpha: 0.97),
@@ -111,16 +175,33 @@ class _EventCardScreenState extends State<EventCardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ComicReveal(
-                            animate: !game.profile.lightAnimations,
-                            child: SceneArt(artKey: e.artKey, height: 170),
-                          ),
+                          if (portrait == null)
+                            ComicReveal(
+                              animate: !game.profile.lightAnimations,
+                              child: SceneArt(artKey: e.artKey, height: 170),
+                            ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                if (e.speaker.isNotEmpty)
+                                if (portrait != null)
+                                  Row(
+                                    children: [
+                                      ComicReveal(
+                                        animate: !game.profile.lightAnimations,
+                                        child: Image.asset(
+                                          portrait,
+                                          width: 72,
+                                          height: 72,
+                                          excludeFromSemantics: true,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: Text(e.speaker, style: Manga.title(17))),
+                                    ],
+                                  )
+                                else if (e.speaker.isNotEmpty)
                                   Tag(
                                     e.speaker,
                                     color: Manga.teal,
@@ -143,6 +224,11 @@ class _EventCardScreenState extends State<EventCardScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    if (activity != null) ...[
+                      activity,
+                      const SizedBox(height: 16),
+                    ],
+                    CutsceneLink(sceneId: e.id, title: e.title),
                     if (w.mode == GameMode.session && w.difficulty != Difficulty.singularity)
                       Text('⏸ Время стоит, пока вы решаете.',
                           textAlign: TextAlign.center, style: Manga.title(15, color: Manga.paper))
@@ -179,6 +265,60 @@ class _EventCardScreenState extends State<EventCardScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CampaignActivity extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Widget page;
+  final bool enabled;
+  final String? reward;
+  final String? reply;
+
+  const _CampaignActivity({
+    required this.label,
+    required this.icon,
+    required this.page,
+    required this.enabled,
+    this.reward,
+    this.reply,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reward = this.reward;
+    final reply = this.reply;
+    if (reward != null) {
+      return MangaPanel(
+        shadow: Manga.teal,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(reward, style: Manga.title(16)),
+            if (reply != null) ...[const SizedBox(height: 4), Text(reply)],
+          ],
+        ),
+      );
+    }
+    return MangaButton(
+      label,
+      icon: icon,
+      color: Manga.teal,
+      expand: true,
+      onPressed: enabled
+          ? () async {
+              final restore = GameScope.read(context).audio.useTheme(MusicTheme.planning);
+              try {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<bool>(builder: (_) => page),
+                );
+              } finally {
+                restore();
+              }
+            }
+          : null,
     );
   }
 }

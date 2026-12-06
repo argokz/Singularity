@@ -86,7 +86,10 @@ describe("POST /v1/hub", () => {
 describe("«Мир дня»", () => {
   it("хранит лучший результат игрока и считает место", async () => {
     const { app } = makeApp(() => json({}));
-    await post(app, "/v1/daily/score", { date: today(), name: "АЛИСА", score: 120, era: "startup", days: 60 });
+    const first = await post(app, "/v1/daily/score", { date: today(), name: "АЛИСА", score: 120, era: "startup", days: 60 });
+    // клиент принимает только ответы с fallback: false — без него таблица не обновится
+    expect(first.json().fallback).toBe(false);
+    expect(first.json().top[0].name).toBe("АЛИСА");
     await post(app, "/v1/daily/score", { date: today(), name: "АЛИСА", score: 90, era: "garage", days: 30 }); // хуже — не заменяет
     await post(app, "/v1/daily/score", { date: today(), name: "БИТ", score: 200 }, { "x-device-id": "another-device-1" });
     const res = await app.inject({ url: `/v1/daily/top?date=${today()}`, headers: DEVICE });

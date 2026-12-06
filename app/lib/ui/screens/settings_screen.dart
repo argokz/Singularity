@@ -95,6 +95,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          MangaPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('ЗВУК', style: Manga.label),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Музыка'),
+                  value: game.profile.musicEnabled,
+                  onChanged: (value) => game.setAudio(music: value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Эффекты'),
+                  value: game.profile.soundEnabled,
+                  onChanged: (value) => game.setAudio(sound: value),
+                ),
+                if (!kIsWeb)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Вибрация'),
+                    value: game.profile.hapticsEnabled,
+                    onChanged: (value) => game.setAudio(haptics: value),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
           MangaButton('РАЗРЕШИТЬ УВЕДОМЛЕНИЯ',
               color: Manga.paper,
               onPressed: () async {

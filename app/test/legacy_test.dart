@@ -18,6 +18,17 @@ RunRecord run(Difficulty d, {bool won = false, int legacy = 0}) => RunRecord(
     );
 
 void main() {
+  test('звук, музыка и вибрация сохраняются отдельно, старый профиль загружается', () {
+    final old = Profile.fromJson({'deviceId': 'old-device'});
+    expect(old.musicEnabled && old.soundEnabled && old.hapticsEnabled, isTrue);
+    old.musicEnabled = false;
+    old.hapticsEnabled = false;
+    final loaded = Profile.fromJson(old.toJson());
+    expect(loaded.musicEnabled, isFalse);
+    expect(loaded.soundEnabled, isTrue);
+    expect(loaded.hapticsEnabled, isFalse);
+  });
+
   test('сложности открываются по очереди победами', () {
     expect(difficultyUnlocked(Difficulty.engineer, const []), isTrue);
     expect(difficultyUnlocked(Difficulty.architect, const []), isFalse);

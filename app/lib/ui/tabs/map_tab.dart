@@ -9,7 +9,9 @@ import '../manga.dart';
 import 'agents_tab.dart';
 
 class MapTab extends StatefulWidget {
-  const MapTab({super.key});
+  /// Вкладка видна. Скрытая вкладка живёт в стеке, но карта не анимируется.
+  final bool active;
+  const MapTab({super.key, this.active = true});
 
   @override
   State<MapTab> createState() => _MapTabState();
@@ -30,7 +32,13 @@ class _MapTabState extends State<MapTab> {
         !controller.profile.lightAnimations &&
         !MediaQuery.disableAnimationsOf(context);
     if (animate) {
-      (_game ??= WorldMapGame(world)).snapshot = world;
+      final game = (_game ??= WorldMapGame(world))..snapshot = world;
+      // на чужой вкладке движок карты стоит и не тратит батарею
+      if (widget.active && game.paused) {
+        game.resumeEngine();
+      } else if (!widget.active && !game.paused) {
+        game.pauseEngine();
+      }
     } else {
       _game = null;
     }

@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../core/sim/contracts.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../screens/cutscene_screen.dart';
 
 class FeedTab extends StatelessWidget {
   final ValueChanged<String> onOpenDecision;
@@ -131,6 +132,13 @@ class FeedTab extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (l.replay case final replay?)
+                  CutsceneLink.replay(
+                    replay,
+                    title: l.text,
+                    onPaper: true,
+                    iconOnly: true,
+                  ),
               ],
             ),
           ),

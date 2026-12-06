@@ -13,7 +13,7 @@ void main() {
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
-    await t.pumpWidget(const SingularityApp());
+    await t.pumpWidget(const SingularityApp(enableAudio: false));
     await waitFor(t, find.text('НОВЫЙ МИР'));
     final game = GameScope.read(t.element(find.text('НОВЫЙ МИР')));
     await game.startRun(Difficulty.engineer, 'Тест');
