@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../content/art_keys.dart';
 import '../core/content/modules.dart';
 import '../core/content/world_content.dart';
+import '../core/content/countries.dart';
 import '../core/models.dart';
 import '../core/sim/compute.dart';
 import '../core/content/campaign.dart';
@@ -103,6 +105,20 @@ class StoryApi {
       if (r.statusCode != 200) return null;
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       return j is Map<String, dynamic> ? j : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Озвучка реплики ядра (`/v1/voice`): mp3 или null (нет ключа, лимит, сеть).
+  Future<Uint8List?> voice(String text, String voiceId) async {
+    if (!configured || voiceId.isEmpty) return null;
+    try {
+      final r = await _http
+          .post(_uri('/v1/voice'), headers: _headers, body: jsonEncode({'text': text, 'voice': voiceId}))
+          .timeout(timeout);
+      if (r.statusCode != 200 || !(r.headers['content-type'] ?? '').startsWith('audio/')) return null;
+      return r.bodyBytes;
     } catch (_) {
       return null;
     }
@@ -218,6 +234,7 @@ class StoryApi {
         'focus': plan.focus,
         'cast': plan.cast,
       },
+      'cast_names': [for (final m in w.cast.all) m.full.nom],
       'story_so_far': w.storySoFar,
       'recent_speakers': recentSpeakers(w).take(12).toList(),
       'recent_titles': recentTitles(w).take(12).toList(),
@@ -325,14 +342,18 @@ class StoryApi {
     required Map<String, Object?> lastRun,
     LoreFragment? fragment,
     String previousScene = '',
+    Cast? cast,
   }) async {
+    final heroes = cast ?? countryById(defaultCountryId).cast;
     final j = await _post('/v1/hub', {
       'ai_name': aiName,
       'runs': runs,
       'legacy': legacy,
       'last_run': lastRun,
-      if (fragment != null) 'fragment': {'title': fragment.title, 'text': fragment.text},
+      if (fragment != null)
+        'fragment': {'title': castText(heroes, fragment.title), 'text': castText(heroes, fragment.text)},
       'previous_scene': previousScene,
+      'cast_names': [for (final m in heroes.all) m.name.nom],
     });
     if (j == null) return null;
     final lines = [

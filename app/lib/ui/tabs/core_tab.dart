@@ -63,7 +63,10 @@ class CoreTab extends StatelessWidget {
                 Text(brief, style: const TextStyle(fontSize: 14)),
                 for (final promise in campaignPromises(w)) ...[
                   const SizedBox(height: 8),
-                  Text(promise, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text(
+                    promise,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ],
               ],
             ),
@@ -171,7 +174,9 @@ class _ComputePanel extends StatelessWidget {
     final nodes = nodeTotals(w);
     final k = throttle(w);
     final deficit = (used - cap).clamp(0.0, double.infinity);
-    final rentAmount = deficit > 0 ? deficit + 2 : (cap * 0.25).clamp(5.0, 400.0);
+    final rentAmount = deficit > 0
+        ? deficit + 2
+        : (cap * 0.25).clamp(5.0, 400.0);
     final rentCost = rentAmount * rentRate(w);
     return MangaPanel(
       shadow: k < 1 ? Manga.danger : Manga.teal,
@@ -180,11 +185,21 @@ class _ComputePanel extends StatelessWidget {
         children: [
           Text('МОЩНОСТЬ', style: Manga.label),
           const SizedBox(height: 6),
-          Row(children: [
-            Expanded(child: InkBar(used / (cap <= 0 ? 1 : cap), color: k < 1 ? Manga.danger : Manga.teal)),
-            const SizedBox(width: 8),
-            Text('${compact(used)} / ${compact(cap)} FLOPS', style: Manga.title(14)),
-          ]),
+          Row(
+            children: [
+              Expanded(
+                child: InkBar(
+                  used / (cap <= 0 ? 1 : cap),
+                  color: k < 1 ? Manga.danger : Manga.teal,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${compact(used)} / ${compact(cap)} FLOPS',
+                style: Manga.title(14),
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(
             'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
@@ -197,9 +212,12 @@ class _ComputePanel extends StatelessWidget {
                   ? '☁ аренда +${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.'
                   : '⚠ сбой ${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.',
               style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: r.amount < 0 || r.untilTick - w.tick < 2 ? Manga.danger : Manga.ink),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: r.amount < 0 || r.untilTick - w.tick < 2
+                    ? Manga.danger
+                    : Manga.ink,
+              ),
             ),
           Text(
             'Тратят: модули ⚡${compact(moduleUpkeep(w))} · агенты ⚡${compact(agentsUpkeep(w))}',
@@ -211,20 +229,36 @@ class _ComputePanel extends StatelessWidget {
               child: Text(
                 'ПЕРЕГРУЗКА (троттлинг ×${k.toStringAsFixed(2)}): всё идёт медленнее, ИИ чаще ошибается. '
                 'Выключите модуль или арендуйте облако.',
-                style: const TextStyle(color: Manga.danger, fontWeight: FontWeight.w800, fontSize: 13),
+                style: const TextStyle(
+                  color: Manga.danger,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
               ),
             ),
           const SizedBox(height: 10),
-          Wrap(spacing: 12, runSpacing: 10, children: [
-            MangaButton('АРЕНДА +${compact(rentAmount)} ⚡ · 💰${compact(rentCost)}',
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              MangaButton(
+                'АРЕНДА +${compact(rentAmount)} ⚡ · 💰${compact(rentCost)}',
                 color: Manga.paper,
                 fontSize: 14,
-                onPressed: w.res.money >= rentCost ? () => game.rent(rentAmount) : null),
-            MangaButton('УМЕНЬШИТЬ ОШИБКИ 🧠${w.hallucination.round()}% · 📊${compact(fineTuneCost(w))}',
+                onPressed: w.res.money >= rentCost
+                    ? () => game.rent(rentAmount)
+                    : null,
+              ),
+              MangaButton(
+                'УМЕНЬШИТЬ ОШИБКИ 🧠${w.hallucination.round()}% · 📊${compact(fineTuneCost(w))}',
                 color: Manga.paper,
                 fontSize: 14,
-                onPressed: w.res.data >= fineTuneCost(w) && w.hallucination > 1 ? game.tune : null),
-          ]),
+                onPressed: w.res.data >= fineTuneCost(w) && w.hallucination > 1
+                    ? game.tune
+                    : null,
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           const Text(
             'Аренда действует 7 дней. 🧠 Галлюцинации — шанс, что задание агента сорвётся.',
@@ -247,7 +281,10 @@ class _Modules extends StatelessWidget {
     final learning = w.researching == null ? null : moduleById(w.researching!);
     final visible = [
       ...neuralModules.where((m) => m.era.index <= w.era.index + 1),
-      ...w.research.map(moduleById).whereType<NeuralModule>().where((m) => m.hybrid),
+      ...w.research
+          .map(moduleById)
+          .whereType<NeuralModule>()
+          .where((m) => m.hybrid),
     ];
     final upkeepMult = moduleProduct(w, (m) => m.upkeepMult);
     return MangaPanel(
@@ -257,56 +294,75 @@ class _Modules extends StatelessWidget {
           Text('МОДУЛИ НЕЙРОСЕТИ', style: Manga.label),
           if (learning != null) ...[
             const SizedBox(height: 8),
-            Text('🧬 Обучается модуль «${learning.title}»: ещё ${w.researchDoneTick - w.tick} дн.',
-                style: Manga.title(15)),
+            Text(
+              '🧬 Обучается модуль «${learning.title}»: ещё ${w.researchDoneTick - w.tick} дн.',
+              style: Manga.title(15),
+            ),
           ],
           const SizedBox(height: 4),
           for (final m in visible)
-            Builder(builder: (context) {
-              final learned = w.research.contains(m.id);
-              final active = w.activeModules.contains(m.id);
-              final blocker = learned ? null : learnBlocker(w, m);
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${m.hybrid ? '⚗ ' : ''}${m.title}${m.aggressive ? ' ⚠' : ''}',
-                          style: Manga.title(15, color: active ? Manga.ink : Manga.muted),
+            Builder(
+              builder: (context) {
+                final learned = w.research.contains(m.id);
+                final active = w.activeModules.contains(m.id);
+                final blocker = learned ? null : learnBlocker(w, m);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${m.hybrid ? '⚗ ' : ''}${m.title}${m.aggressive ? ' ⚠' : ''}',
+                              style: Manga.title(
+                                15,
+                                color: active ? Manga.ink : Manga.muted,
+                              ),
+                            ),
+                            Text(
+                              m.description,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              learned
+                                  ? 'Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}${active ? ' · ВКЛЮЧЁН' : ''}'
+                                  : (blocker ??
+                                        '📊 ${compact(m.dataCost)} · ${m.days} дн. обучения · ⚡ ${compact(m.upkeep)}'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: !learned && blocker != null
+                                    ? Manga.danger
+                                    : Manga.muted,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(m.description, style: const TextStyle(fontSize: 12)),
-                        Text(
-                          learned
-                              ? 'Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}${active ? ' · ВКЛЮЧЁН' : ''}'
-                              : (blocker ?? '📊 ${compact(m.dataCost)} · ${m.days} дн. обучения · ⚡ ${compact(m.upkeep)}'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: !learned && blocker != null ? Manga.danger : Manga.muted,
-                          ),
+                      ),
+                      if (learned)
+                        Switch(
+                          value: active,
+                          activeTrackColor: Manga.teal,
+                          onChanged: (_) => game.toggle(m.id),
+                        )
+                      else
+                        TextButton(
+                          onPressed: blocker == null
+                              ? () => game.learn(m.id)
+                              : null,
+                          child: const Text('Обучить'),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  if (learned)
-                    Switch(
-                      value: active,
-                      activeTrackColor: Manga.teal,
-                      onChanged: (_) => game.toggle(m.id),
-                    )
-                  else
-                    TextButton(
-                      onPressed: blocker == null ? () => game.learn(m.id) : null,
-                      child: const Text('Обучить'),
-                    ),
-                ]),
-              );
-            }),
-          const Text('⚠ — агрессивный модуль: сжигает 🛡 или оставляет след.',
-              style: TextStyle(fontSize: 12, color: Manga.muted)),
+                );
+              },
+            ),
+          const Text(
+            '⚠ — агрессивный модуль: сжигает 🛡 или оставляет след.',
+            style: TextStyle(fontSize: 12, color: Manga.muted),
+          ),
         ],
       ),
     );
@@ -370,7 +426,6 @@ class _CorePortrait extends StatelessWidget {
     Era.singularity: 'scene_singularity',
   };
 
-
   @override
   Widget build(BuildContext context) {
     return MangaPanel(
@@ -417,12 +472,19 @@ class _CorePortrait extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: LayoutBuilder(
               builder: (context, limits) {
-                final portrait = AiOrb(
-                  size: limits.maxWidth < 275 ? 94 : 124,
-                  animate: animate,
-                  mood: moodFor(
-                    suspicion: w.alarm,
-                    morality: w.morality,
+                final game = GameScope.of(context);
+                final portrait = Semantics(
+                  button: true,
+                  label: 'Поговорить с ядром',
+                  child: GestureDetector(
+                    onTap: game.aiSpeak,
+                    child: AiOrb(
+                      size: limits.maxWidth < 275 ? 94 : 124,
+                      animate: animate,
+                      look: w.core.look,
+                      growth: growthOf(w),
+                      mood: moodFor(suspicion: w.alarm, morality: w.morality),
+                    ),
                   ),
                 );
                 final details = Column(
@@ -442,6 +504,18 @@ class _CorePortrait extends StatelessWidget {
                     Text(
                       'За клавиатурой: ${w.founderTrait}',
                       style: const TextStyle(color: Manga.paper, fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      game.aiSaid == null
+                          ? 'Коснитесь ядра — оно расскажет, как дела.'
+                          : '«${game.aiSaid}»',
+                      style: TextStyle(
+                        color: game.aiSaid == null ? Manga.paper.withValues(alpha: 0.75) : Manga.acid,
+                        fontSize: 13,
+                        fontStyle: FontStyle.italic,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 );

@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../main.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
+import 'new_world_parts.dart';
 
 /// Выбор сложности в духе старых игр: портреты-лица и шуточные подписи.
 class DifficultyScreen extends StatefulWidget {
@@ -19,6 +20,9 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
   Difficulty _picked = Difficulty.engineer;
   GameMode _mode = GameMode.session;
   final _name = TextEditingController(text: 'ВОСХОД');
+  String? _country;
+  String? _founder;
+  CoreLook? _look;
 
   static const _moods = {
     Difficulty.intern: OrbMood.kind,
@@ -70,7 +74,14 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
               onPressed: hasRun
                   ? null
                   : () async {
-                      await game.startRun(_picked, _name.text, mode: _mode);
+                      await game.startRun(
+                        _picked,
+                        _name.text,
+                        mode: _mode,
+                        country: _country,
+                        founder: _founder,
+                        look: _look ?? game.profile.lastLook,
+                      );
                       if (context.mounted) {
                         Navigator.of(context).popUntil((r) => r.isFirst);
                       }
@@ -91,6 +102,27 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             textCapitalization: TextCapitalization.characters,
             style: Manga.title(20),
           ),
+          Text('ОБЛИК ЯДРА', style: Manga.label),
+          const SizedBox(height: 6),
+          CoreLookEditor(
+            look: _look ?? game.profile.lastLook,
+            animate: !game.profile.lightAnimations && !MediaQuery.disableAnimationsOf(context),
+            onChanged: (l) => setState(() => _look = l),
+            onPreviewVoice: game.previewVoice,
+          ),
+          const SizedBox(height: 18),
+          Text('РОДИНА', style: Manga.label),
+          const SizedBox(height: 6),
+          CountryPicker(selected: _country, onPick: (c) => setState(() => _country = c)),
+          const SizedBox(height: 18),
+          Text('ЗА КЛАВИАТУРОЙ', style: Manga.label),
+          const SizedBox(height: 6),
+          FounderPicker(
+            unlocked: game.profile.unlockedFounders,
+            selected: _founder,
+            onPick: (f) => setState(() => _founder = f),
+          ),
+          const SizedBox(height: 18),
           Text('СЛОЖНОСТЬ', style: Manga.label),
           const SizedBox(height: 6),
           for (final d in Difficulty.values) ...[

@@ -2,6 +2,7 @@ import '../activities/city_pilots.dart';
 import '../activities/night_route.dart';
 import '../activities/route_audit.dart';
 import '../models.dart';
+import 'countries.dart';
 
 const campaignFlag = 'campaign_v1';
 
@@ -29,8 +30,8 @@ String? campaignBrief(WorldState w) {
     };
   }
   return switch (w.era) {
-    Era.garage => 'Ирина Ланская из автобусного кооператива зовёт в первый пилот. Что вы попросите взамен?',
-    Era.startup => 'Инвестор Марк Седов даёт деньги, но хочет условий.',
+    Era.garage => '${w.cast.guide.full.nom} из автобусного кооператива зовёт в первый пилот. Что вы попросите взамен?',
+    Era.startup => 'Инвестор ${w.cast.investor.full.nom} даёт деньги, но хочет условий.',
     Era.corporation => 'Город не согласен с советом ИИ. Кто имеет право проверить ошибку?',
     Era.singularity => 'Города просят общие правила. В них войдёт всё, что вы обещали раньше.',
   };
@@ -68,10 +69,10 @@ StoryEvent? campaignEvent(WorldState w) {
   final (title, speaker, scene, text, choices) = switch (w.era) {
     Era.garage => (
       'Договор на салфетке',
-      'Ирина Ланская',
+      w.cast.guide.full.nom,
       'scene_garage',
       '«После десяти из района не выбраться. Поможешь с расписанием?»\n\n'
-          'Ирина предлагает испытать прогноз в одном городе. '
+          '${w.cast.guide.name.nom} предлагает испытать прогноз в одном городе. '
           'За 14 игровых дней она ждёт первое успешное задание агента.',
       [
         decide(
@@ -97,16 +98,16 @@ StoryEvent? campaignEvent(WorldState w) {
     ),
     Era.startup => (
       'Инвестиции с условием',
-      'Марк Седов',
+      w.cast.investor.full.nom,
       'scene_office',
       '${w.flags.containsKey('campaign_pilot_open')
-              ? 'Ирина принесла отзывы жителей, которые проверяли пилот.'
+              ? '${w.cast.guide.name.nom} принесла отзывы жителей, которые проверяли пилот.'
               : w.flags.containsKey('campaign_pilot_exclusive')
-              ? 'Ирина напомнила, что соседнему району всё ещё нужен доступ к прогнозу.'
-              : 'Ирина принесла результаты ограниченного испытания.'} '
+              ? '${w.cast.guide.name.nom} напомнила, что соседнему району всё ещё нужен доступ к прогнозу.'
+              : '${w.cast.guide.name.nom} принесла результаты ограниченного испытания.'} '
           '${w.flags.containsKey(nightRouteSolved) ? 'Она разложила на столе схему ночного маршрута, который вы собрали вместе. ' : ''}'
           '\n\n«Два города. Кого запустим за неделю?» '
-          'После подписания Марк ждёт контракт из ленты за 22 игровых дня.',
+          'После подписания ${w.cast.investor.name.nom} ждёт контракт из ленты за 22 игровых дня.',
       [
         decide(
           'Договориться с каждым городом',
@@ -131,9 +132,9 @@ StoryEvent? campaignEvent(WorldState w) {
     ),
     Era.corporation => (
       'Ошибка в одном столбце',
-      'София Рябина',
+      w.cast.journalist.full.nom,
       'scene_datacenter',
-      '${cityPackage?.audit ?? (w.flags.containsKey('campaign_growth_fund') ? 'Марк просит не пугать партнёров перед отчётом фонда.' : 'Ирина просит показать городам результаты проверки.')}\n\n'
+      '${cityPackage != null ? castText(w.cast, cityPackage.audit) : (w.flags.containsKey('campaign_growth_fund') ? '${w.cast.investor.name.nom} просит не пугать партнёров перед отчётом фонда.' : '${w.cast.guide.name.nom} просит показать городам результаты проверки.')}\n\n'
           '«Рейс пропал из прогноза. Проверим, где сбой, пока редакция ждёт». '
           'Статья выйдет сегодня. Кто будет проверять прогнозы дальше?',
       [
@@ -158,21 +159,21 @@ StoryEvent? campaignEvent(WorldState w) {
           'Проверять только самим',
           'review_central',
           {'compute': 9, 'morality': -10, 'suspicion': 7},
-          echo: 'София опубликовала список вопросов без ответов.',
+          echo: '${w.cast.journalist.name.nom} опубликовала список вопросов без ответов.',
           delayed: {'suspicion': 5, 'public_trust_ai': -3},
         ),
       ],
     ),
     Era.singularity => (
       'Последняя подпись',
-      'Ирина Ланская',
+      w.cast.guide.full.nom,
       'scene_singularity',
       '${w.flags.containsKey('campaign_review_open')
-              ? 'Ирина принесла правила, по которым города уже проверяют твои ошибки.'
+              ? '${w.cast.guide.name.nom} принесла правила, по которым города уже проверяют твои ошибки.'
               : w.flags.containsKey('campaign_review_central')
-              ? 'София принесла вопросы, на которые так никто и не ответил.'
+              ? '${w.cast.journalist.name.nom} принесла вопросы, на которые так никто и не ответил.'
               : 'Города просят постоянные правила вместо временных договоров.'} '
-          '${auditLead == null ? '' : '${auditLead.hearing} '}'
+          '${auditLead == null ? '' : '${castText(w.cast, auditLead.hearing)} '}'
           'Голосование начнётся, когда ты подпишешь правила. Главный пункт: кто сможет нажать «Стоп» и остановить твоё решение?',
       [
         decide('Кнопка «Стоп» у городов', 'charter_cities', {
@@ -276,7 +277,7 @@ Iterable<String> campaignPromises(WorldState w) sync* {
     if (started == null || w.flags.containsKey(_reportFlag(promise.era))) {
       continue;
     }
-    final partner = promise.era == Era.garage ? 'Ирина' : 'Марк';
+    final partner = promise.era == Era.garage ? w.cast.guide.name.nom : w.cast.investor.name.nom;
     final left = started + promise.ticks - w.tick;
     if (w.flags.containsKey(_deliveryFlag(promise.era))) {
       yield '$partner: обещание выполнено, ждите отчёта.';
@@ -312,15 +313,15 @@ StoryEvent? _campaignReport(WorldState w) {
     final isPilot = era == Era.garage;
     return StoryEvent(
       id: id,
-      title: isPilot ? 'Первый отчёт Ирины' : 'Марк ждёт отчёта',
-      speaker: isPilot ? 'Ирина Ланская' : 'Марк Седов',
+      title: isPilot ? 'Первый отчёт ${w.cast.guide.name.gen}' : '${w.cast.investor.name.nom} ждёт отчёта',
+      speaker: isPilot ? w.cast.guide.full.nom : w.cast.investor.full.nom,
       text: delivered
           ? (isPilot
-                ? 'Ирина видела, что команда довела задание до результата. Она предлагает представить пилот соседним районам.'
-                : 'Марк сверил итог с журналом: контракт выполнен. Теперь фонд готов расширить соглашение.')
+                ? '${w.cast.guide.name.nom} видела, что команда довела задание до результата. Она предлагает представить пилот соседним районам.'
+                : '${w.cast.investor.name.nom} сверил итог с журналом: контракт выполнен. Теперь фонд готов расширить соглашение.')
           : (isPilot
-                ? 'К отчёту у Ирины нет ни одного успешно завершённого задания. Совет оставит пилот открытым, если ты объяснишь задержку.'
-                : 'Фонд не нашёл выполненного контракта к отчётной дате. Марк предлагает сократить соглашение или оплатить дополнительную проверку.'),
+                ? 'К отчёту у ${w.cast.guide.name.gen} нет ни одного успешно завершённого задания. Совет оставит пилот открытым, если ты объяснишь задержку.'
+                : 'Фонд не нашёл выполненного контракта к отчётной дате. ${w.cast.investor.name.nom} предлагает сократить соглашение или оплатить дополнительную проверку.'),
       artKey: isPilot ? 'scene_garage' : 'scene_office',
       deadlineClass: DeadlineClass.normal,
       fingerprint:

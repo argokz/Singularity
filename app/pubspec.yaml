@@ -73,6 +73,17 @@ flutter:
     - assets/cutscenes/
     - assets/art/agents/
     - assets/art/characters/
+    - assets/art/characters/uz/
+    - assets/art/characters/us/
+    - assets/art/characters/ng/
+    - assets/art/characters/kr/
+    - assets/art/characters/ke/
+    - assets/art/characters/jp/
+    - assets/art/characters/in/
+    - assets/art/characters/de/
+    - assets/art/characters/br/
+    - assets/art/characters/ae/
+    - assets/art/characters/kz/
     - assets/art/scenes/
 
   # To add assets to your application, add an assets section, like this:

@@ -159,6 +159,10 @@ def main():
     with TemporaryDirectory() as scratch:
         temp = Path(scratch) / "audio.wav"
         for theme in ARRANGEMENTS:
+            # музыку теперь делает Lyria (tool/gen_music.py): синтезированную
+            # заглушку пишем, только если трека ещё нет
+            if (DIST / (theme + ".mp3")).exists():
+                continue
             save_mp3(arrangement(theme), theme + ".mp3", temp, "96k",
                      channels=2, gain_db=MUSIC_GAIN_DB[theme])
         for name, (length, sequence) in cues.items():

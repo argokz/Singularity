@@ -21,6 +21,10 @@ export interface Config {
   dbPath: string;
   newsAutoRefresh: boolean;
   logLevel: string;
+  /** Ключ OpenRouter для озвучки (пусто — голос ИИ выключен). */
+  openRouterKey: string;
+  voiceCacheDir: string;
+  voicePerDay: number;
 }
 
 export function loadConfig(): Config {
@@ -35,6 +39,9 @@ export function loadConfig(): Config {
     dbPath: process.env.DB_PATH?.trim() || "./data/voskhod.sqlite",
     newsAutoRefresh: process.env.NEWS_AUTO_REFRESH !== "0",
     logLevel: process.env.LOG_LEVEL?.trim() || "info",
+    openRouterKey: process.env.OPENROUTER_API_KEY?.trim() || "",
+    voiceCacheDir: process.env.VOICE_CACHE_DIR?.trim() || "./data/voice",
+    voicePerDay: int("VOICE_PER_DAY", 60),
   };
 }
 

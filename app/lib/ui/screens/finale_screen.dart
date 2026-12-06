@@ -34,6 +34,8 @@ class FinaleScreen extends StatelessWidget {
                     child: AiOrb(
                       size: 150,
                       animate: won && !game.profile.lightAnimations,
+                      look: w.core.look,
+                      growth: growthOf(w),
                       mood: won ? moodFor(suspicion: 0, morality: w.morality) : OrbMood.dead,
                     ),
                   ),

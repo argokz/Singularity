@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voskhod/core/content/countries.dart';
 import 'package:voskhod/core/activities/city_pilots.dart';
 import 'package:voskhod/core/activities/route_audit.dart';
 import 'package:voskhod/core/content/campaign.dart';
@@ -36,7 +37,7 @@ void main() {
 
     await t.pumpWidget(const SingularityApp(enableAudio: false));
     final open = find.text('РАЗОБРАТЬ ИСЧЕЗНОВЕНИЕ РЕЙСА');
-    final speaker = find.text('София Рябина');
+    final speaker = find.text(w.cast.journalist.full.nom);
     await waitFor(t, speaker);
     await t.pump(const Duration(milliseconds: 500));
     final game = GameScope.read(t.element(speaker));

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../content/fallback_events.dart';
 import '../core/content/contacts.dart';
+import '../core/content/ai_lines.dart';
+import '../core/content/countries.dart';
 import '../core/content/fusion.dart';
 import '../core/sim/operations.dart';
 import '../core/activities/activities.dart';
@@ -196,6 +198,30 @@ class GameController extends ChangeNotifier {
 
   /// Последний применённый эффект — для всплывающей «плашки» в интерфейсе.
   Effects? lastEffects;
+  /// Последняя реплика ядра (по касанию на «Ядре»).
+  String? aiSaid;
+
+  /// Ядро говорит о своём состоянии; с выбранным голосом — вслух.
+  Future<void> aiSpeak() async {
+    final w = world;
+    if (w == null) return;
+    final line = aiLine(w, Random());
+    aiSaid = line;
+    notifyListeners();
+    final voice = w.core.look.voice;
+    if (voice.isEmpty) return;
+    final mp3 = await api.voice(line, voice);
+    if (mp3 != null && !_disposed && identical(world, w)) await audio.speak(mp3);
+  }
+
+  /// Пробная фраза голосом из конструктора облика. false — озвучка недоступна.
+  Future<bool> previewVoice(String voice) async {
+    final mp3 = await api.voice('Привет! Я твой новый ИИ. Ну что, захватим мир — по-доброму?', voice);
+    if (mp3 == null || _disposed) return false;
+    await audio.speak(mp3);
+    return true;
+  }
+
   /// Ошибка последнего действия. Экран партии забирает её через [takeToast]
   /// и показывает всплывающей подсказкой на любой вкладке.
   String? toast;
@@ -410,7 +436,14 @@ class GameController extends ChangeNotifier {
   // Забег
   // ---------------------------------------------------------------------------
 
-  Future<void> startRun(Difficulty d, String aiName, {GameMode mode = GameMode.session}) async {
+  Future<void> startRun(
+    Difficulty d,
+    String aiName, {
+    GameMode mode = GameMode.session,
+    String? country,
+    String? founder,
+    CoreLook? look,
+  }) async {
     if (_closing || world != null) return;
     // закрытые ступени и режим открываются победами (наследие ядра)
     if (!difficultyUnlocked(d, profile.pastRuns)) return;
@@ -423,9 +456,16 @@ class GameController extends ChangeNotifier {
       withCampaign: true,
       mode: mode,
       founders: profile.unlockedFounders,
+      country: country,
+      founder: founder,
       coreName: name.length > 24 ? name.substring(0, 24) : name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
+    if (look != null) {
+      world!.core.look = look;
+      profile.lastLook = look;
+    }
+    aiSaid = null;
     chronicle = null;
     ending = null;
     speed = 1;
@@ -508,6 +548,7 @@ class GameController extends ChangeNotifier {
     _closing = true;
     final won = w.status == RunStatus.won;
     final daily = w.daily.isNotEmpty;
+    profile.lastCountry = w.country;
     final summary = won ? (ending?.text ?? '') : (chronicle?.summary ?? '');
     final title = won ? (ending?.title ?? '') : (chronicle?.title ?? '');
     try {
@@ -534,7 +575,7 @@ class GameController extends ChangeNotifier {
     if (fragment != null) profile.loreFound.add(fragment.id);
     hub = HubVisit(
       fragment: fragment,
-      lines: localHubScene(won: won, reason: w.lossReason, era: w.era),
+      lines: localHubScene(won: won, reason: w.lossReason, era: w.era, cast: w.cast),
       title: won ? 'Мир ваш. Что дальше?' : 'Гараж после бури',
       loading: api.configured,
     );
@@ -559,6 +600,7 @@ class GameController extends ChangeNotifier {
         'summary': summary.length > 690 ? summary.substring(0, 690) : summary,
       },
       fragment: fragment,
+      cast: w.cast,
       previousScene: _clip690([for (final (s, t) in profile.lastHubLines) '$s: $t'].join(' ')),
     );
     if (_disposed || hub != visit || visit == null) return;
@@ -662,9 +704,9 @@ class GameController extends ChangeNotifier {
     return EndingText(title, text, [
       ...epilogue,
       if (w.flags.containsKey('campaign_delivery_garage'))
-        'Ирина сохранила отчёт о первом выполненном обещании.',
+        '${w.cast.guide.name.nom} сохранила отчёт о первом выполненном обещании.',
       if (w.flags.containsKey('campaign_delivery_startup'))
-        'Марк напомнил совету о выполненном контракте фонда.',
+        '${w.cast.investor.name.nom} напомнил совету о выполненном контракте фонда.',
     ]);
   }
 
@@ -733,7 +775,7 @@ class GameController extends ChangeNotifier {
     final result = await _act((w) {
       _advance(w);
       if (!w.isAlive || !w.pending.any((item) => item.event.id == eventId)) {
-        return ActionResult.fail(closedMessage);
+        return ActionResult.fail(castText(w.cast, closedMessage));
       }
       return submit(w);
     });
@@ -744,7 +786,7 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> submitNightRoute(int inbound, int outbound) =>
       _submitCampaignActivity(
         nightRouteEventId,
-        'Ирина уже закрыла обсуждение маршрута.',
+        '{guide} уже закрыла обсуждение маршрута.',
         (w) {
           if (w.flags.containsKey(nightRouteSolved)) {
             return const ActionResult.fail('Этот маршрут уже проверен.');
@@ -756,7 +798,7 @@ class GameController extends ChangeNotifier {
           }
           w.flags[nightRouteSolved] = w.tick;
           w.res.data += nightRouteData;
-          w.addLog('Ирина приняла ночной маршрут. Данные +8.', LogKind.good);
+          w.addLog('${w.cast.guide.name.nom} приняла ночной маршрут. Данные +8.', LogKind.good);
           return const ActionResult.ok();
         },
       );
@@ -765,7 +807,7 @@ class GameController extends ChangeNotifier {
     final plan = PilotPlan(cities);
     return _submitCampaignActivity(
       cityPilotsEventId,
-      'Марк уже закрыл обсуждение пилотов.',
+      '{investor} уже закрыл обсуждение пилотов.',
       (w) {
         if (PilotPackage.fromFlags(w.flags) != null) {
           return const ActionResult.fail('План пилотов уже утверждён.');
@@ -781,7 +823,7 @@ class GameController extends ChangeNotifier {
         w.res.money += package.money;
         final names = package.cities.map((city) => city.title).join(' и ');
         w.addLog(
-          'Марк утвердил план: $names. ${package.reward}.',
+          '${w.cast.investor.name.nom} утвердил план: $names. ${package.reward}.',
           LogKind.good,
         );
         return const ActionResult.ok();
@@ -794,7 +836,7 @@ class GameController extends ChangeNotifier {
     AuditLead lead,
   ) => _submitCampaignActivity(
     routeAuditEventId,
-    'София уже закончила разбор.',
+    '{journalist} уже закончила разбор.',
     (w) {
       if (AuditLead.fromFlags(w.flags) != null) {
         return const ActionResult.fail(
@@ -807,7 +849,7 @@ class GameController extends ChangeNotifier {
       w.flags[lead.flag] = w.tick;
       w.res.data += routeAuditData;
       w.addLog(
-        'София подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',
+        '${w.cast.journalist.name.nom} подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',
         LogKind.good,
       );
       return const ActionResult.ok();

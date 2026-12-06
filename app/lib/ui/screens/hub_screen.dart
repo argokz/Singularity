@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/lore.dart';
 import '../../main.dart';
+import '../../core/content/countries.dart';
 import '../manga.dart';
 import 'event_card.dart' show SceneArt;
 import 'menu_screen.dart' show LegacyPanel;
@@ -14,16 +15,24 @@ class HubScreen extends StatelessWidget {
   static const _colors = {
     'Основатель': Manga.acid,
     'Кот Байт': Manga.teal,
-    'Ирина': Color(0xFFFF9F43),
-    'Марк': Color(0xFF8E7CFF),
-    'София': Color(0xFFFF5C8A),
   };
+
+  /// Цвет реплики: у героев кампании — по роли, имя зависит от страны.
+  static const _roleColors = {
+    'guide': Color(0xFFFF9F43),
+    'investor': Color(0xFF8E7CFF),
+    'journalist': Color(0xFFFF5C8A),
+  };
+
+  static Color _colorOf(Cast cast, String speaker) =>
+      _colors[speaker] ?? _roleColors[castMemberBySpeaker(cast, speaker)?.role] ?? Manga.paper;
 
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
     final visit = game.hub;
     if (visit == null) return const SizedBox.shrink();
+    final cast = countryById(game.profile.lastCountry).cast;
     final found = [for (final f in loreFragments) if (game.profile.loreFound.contains(f.id)) f];
     final lock = loreLockHint(game.profile.loreFound.toSet(), game.profile.loreHistory);
     return Scaffold(
@@ -51,7 +60,7 @@ class HubScreen extends StatelessWidget {
                   Container(
                     width: 92,
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    color: _colors[speaker] ?? Manga.paper,
+                    color: _colorOf(cast, speaker),
                     child: Text(speaker, style: Manga.title(12)),
                   ),
                   const SizedBox(width: 10),
@@ -68,9 +77,9 @@ class HubScreen extends StatelessWidget {
               MangaPanel(
                 shadow: Manga.acid,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('📁 НАЙДЕНА ЗАПИСЬ: ${visit.fragment!.title.toUpperCase()}', style: Manga.title(15)),
+                  Text('📁 НАЙДЕНА ЗАПИСЬ: ${castText(cast, visit.fragment!.title).toUpperCase()}', style: Manga.title(15)),
                   const SizedBox(height: 6),
-                  Text(visit.fragment!.text, style: const TextStyle(fontSize: 15, height: 1.35)),
+                  Text(castText(cast, visit.fragment!.text), style: const TextStyle(fontSize: 15, height: 1.35)),
                 ]),
               ),
             ],
@@ -91,8 +100,8 @@ class HubScreen extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text.rich(
                         TextSpan(children: [
-                          TextSpan(text: '${f.title}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                          TextSpan(text: f.text),
+                          TextSpan(text: '${castText(cast, f.title)}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          TextSpan(text: castText(cast, f.text)),
                         ]),
                         style: const TextStyle(color: Manga.paper, fontSize: 14),
                       ),

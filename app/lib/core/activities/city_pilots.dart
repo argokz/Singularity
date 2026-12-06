@@ -21,14 +21,14 @@ enum PilotPackage {
     cities: [CityPilot.lipovsk, CityPilot.ozersk],
     data: 8,
     reply: '«Озёрск откроет нам архив пересадок. Сразу проверьте там вечерние рейсы».',
-    audit: 'Озёрск напоминает Марку об обещанных вечерних рейсах. В отчёте они исчезли.',
+    audit: 'Озёрск напоминает {investor.dat} об обещанных вечерних рейсах. В отчёте они исчезли.',
   ),
   logistics(
     flag: 'campaign_mark_package_logistics',
     cities: [CityPilot.kedrovsk, CityPilot.mayachny],
     money: 8,
     reply: '«Порт перечислит аванс сегодня. За вечерние часы теперь придётся отвечать перед двумя городами».',
-    audit: 'Маячный спрашивает Марка, почему новый график порта оставил ночную смену без автобуса.',
+    audit: 'Маячный спрашивает {investor.acc}, почему новый график порта оставил ночную смену без автобуса.',
   );
 
   final String flag;
@@ -36,6 +36,8 @@ enum PilotPackage {
   final int data;
   final int money;
   final String reply;
+
+  /// Шаблон с героями: подставлять через castText(w.cast, audit).
   final String audit;
 
   const PilotPackage({

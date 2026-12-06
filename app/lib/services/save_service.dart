@@ -93,6 +93,12 @@ class Profile {
   /// Найденные фрагменты тайны «Серверной» (по порядку) и последняя сцена.
   final List<String> loreFound;
   String lastHubTitle;
+
+  /// Страна последней партии: её герои встречают игрока в «Серверной».
+  String lastCountry;
+
+  /// Облик ядра из прошлой партии — по умолчанию в конструкторе.
+  CoreLook lastLook;
   List<(String, String)> lastHubLines;
 
   LoreHistory get loreHistory => (
@@ -141,6 +147,8 @@ class Profile {
     Set<String>? knownRecipes,
     List<String>? loreFound,
     this.lastHubTitle = '',
+    this.lastCountry = 'ru',
+    this.lastLook = const CoreLook(),
     this.dailyPlayed = '',
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
@@ -181,6 +189,8 @@ class Profile {
         'knownRecipes': knownRecipes.toList(),
         'loreFound': loreFound,
         'lastHubTitle': lastHubTitle,
+        'lastCountry': lastCountry,
+        'lastLook': lastLook.toJson(),
         'dailyPlayed': dailyPlayed,
         'bestScores': bestScores,
         'lastHubLines': [for (final (sp, t) in lastHubLines) {'speaker': sp, 'text': t}],
@@ -206,6 +216,8 @@ class Profile {
         knownRecipes: ((j['knownRecipes'] as List?) ?? const []).whereType<String>().toSet(),
         loreFound: ((j['loreFound'] as List?) ?? const []).whereType<String>().toList(),
         lastHubTitle: j['lastHubTitle'] as String? ?? '',
+        lastCountry: j['lastCountry'] as String? ?? 'ru',
+        lastLook: CoreLook.fromJson((j['lastLook'] as Map?)?.cast<String, dynamic>()),
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)

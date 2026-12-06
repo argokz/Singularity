@@ -6,6 +6,7 @@ import { loadConfig } from "./config.js";
 import { NewsStore } from "./db.js";
 import { startNewsScheduler } from "./news/refresh.js";
 import { RateLimiter } from "./rateLimit.js";
+import { Voice } from "./voice.js";
 
 const config = loadConfig();
 const store = new NewsStore(config.dbPath);
@@ -14,7 +15,23 @@ const limiter = new RateLimiter({ perMinute: config.ratePerMinute, perDay: confi
 // По IP втрое мягче: за одним роутером может играть вся семья.
 const ipLimiter = new RateLimiter({ perMinute: config.ratePerMinute * 3, perDay: config.ratePerDay * 3 });
 
-const app = buildApp({ claude, store, limiter, ipLimiter, timeoutMs: config.timeoutMs, model: config.model, logLevel: config.logLevel });
+// Голос ИИ — только при ключе OpenRouter; лимит строже: озвучка платная.
+const voice = config.openRouterKey
+  ? new Voice({ apiKey: config.openRouterKey, cacheDir: config.voiceCacheDir })
+  : undefined;
+const voiceLimiter = new RateLimiter({ perMinute: 6, perDay: config.voicePerDay });
+
+const app = buildApp({
+  claude,
+  store,
+  limiter,
+  ipLimiter,
+  voice,
+  voiceLimiter,
+  timeoutMs: config.timeoutMs,
+  model: config.model,
+  logLevel: config.logLevel,
+});
 
 const stopNews = config.newsAutoRefresh
   ? startNewsScheduler({ claude, store, model: config.model }, app.log)

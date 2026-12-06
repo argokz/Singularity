@@ -13,6 +13,8 @@ import '../../services/game_audio.dart';
 import '../activities/city_pilots_screen.dart';
 import '../activities/night_route_screen.dart';
 import '../activities/route_audit_screen.dart';
+import '../../core/content/countries.dart';
+import '../cast_portrait.dart';
 import '../manga.dart';
 import 'cutscene_screen.dart';
 
@@ -83,16 +85,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
     }
 
     final e = p.event;
-    final portrait = switch (e.speaker) {
-      'Ирина Ланская' => 'assets/art/characters/irina.webp',
-      'Марк Седов' => 'assets/art/characters/mark.webp',
-      'София Рябина' => 'assets/art/characters/sofia.webp',
-      _ => null,
-    };
+    // герой кампании — по имени из страны партии (или из старого сохранения)
+    final portrait = castMemberBySpeaker(w!.cast, e.speaker)?.role;
     final total = switch (e.deadlineClass) {
-      DeadlineClass.normal => w!.params.deadlineMinutes.toDouble(),
-      DeadlineClass.urgent => w!.params.deadlineMinutes * 0.6,
-      DeadlineClass.critical => w!.params.deadlineMinutes * 0.35,
+      DeadlineClass.normal => w.params.deadlineMinutes.toDouble(),
+      DeadlineClass.urgent => w.params.deadlineMinutes * 0.6,
+      DeadlineClass.critical => w.params.deadlineMinutes * 0.35,
     };
     final left = game.minutesLeft(p);
     final cityPackage = PilotPackage.fromFlags(w.flags);
@@ -190,12 +188,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                     children: [
                                       ComicReveal(
                                         animate: !game.profile.lightAnimations,
-                                        child: Image.asset(
-                                          portrait,
-                                          width: 72,
-                                          height: 72,
-                                          excludeFromSemantics: true,
-                                        ),
+                                        child: CastPortrait(country: w.country, role: portrait),
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(child: Text(e.speaker, style: Manga.title(17))),

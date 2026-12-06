@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voskhod/core/content/countries.dart';
 import 'package:voskhod/core/activities/city_pilots.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/difficulty.dart';
@@ -72,8 +73,8 @@ void main() {
         expect(restored.pending.single.event.id, cityPilotsEventId);
         restored.era = Era.corporation;
         final review = campaignEvent(restored)!;
-        expect(review.text, contains(package.audit));
-        expect(review.text, isNot(contains(other.audit)));
+        expect(review.text, contains(castText(restored.cast, package.audit)));
+        expect(review.text, isNot(contains(castText(restored.cast, other.audit))));
       },
     );
   }

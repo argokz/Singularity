@@ -82,6 +82,7 @@ class GameAudio {
   int _effectsRevision = 0;
   AudioPlayer? _music;
   AudioPlayer? _effects;
+  AudioPlayer? _voice;
   Future<void> _musicQueue = Future<void>.value();
   Future<void> _effectsQueue = Future<void>.value();
 
@@ -286,8 +287,22 @@ class GameAudio {
     });
   }
 
+  /// Реплика ядра (mp3 от сервера). Звучит, если включены звуки.
+  Future<void> speak(Uint8List mp3) async {
+    if (!enablePlayback || _disposed || !_effectsEnabled || !_foreground) return;
+    try {
+      final player = _voice ??= AudioPlayer();
+      await player.setAudioContext(_audioContext);
+      await player.stop();
+      await player.play(BytesSource(mp3, mimeType: 'audio/mpeg'));
+    } catch (_) {
+      // голос — украшение: без него игра идёт дальше
+    }
+  }
+
   void dispose() {
     _disposed = true;
+    unawaited(_disposePlayer(_voice));
     ++_effectsRevision;
     unawaited(_musicQueue.then((_) => _disposePlayer(_music)));
     unawaited(_effectsQueue.then((_) => _disposePlayer(_effects)));

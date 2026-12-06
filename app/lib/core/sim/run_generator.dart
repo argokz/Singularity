@@ -1,3 +1,4 @@
+import '../content/countries.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
 import '../difficulty.dart';
@@ -18,6 +19,10 @@ WorldState generateRun({
   GameMode mode = GameMode.session,
   /// Доступные основатели (наследие); null — все.
   Set<String>? founders,
+  /// Страна старта (id из content/countries.dart); null — случайная.
+  String? country,
+  /// Основатель, выбранный игроком (title); null — случайный из доступных.
+  String? founder,
   /// «Мир дня»: дата и модификатор (пусто — обычная партия).
   String daily = '',
   String? dailyMod,
@@ -26,13 +31,28 @@ WorldState generateRun({
   final p = difficulty.params;
 
   // Родной регион — первым в списке (на него ссылаются цели «Гаража»).
-  final home = rng.pick(regionTemplates);
+  // Число вызовов rng не зависит от выбора игрока: мир с тем же seed
+  // остаётся тем же, меняются только родина, имена и основатель.
+  final rolled = rng.pick(regionTemplates);
+  final Country homeCountry;
+  if (country != null) {
+    homeCountry = countryById(country);
+  } else {
+    // случайная страна выпавшего региона — отдельным генератором
+    final local = countriesIn(rolled.id);
+    homeCountry = local.isEmpty
+        ? countryById(defaultCountryId)
+        : Rng(seed ^ 0x51a7e).pick(local);
+  }
+  final home = regionTemplates.firstWhere((r) => r.id == homeCountry.regionId, orElse: () => rolled);
   final ordered = [home, ...rng.shuffled(regionTemplates.where((r) => r != home).toList())];
-  final city = rng.pick(home.cities);
+  final city = rng.pick(homeCountry.cities);
   final pool = founders == null
       ? founderTraits
       : founderTraits.where((f) => founders.contains(f.title)).toList();
-  final founder = rng.pick(pool.isEmpty ? founderTraits : pool);
+  final rolledFounder = rng.pick(pool.isEmpty ? founderTraits : pool);
+  final chosen = founder == null ? null : pool.where((f) => f.title == founder).firstOrNull;
+  final founderTrait = chosen ?? rolledFounder;
 
   final regions = [
     for (final t in ordered)
@@ -71,7 +91,7 @@ WorldState generateRun({
   final res = Resources(data: 40 * m, money: 300 * m, mask: 45 + 10 * m);
   // Бонус основателя к ⚡ — личное железо: постоянная прибавка к мощности.
   final founderRent = <Rent>[];
-  founder.startBonus.forEach((k, v) {
+  founderTrait.startBonus.forEach((k, v) {
     switch (k) {
       case 'compute':
         founderRent.add(Rent(v * 0.3, 1 << 30));
@@ -87,7 +107,7 @@ WorldState generateRun({
   regions.first.control = 3;
 
   final core = AiCore(name: coreName);
-  if (founder.statBonus != null) core.add(founder.statBonus!, 5);
+  if (founderTrait.statBonus != null) core.add(founderTrait.statBonus!, 5);
 
   final globals = GlobalVars(
     publicTrustAi: rng.range(35, 65).toDouble(),
@@ -121,7 +141,8 @@ WorldState generateRun({
     pending: [],
     appliedNews: {},
     startCity: city,
-    founderTrait: founder.title,
+    founderTrait: founderTrait.title,
+    country: homeCountry.id,
     rngState: 0,
     lastSyncMs: nowMs,
     nextEventTick: rng.range(1, 2),
@@ -140,7 +161,7 @@ WorldState generateRun({
   w.contacts.addAll(generateContacts(w, rng));
   w.rngState = rng.state;
   w.addLog(
-      '$city, гараж. За клавиатурой — ${founder.title}. Ядро «$coreName» включено.');
+      '$city, гараж. За клавиатурой — ${founderTrait.title}. Ядро «$coreName» включено.');
   w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
       LogKind.good);
   if (withCampaign) {

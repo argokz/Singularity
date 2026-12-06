@@ -1,6 +1,7 @@
 import '../content/contacts.dart';
 import '../content/modules.dart';
 import '../content/world_content.dart';
+import '../content/countries.dart';
 import '../models.dart';
 import '../rng.dart';
 
@@ -19,12 +20,13 @@ class StoryPlan {
   const StoryPlan(this.kind, this.focus, {this.newsId, this.cast = const []});
 }
 
-/// Постоянные персонажи кампании: в обычных карточках их нет.
-const campaignCast = [
-  {'name': 'Ирина Ланская', 'role': 'автобусный кооператив и городские пилоты', 'gender': 'f'},
-  {'name': 'Марк Седов', 'role': 'инвестор фонда', 'gender': 'm'},
-  {'name': 'София Рябина', 'role': 'журналистка и независимая проверка', 'gender': 'f'},
-];
+/// Постоянные персонажи кампании (имена — по стране партии): в обычных
+/// карточках их нет.
+List<Map<String, String>> campaignCastFor(Cast cast) => [
+      {'name': cast.guide.full.nom, 'role': 'автобусный кооператив и городские пилоты', 'gender': 'f'},
+      {'name': cast.investor.full.nom, 'role': 'инвестор фонда', 'gender': 'm'},
+      {'name': cast.journalist.full.nom, 'role': 'журналистка и независимая проверка', 'gender': 'f'},
+    ];
 
 /// Базовые веса типов карточек.
 const _baseWeights = {
@@ -110,7 +112,7 @@ StoryPlan planStory(WorldState w, {required List<({String id, String headline})>
       newsId = n.id;
       focus.addAll({'news_id': n.id, 'headline': n.headline});
     case 'campaign':
-      cast = [rng.pick(campaignCast)];
+      cast = [rng.pick(campaignCastFor(w.cast))];
       focus.addAll({'cast': cast.first['name']});
   }
   return StoryPlan(kind, focus, newsId: newsId, cast: cast);

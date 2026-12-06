@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voskhod/core/content/countries.dart';
 import 'package:voskhod/core/activities/route_audit.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/difficulty.dart';
@@ -41,11 +42,11 @@ void main() {
       expect(AuditLead.fromFlags(restored.flags), AuditLead.rider);
       expect(restored.pending.single.event.id, routeAuditEventId);
       restored.era = Era.singularity;
-      expect(campaignEvent(restored)!.text, contains(AuditLead.rider.hearing));
+      expect(campaignEvent(restored)!.text, contains(castText(restored.cast, AuditLead.rider.hearing)));
       restored.flags
         ..remove(AuditLead.rider.flag)
         ..[AuditLead.test.flag] = restored.tick;
-      expect(campaignEvent(restored)!.text, contains(AuditLead.test.hearing));
+      expect(campaignEvent(restored)!.text, contains(castText(restored.cast, AuditLead.test.hearing)));
     },
   );
 }

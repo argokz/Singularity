@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { Claude, ClaudeResult } from "./claude.js";
 import type { NewsStore } from "./db.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
+import type { Voice } from "./voice.js";
 import { findBanned, sanitizeName, scanDeep } from "./safety.js";
 import {
   AgentBioRequest,
@@ -16,6 +17,7 @@ import {
   DailyScoreRequest,
   HubRequest,
   RecapRequest,
+  VoiceRequest,
 } from "./schemas.js";
 import {
   generateAgentBio,
@@ -40,6 +42,10 @@ export interface AppDeps {
   model: string;
   random?: () => number;
   logLevel?: string;
+  /** Озвучка реплик ядра (есть, только если задан OPENROUTER_API_KEY). */
+  voice?: Voice;
+  /** Отдельный, строгий лимит на озвучку: она платная. */
+  voiceLimiter?: RateLimiter;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -160,6 +166,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : today();
     const device = deviceOf(request.headers["x-device-id"]);
     return { fallback: false, date, me: deps.store.dailyRank(date, device), top: deps.store.dailyTop(date) };
+  });
+
+  app.post("/v1/voice", async (request, reply) => {
+    const parsed = VoiceRequest.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ fallback: true, reason: "bad_request" });
+    if (!deps.voice) return reply.code(503).send({ fallback: true, reason: "no_voice" });
+    const device = deviceOf(request.headers["x-device-id"]);
+    if (deps.voiceLimiter && !deps.voiceLimiter.hit(device).allowed) {
+      return reply.code(429).send({ fallback: true, reason: "rate_limited" });
+    }
+    const audio = await deps.voice.speak(parsed.data.voice, parsed.data.text);
+    if (!audio) return reply.code(502).send({ fallback: true, reason: "voice_failed" });
+    return reply.header("content-type", "audio/mpeg").send(audio);
   });
 
   app.get("/v1/news", async () => deps.store.latest());

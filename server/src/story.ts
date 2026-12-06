@@ -110,18 +110,34 @@ export const CAMPAIGN_CAST = ["Ирина Ланская", "Марк Седов"
 const CAST_RE = /(Ирин[аеуыой]|Ланск|Марк(?:[ауе]|ом)?(?![\p{L}])|Седов|Софи[яиюей]|Софь|Рябин)/u;
 
 /**
+ * Регулярка по именам героев страны игрока: каждое слово имени длиннее
+ * трёх букв ловится по основе (без последней буквы), чтобы узнавать падежи.
+ * Короткие слова (Ли, Ким) не берём — слишком много ложных совпадений.
+ */
+export function castRegex(names: string[]): RegExp {
+  const stems = names
+    .flatMap((n) => n.split(/[\s-]+/))
+    .map((w) => w.replace(/[^\p{L}]/gu, ""))
+    .filter((w) => w.length > 3 && !/^аль$/i.test(w))
+    .map((w) => w.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (stems.length === 0) return CAST_RE;
+  return new RegExp(`(?<![\\p{L}])(${stems.join("|")})`, "u");
+}
+
+/**
  * Почему карточку нельзя показать (повтор говорящего, непрошеный персонаж
  * кампании) — или null. На такую причину сервер делает одну повторную попытку.
  */
 export function castProblem(
   out: { speaker: string; title: string; text: string },
-  req: { recent_speakers: string[]; cast: unknown[] },
+  req: { recent_speakers: string[]; cast: unknown[]; cast_names?: string[] },
 ): string | null {
   const speaker = normalizeFingerprint(out.speaker);
   if (speaker && req.recent_speakers.some((r) => normalizeFingerprint(r) === speaker)) {
     return `повтор говорящего: ${out.speaker}`;
   }
-  if (req.cast.length === 0 && CAST_RE.test(`${out.speaker} ${out.title} ${out.text}`)) {
+  const castRe = req.cast_names?.length ? castRegex(req.cast_names) : CAST_RE;
+  if (req.cast.length === 0 && castRe.test(`${out.speaker} ${out.title} ${out.text}`)) {
     return "персонаж кампании без приглашения";
   }
   return null;
@@ -188,6 +204,7 @@ export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise
     recent_speakers: req.recent_speakers,
     recent_titles: req.recent_titles,
     cast: req.cast,
+    cast_names: req.cast_names,
     twist,
   };
   const ask = (avoid?: string) =>
@@ -588,6 +605,11 @@ export async function generateRecap(deps: StoryDeps, req: RecapRequest): Promise
 
 export const HUB_SPEAKERS = ["Основатель", "Кот Байт", "Ирина", "Марк", "София"];
 
+/** Кто может говорить в «Серверной»: основатель, кот и герои страны игрока. */
+export function hubSpeakers(castNames: string[]): string[] {
+  return castNames.length === 3 ? ["Основатель", "Кот Байт", ...castNames] : HUB_SPEAKERS;
+}
+
 export interface HubScene {
   title: string;
   lines: { speaker: string; text: string }[];
@@ -604,6 +626,7 @@ export async function generateHub(deps: StoryDeps, req: HubRequest): Promise<Cla
       last_run: req.last_run,
       fragment: req.fragment ?? null,
       previous_scene: req.previous_scene,
+      speakers: hubSpeakers(req.cast_names),
     }),
     format: FORMATS.hub,
     effort: "low",
@@ -612,7 +635,7 @@ export async function generateHub(deps: StoryDeps, req: HubRequest): Promise<Cla
   });
   if (!res.ok) return res;
   const lines = res.data.lines
-    .filter((l) => HUB_SPEAKERS.includes(l.speaker.trim()))
+    .filter((l) => hubSpeakers(req.cast_names).includes(l.speaker.trim()))
     .slice(0, 6)
     .map((l) => ({ speaker: l.speaker.trim(), text: clip(l.text, 180) }))
     .filter((l) => l.text);

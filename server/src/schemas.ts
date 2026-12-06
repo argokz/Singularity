@@ -125,6 +125,8 @@ export const EventRequest = z.object({
     .array(z.object({ name: ShortText(60), role: ShortText(120), gender: z.enum(["m", "f"]).default("m") }))
     .max(3)
     .default([]),
+  /** Полные имена троих героев кампании в стране игрока (для запрета непрошеных). */
+  cast_names: z.array(ShortText(60)).max(3).default([]),
 });
 export type EventRequest = z.infer<typeof EventRequest>;
 
@@ -362,6 +364,8 @@ export const HubRequest = z.object({
   }),
   fragment: z.object({ title: ShortText(80), text: ShortText(500) }).optional(),
   previous_scene: ShortText(700).default(""),
+  /** Короткие имена героев страны последней партии: проводница, инвестор, журналистка. */
+  cast_names: z.array(ShortText(40)).max(3).default([]),
 });
 export type HubRequest = z.infer<typeof HubRequest>;
 
@@ -405,3 +409,10 @@ export const NewsOutput = z.strictObject({
   ),
 });
 export type NewsOutput = z.infer<typeof NewsOutput>;
+
+/** POST /v1/voice — короткая реплика ядра для озвучки. */
+export const VoiceRequest = z.object({
+  text: z.string().trim().min(1).max(160),
+  voice: z.enum(["lev", "grant", "masha", "harper"]),
+});
+export type VoiceRequest = z.infer<typeof VoiceRequest>;

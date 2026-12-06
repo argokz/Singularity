@@ -198,13 +198,80 @@ const coreStatTitles = {
   CoreStat.stealth: 'Скрытность',
 };
 
+/// Облик ядра, который игрок собирает на старте. Индексы — в наборах
+/// форм и цветов (см. ui/ai_orb.dart); неизвестные значения рисуются как 0.
+class CoreLook {
+  final int body; // форма корпуса
+  final int ringColor; // цвет кольца
+  final int faceColor; // цвет улыбки
+  final int eyes; // стиль глаз
+  final int ring; // вид кольца
+  /// Голос ИИ (id голоса синтеза речи; пусто — без озвучки).
+  final String voice;
+  const CoreLook({
+    this.body = 0,
+    this.ringColor = 0,
+    this.faceColor = 0,
+    this.eyes = 0,
+    this.ring = 0,
+    this.voice = '',
+  });
+
+  CoreLook copyWith({int? body, int? ringColor, int? faceColor, int? eyes, int? ring, String? voice}) => CoreLook(
+        body: body ?? this.body,
+        ringColor: ringColor ?? this.ringColor,
+        faceColor: faceColor ?? this.faceColor,
+        eyes: eyes ?? this.eyes,
+        ring: ring ?? this.ring,
+        voice: voice ?? this.voice,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'body': body,
+        'ringColor': ringColor,
+        'faceColor': faceColor,
+        'eyes': eyes,
+        'ring': ring,
+        'voice': voice,
+      };
+
+  factory CoreLook.fromJson(Map<String, dynamic>? j) => j == null
+      ? const CoreLook()
+      : CoreLook(
+          body: _i(j['body']),
+          ringColor: _i(j['ringColor']),
+          faceColor: _i(j['faceColor']),
+          eyes: _i(j['eyes']),
+          ring: _i(j['ring']),
+          voice: _s(j['voice']),
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CoreLook &&
+      other.body == body &&
+      other.ringColor == ringColor &&
+      other.faceColor == faceColor &&
+      other.eyes == eyes &&
+      other.ring == ring &&
+      other.voice == voice;
+
+  @override
+  int get hashCode => Object.hash(body, ringColor, faceColor, eyes, ring, voice);
+}
+
 /// Ядро ИИ игрока: характеристики 0..100.
 class AiCore {
   String name;
   final Map<CoreStat, double> stats;
+  CoreLook look;
 
-  AiCore({required this.name, Map<CoreStat, double>? stats})
+  AiCore({required this.name, Map<CoreStat, double>? stats, this.look = const CoreLook()})
       : stats = stats ?? {for (final s in CoreStat.values) s: 5};
+
+  /// Самая развитая характеристика — от неё цвет ауры ядра.
+  CoreStat get dominant =>
+      CoreStat.values.reduce((a, b) => this[b] > this[a] ? b : a);
 
   double operator [](CoreStat s) => stats[s] ?? 0;
   void add(CoreStat s, double v) => stats[s] = clampD(this[s] + v, 0, 100);
@@ -214,12 +281,14 @@ class AiCore {
   Map<String, dynamic> toJson() => {
         'name': name,
         'stats': {for (final e in stats.entries) e.key.name: e.value},
+        'look': look.toJson(),
       };
 
   factory AiCore.fromJson(Map<String, dynamic> j) {
     final raw = (j['stats'] as Map?)?.cast<String, dynamic>() ?? {};
     return AiCore(
       name: _s(j['name'], 'ВОСХОД'),
+      look: CoreLook.fromJson((j['look'] as Map?)?.cast<String, dynamic>()),
       stats: {
         for (final s in CoreStat.values) s: _d(raw[s.name], 5),
       },
@@ -871,6 +940,9 @@ class WorldState {
   final String startCity;
   final String founderTrait;
 
+  /// Страна старта: от неё зависят имена героев кампании и их портреты.
+  final String country;
+
   RunStatus status;
   LossReason lossReason;
   bool warningUsed;
@@ -986,6 +1058,7 @@ class WorldState {
     required this.appliedNews,
     required this.startCity,
     required this.founderTrait,
+    this.country = 'ru',
     this.status = RunStatus.alive,
     this.lossReason = LossReason.none,
     this.warningUsed = false,
@@ -1129,6 +1202,7 @@ class WorldState {
         'appliedNews': appliedNews.toList(),
         'startCity': startCity,
         'founderTrait': founderTrait,
+        'country': country,
         'status': status.name,
         'lossReason': lossReason.name,
         'warningUsed': warningUsed,
@@ -1211,6 +1285,8 @@ class WorldState {
           .toSet(),
       startCity: _s(j['startCity']),
       founderTrait: _s(j['founderTrait']),
+      // миры до выбора страны — с исходными героями
+      country: _s(j['country']).isEmpty ? 'ru' : _s(j['country']),
       status: _enum(RunStatus.values, j['status'], RunStatus.alive),
       lossReason: _enum(LossReason.values, j['lossReason'], LossReason.none),
       warningUsed: j['warningUsed'] == true,

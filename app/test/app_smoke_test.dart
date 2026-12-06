@@ -26,7 +26,14 @@ void main() {
 
     await t.tap(find.text('НОВЫЙ МИР'));
     await waitFor(t, find.text('НАСКОЛЬКО ВЫ ХРАБРЫ?'));
+    // сложность — ниже облика, родины и основателя
+    await t.scrollUntilVisible(
+      find.text('ИНЖЕНЕР'),
+      300,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
     expect(find.text('ИНЖЕНЕР'), findsOneWidget);
+    expect(find.text('ОБЛИК ЯДРА'), findsNothing, reason: 'прокручено вниз');
 
     final start = find.text('ВКЛЮЧИТЬ ЯДРО');
     // кнопка запуска закреплена внизу экрана — прокручивать не нужно
@@ -34,7 +41,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(start);
     await waitFor(t, find.textContaining('ЭПОХА: ГАРАЖ'));
-    expect(find.text('ВОСХОД'), findsWidgets);
+    final started = GameScope.read(t.element(find.textContaining('ЭПОХА: ГАРАЖ')));
+    expect(started.world!.core.name, 'ВОСХОД');
 
     // ждём, пока экран сложности уедет
     for (var i = 0; i < 10; i++) {
