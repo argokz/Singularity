@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/content/codex.dart';
+import 'package:voskhod/core/content/endings.dart';
 import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/flagship.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
@@ -109,12 +110,12 @@ void main() {
     expect(news.single.effects['hype'], 6);
   });
 
-  test('концовка зависит от морали', () {
-    final g = generateRun(seed: 2, difficulty: Difficulty.engineer);
+  test('концовка ядра без характера зависит от морали', () {
+    final g = generateRun(seed: 2, difficulty: Difficulty.engineer)..status = RunStatus.won;
     g.morality = 50;
-    expect(StoryApi.endingFor(g), 'savior');
+    expect(resolveEnding(g)!.id, 'guardian');
     g.morality = -50;
-    expect(StoryApi.endingFor(g), 'dark_genius');
+    expect(resolveEnding(g)!.id, 'emperor');
   });
 
   test('«Мир дня»: место и таблица приходят и от сервера без поля fallback', () async {
@@ -153,7 +154,8 @@ void main() {
     expect(launchProduct(w, 'alarm').ok, isTrue);
     final summary = StoryApi.worldSummary(w);
     final codex = summary['codex'] as List;
-    expect(codex.single, {'title': d.title, 'boon': d.boon, 'price': d.price});
+    expect(codex.single, {'title': d.title, 'boon': d.boon, 'price': d.price, 'forbids': d.forbids});
+    expect(summary.containsKey('codex_broken'), isFalse);
     final product = summary['product'] as Map;
     expect(product['title'], activeProduct(w)!.title);
     expect(product['stars'], 3);

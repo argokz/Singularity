@@ -37,6 +37,9 @@ void main() {
     final day = game.world!.tick;
 
     for (final d in offers) {
+      // карточки с запретами Кодекса выше — нижнюю докручиваем
+      await t.scrollUntilVisible(find.text(d.title.toUpperCase()), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text(d.title.toUpperCase()), findsOneWidget);
     }
     // назад без выбора уйти нельзя
@@ -45,6 +48,10 @@ void main() {
     expect(find.byType(CodexScreen), findsOneWidget);
 
     final pick = offers[1];
+    await t.scrollUntilVisible(find.text(pick.title.toUpperCase()), -120,
+        scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(find.text(pick.title.toUpperCase()));
+    await t.pump();
     await t.tap(find.text(pick.title.toUpperCase()));
     await t.pump();
     final accept = find.text('ПРИНЯТЬ «${pick.title.toUpperCase()}»');

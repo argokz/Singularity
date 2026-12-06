@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/content/endings.dart';
 import '../core/content/legacy.dart';
 import '../core/content/lore.dart';
 import '../core/content/world_content.dart';
@@ -84,6 +85,7 @@ class Profile {
   /// Запасные события, уже показанные этому профилю.
   final Set<String> usedFallbacks;
 
+  /// Открытые концовки (коллекция «Концовки: N / M», см. `content/endings.dart`).
   final Set<String> endings;
   final List<RunRecord> history;
 
@@ -212,7 +214,8 @@ class Profile {
             ((j['fingerprints'] as List?) ?? const []).whereType<String>().toList(),
         usedFallbacks:
             ((j['usedFallbacks'] as List?) ?? const []).whereType<String>().toSet(),
-        endings: ((j['endings'] as List?) ?? const []).whereType<String>().toSet(),
+        // старые id концовок (до характера ядра) переводятся в новые
+        endings: ((j['endings'] as List?) ?? const []).whereType<String>().map(normalizeEndingId).toSet(),
         knownRecipes: ((j['knownRecipes'] as List?) ?? const []).whereType<String>().toSet(),
         loreFound: ((j['loreFound'] as List?) ?? const []).whereType<String>().toList(),
         lastHubTitle: j['lastHubTitle'] as String? ?? '',

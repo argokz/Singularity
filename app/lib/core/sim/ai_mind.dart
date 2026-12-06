@@ -1,6 +1,6 @@
 import '../models.dart';
-import 'actions.dart';
 import 'balance.dart';
+import 'codex_rules.dart';
 
 // ---------------------------------------------------------------------------
 // Собственное мнение ядра: привычки, идеи от галлюцинаций и капризы.
@@ -54,6 +54,8 @@ void updateHabits(WorldState w, Effects applied, {double weight = 1}) {
   for (final h in Habit.values) {
     final gain = clampD(gains[h]!, 0, 8) * weight;
     w.habits[h] = clampD((w.habits[h] ?? 0) * 0.97 + gain, 0, 100);
+    // то же без потолка: по нему видно, какая из «упёршихся» привычек сильнее
+    w.habitDrive[h] = (w.habitDrive[h] ?? 0) * 0.97 + gain;
   }
 }
 
@@ -186,14 +188,16 @@ AiOwnChoice aiOwnChoice(WorldState w, StoryEvent e) {
 // --- каприз ядра (🧠 > 75) -------------------------------------------------
 
 /// Какой обычный вариант ядро сейчас отказывается выполнять, или null.
-/// Вариант по умолчанию (на случай таймаута) не трогаем никогда, и хотя
-/// бы один вариант всегда остаётся доступным.
+/// Вариант по умолчанию (на случай таймаута, с учётом Кодекса) не трогаем
+/// никогда, и хотя бы один вариант всегда остаётся доступным. Закрытые
+/// Кодексом варианты ядро не «замыливает»: их и так держит запрет.
 int? aiBoredChoiceIndex(WorldState w, StoryEvent e) {
   if (w.hallucination <= aiBoredThreshold || e.choices.length < 2) return null;
-  final def = defaultChoiceIndex(e);
+  final def = codexDefaultChoice(w, e);
+  final locks = codexLocks(w, e);
   final candidates = [
     for (var i = 0; i < e.choices.length; i++)
-      if (i != def) i,
+      if (i != def && !locks.containsKey(i)) i,
   ];
   if (candidates.isEmpty) return null;
   return candidates[stableHash('${w.seed}|${e.id}|bored') % candidates.length];

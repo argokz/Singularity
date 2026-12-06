@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Чтобы сохранять страницы манги о вашем ИИ в фото.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Чтобы сохранять страницы манги в альбом «Singularity Inc.».</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

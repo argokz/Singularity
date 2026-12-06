@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voskhod/content/fallback_events.dart';
 import 'package:voskhod/core/content/campaign.dart';
+import 'package:voskhod/core/content/endings.dart';
 import 'package:voskhod/core/content/world_content.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
@@ -14,7 +15,6 @@ import 'package:voskhod/core/rng.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/core/sim/world_tick.dart';
 import 'package:voskhod/game/notification_forecast.dart';
-import 'package:voskhod/services/story_api.dart';
 
 void main() {
   test('первое решение меняет следующую сцену, включая загрузку', () {
@@ -130,14 +130,14 @@ void main() {
     expect(campaignEvent(w)!.text, contains('контракт выполнен'));
   });
 
-  test('хартия задаёт финал нового забега', () {
+  test('хартия задаёт финал, пока у ядра нет своего характера', () {
     final start = generateRun(seed: 8, difficulty: Difficulty.intern);
     start.flags[campaignFlag] = 0;
     start.era = Era.singularity;
     for (final (choice, expected) in [
-      (0, 'savior'),
+      (0, 'guardian'),
       (1, 'technocrat'),
-      (2, 'dark_genius'),
+      (2, 'emperor'),
     ]) {
       final w = WorldState.fromJson(
         jsonDecode(jsonEncode(start.toJson())) as Map<String, dynamic>,
@@ -145,7 +145,12 @@ void main() {
       final event = campaignEvent(w)!;
       enqueueEvent(w, event);
       resolveDecision(w, event.id, choice);
-      expect(StoryApi.endingFor(w), expected);
+      // характер ядра в равновесии: финал следует решению игрока
+      for (final h in Habit.values) {
+        w.habits[h] = 50;
+      }
+      w.status = RunStatus.won;
+      expect(resolveEnding(w)!.id, expected);
     }
   });
 

@@ -36,7 +36,9 @@ void main() {
     expect(t.takeException(), isNull);
     for (final d in offers) {
       final card = find.text(d.title.toUpperCase());
+      await t.scrollUntilVisible(card, 120, scrollable: find.byType(Scrollable).first);
       await t.ensureVisible(card);
+      await t.pump();
       await t.tap(card);
       await t.pump();
       expect(find.text('ПРИНЯТЬ «${d.title.toUpperCase()}»'), findsOneWidget);

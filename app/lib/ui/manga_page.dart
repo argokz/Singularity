@@ -3,10 +3,15 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../core/content/daily.dart' show dailyScore;
+import '../core/content/endings.dart' show RunEnding;
 import '../core/models.dart';
 import '../core/sim/schedule.dart' show cycleDays;
 import '../services/story_api.dart' show Chronicle, EndingText;
@@ -38,6 +43,10 @@ class MangaPageData {
   /// Латинский хвост имени файла: `cycle3`, `finale`.
   final String fileTag;
 
+  /// Название концовки партии (только у страницы финала; иначе пусто):
+  /// попадает в подпись «Поделиться».
+  final String endingTitle;
+
   MangaPageData({
     required this.aiName,
     required this.heading,
@@ -47,9 +56,13 @@ class MangaPageData {
     required this.city,
     required List<RecapPanel> panels,
     required this.fileTag,
+    this.endingTitle = '',
   }) : panels = _threePanels(panels, aiName);
 
-  String get fileName => 'singularity_${seed}_d${day}_$fileTag.png';
+  String get fileName => '$baseName.png';
+
+  /// Имя файла без расширения — так страница называется в галерее.
+  String get baseName => 'singularity_${seed}_d${day}_$fileTag';
 
   static List<RecapPanel> _threePanels(List<RecapPanel> panels, String aiName) => [
         for (var i = 0; i < 3; i++)
@@ -79,8 +92,10 @@ const _eraScenes = {
 };
 
 /// Страница финала: начало, перелом и конец забега. Работает без сети:
-/// летопись или концовка могут быть `null`.
-MangaPageData mangaPageFromFinale(WorldState w, {Chronicle? chronicle, EndingText? ending}) {
+/// летопись или текст концовки могут быть `null`. [runEnding] — концовка
+/// партии: её название стоит в подписи последнего кадра.
+MangaPageData mangaPageFromFinale(WorldState w,
+    {Chronicle? chronicle, EndingText? ending, RunEnding? runEnding}) {
   final won = w.status == RunStatus.won;
   final lossTitle = lossReasonTitles[w.lossReason] ?? '';
   final first = w.recaps.isNotEmpty && w.recaps.first.panels.isNotEmpty
@@ -97,22 +112,46 @@ MangaPageData mangaPageFromFinale(WorldState w, {Chronicle? chronicle, EndingTex
           : RecapPanel(_eraScenes[w.era]!, 'ЭПОХА «${eraTitles[w.era]!.toUpperCase()}»', w.core.name,
               'Сеть растёт. Обратного пути уже нет.');
   final last = won
-      ? RecapPanel('scene_singularity', (ending?.title ?? 'Сингулярность').toUpperCase(), w.core.name,
-          ending?.epilogue.firstOrNull ?? 'Сингулярность достигнута.')
+      ? RecapPanel(
+          runEnding?.artKey ?? 'scene_singularity',
+          (runEnding?.title ?? ending?.title ?? 'Сингулярность').toUpperCase(),
+          w.core.name,
+          ending?.epilogue.firstOrNull ?? runEnding?.epilogue.firstOrNull ?? 'Сингулярность достигнута.')
       : RecapPanel(
           w.lossReason == LossReason.shutdown ? 'scene_server_room_alarm' : 'scene_city_night',
-          (chronicle?.title ?? 'КОНЕЦ').toUpperCase(),
+          (runEnding != null ? 'ЭПИЛОГ: ${runEnding.title}' : chronicle?.title ?? 'КОНЕЦ').toUpperCase(),
           'Летопись',
           chronicle?.epitaph ?? (lossTitle.isNotEmpty ? lossTitle : 'Мир закрыт.'));
   return MangaPageData(
     aiName: w.core.name,
-    heading: won ? 'МИР ВАШ' : (lossTitle.isEmpty ? 'КОНЕЦ' : 'КОНЕЦ · $lossTitle'),
+    heading: runEnding?.secret ?? false
+        ? 'СЕКРЕТНАЯ КОНЦОВКА'
+        : won
+            ? 'МИР ВАШ'
+            : (lossTitle.isEmpty ? 'КОНЕЦ' : 'КОНЕЦ · $lossTitle'),
     era: eraTitles[w.era]!,
     day: w.tick,
     seed: w.seed,
     city: w.startCity,
     panels: [first, middle, last],
     fileTag: 'finale',
+    endingTitle: runEnding?.title ?? '',
+  );
+}
+
+/// Страница «Мира дня»: те же три кадра, что у финала, но в заголовке —
+/// дата и очки дня.
+MangaPageData mangaPageFromDaily(WorldState w) {
+  final f = mangaPageFromFinale(w);
+  return MangaPageData(
+    aiName: f.aiName,
+    heading: 'МИР ДНЯ ${w.daily} · ${dailyScore(w)} ОЧК.',
+    era: f.era,
+    day: f.day,
+    seed: f.seed,
+    city: f.city,
+    panels: f.panels,
+    fileTag: 'daily',
   );
 }
 
@@ -286,6 +325,168 @@ Future<File> saveMangaPage(Uint8List png, MangaPageData data, {Directory? dir}) 
   return file;
 }
 
+// ---------------------------------------------------------------------------
+// Галерея и «Поделиться»
+// ---------------------------------------------------------------------------
+
+/// Альбом в галерее телефона, куда попадают страницы.
+const mangaAlbum = 'Singularity Inc.';
+
+/// Доступ к общей галерее телефона.
+enum GalleryAccess {
+  granted,
+
+  /// Игрок не дал доступ.
+  denied,
+
+  /// На этой платформе галереи нет (компьютер, тесты).
+  unavailable,
+}
+
+/// Галерея отказала в доступе прямо при записи.
+class GalleryDeniedException implements Exception {
+  const GalleryDeniedException();
+}
+
+/// Подпись к картинке в «Поделиться»: имя ИИ, эпоха, день и сид, без ссылок.
+String mangaShareText(MangaPageData data) =>
+    'Мой ИИ «${data.aiName}» — эпоха «${data.era}», день ${data.day}. '
+    '${data.endingTitle.isEmpty ? '' : 'Концовка «${data.endingTitle}». '}'
+    'Сид мира ${data.seed}. Singularity Inc.';
+
+const mangaShareSubject = 'Singularity Inc. — страница манги';
+
+/// Вызовы платформы: галерея, папка игры и окно «Поделиться». В тестах
+/// подменяется подделкой.
+abstract class MangaPagePlatform {
+  /// Проверяет доступ к галерее и при необходимости спрашивает игрока.
+  Future<GalleryAccess> galleryAccess();
+
+  /// Пишет PNG в альбом [album]. Может бросить [GalleryDeniedException].
+  Future<void> saveToGallery(Uint8List png, {required String album, required String name});
+
+  /// Запасной вариант: PNG в папку игры.
+  Future<File> savePrivate(Uint8List png, MangaPageData data);
+
+  /// Временный файл для «Поделиться».
+  Future<File> shareFile(Uint8List png, MangaPageData data);
+
+  /// Открывает окно «Поделиться». `false` — игрок закрыл его, ничего не выбрав.
+  Future<bool> share(File file, {required String text, required String subject, Rect? origin});
+}
+
+/// Настоящие вызовы: `gal` для галереи, `share_plus` для «Поделиться».
+class DeviceMangaPagePlatform implements MangaPagePlatform {
+  /// Папка игры для запасного сохранения; `null` — [mangaPageDirectory].
+  final Directory? privateDir;
+  const DeviceMangaPagePlatform({this.privateDir});
+
+  static bool get _hasGallery =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows;
+
+  @override
+  Future<GalleryAccess> galleryAccess() async {
+    if (!_hasGallery) return GalleryAccess.unavailable;
+    try {
+      if (await Gal.hasPermission(toAlbum: true)) return GalleryAccess.granted;
+      return await Gal.requestPermission(toAlbum: true) ? GalleryAccess.granted : GalleryAccess.denied;
+    } on MissingPluginException {
+      return GalleryAccess.unavailable;
+    }
+  }
+
+  @override
+  Future<void> saveToGallery(Uint8List png, {required String album, required String name}) async {
+    try {
+      await Gal.putImageBytes(png, album: album, name: name);
+    } on GalException catch (e) {
+      if (e.type == GalExceptionType.permissionDenied) throw const GalleryDeniedException();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<File> savePrivate(Uint8List png, MangaPageData data) => saveMangaPage(png, data, dir: privateDir);
+
+  @override
+  Future<File> shareFile(Uint8List png, MangaPageData data) async =>
+      saveMangaPage(png, data, dir: await getTemporaryDirectory());
+
+  @override
+  Future<bool> share(File file, {required String text, required String subject, Rect? origin}) async {
+    final result = await SharePlus.instance.share(ShareParams(
+      files: [XFile(file.path, mimeType: 'image/png')],
+      text: text,
+      subject: subject,
+      sharePositionOrigin: origin,
+    ));
+    return result.status != ShareResultStatus.dismissed;
+  }
+}
+
+/// Куда в итоге легла страница.
+enum MangaSaveOutcome {
+  /// В галерею, альбом [mangaAlbum].
+  gallery,
+
+  /// В папку игры: игрок не дал доступ к галерее.
+  privateDenied,
+
+  /// В папку игры: галереи нет или запись в неё не удалась.
+  privateFallback,
+}
+
+class MangaSaveResult {
+  final MangaSaveOutcome outcome;
+
+  /// Путь к файлу в папке игры (для галереи — `null`).
+  final String? path;
+  const MangaSaveResult(this.outcome, [this.path]);
+
+  /// Текст для SnackBar.
+  String get message => switch (outcome) {
+        MangaSaveOutcome.gallery => 'Страница сохранена в галерею, альбом «$mangaAlbum».',
+        MangaSaveOutcome.privateDenied =>
+          'Нет доступа к галерее. Страница сохранена в папку игры: $path',
+        MangaSaveOutcome.privateFallback => 'Страница сохранена в папку игры: $path',
+      };
+}
+
+/// Логика экспорта без виджетов: галерея с запасной папкой и «Поделиться».
+class MangaPageExporter {
+  final MangaPagePlatform platform;
+  const MangaPageExporter(this.platform);
+
+  /// Сохраняет в галерею, а если нельзя — в папку игры. Бросает, только если
+  /// не удалось и то и другое.
+  Future<MangaSaveResult> save(Uint8List png, MangaPageData data) async {
+    var denied = false;
+    try {
+      switch (await platform.galleryAccess()) {
+        case GalleryAccess.granted:
+          await platform.saveToGallery(png, album: mangaAlbum, name: data.baseName);
+          return const MangaSaveResult(MangaSaveOutcome.gallery);
+        case GalleryAccess.denied:
+          denied = true;
+        case GalleryAccess.unavailable:
+          break;
+      }
+    } on GalleryDeniedException {
+      denied = true;
+    } catch (_) {
+      // галерея сломалась — сохраним в папку игры
+    }
+    final file = await platform.savePrivate(png, data);
+    return MangaSaveResult(denied ? MangaSaveOutcome.privateDenied : MangaSaveOutcome.privateFallback, file.path);
+  }
+
+  /// Открывает «Поделиться» с PNG и подписью. `false` — окно закрыли.
+  Future<bool> share(Uint8List png, MangaPageData data, {Rect? origin}) async {
+    final file = await platform.shareFile(png, data);
+    return platform.share(file, text: mangaShareText(data), subject: mangaShareSubject, origin: origin);
+  }
+}
+
 /// Кнопка «СОХРАНИТЬ СТРАНИЦУ МАНГИ»: открывает предпросмотр с экспортом.
 class MangaPageButton extends StatelessWidget {
   /// Данные собираются при нажатии — к этому моменту летопись уже загружена.
@@ -306,22 +507,30 @@ class MangaPageButton extends StatelessWidget {
       );
 }
 
-/// Предпросмотр страницы и сохранение PNG.
+/// Предпросмотр страницы: сохранить в галерею или поделиться.
 class MangaPageExportScreen extends StatefulWidget {
   final MangaPageData data;
 
-  /// Куда сохранять (для тестов); `null` — [mangaPageDirectory].
+  /// Папка игры для запасного сохранения (для тестов); `null` — [mangaPageDirectory].
   final Directory? saveDir;
-  const MangaPageExportScreen({super.key, required this.data, this.saveDir});
+
+  /// Вызовы платформы (для тестов); `null` — [DeviceMangaPagePlatform].
+  final MangaPagePlatform? platform;
+  const MangaPageExportScreen({super.key, required this.data, this.saveDir, this.platform});
 
   @override
   State<MangaPageExportScreen> createState() => _MangaPageExportScreenState();
 }
 
+enum _Busy { none, save, share }
+
 class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
   final _boundary = GlobalKey();
-  bool _busy = false;
+  final _shareKey = GlobalKey();
+  late final _exporter = MangaPageExporter(widget.platform ?? DeviceMangaPagePlatform(privateDir: widget.saveDir));
+  var _busy = _Busy.none;
   bool _precached = false;
+  Uint8List? _png;
 
   @override
   void didChangeDependencies() {
@@ -333,49 +542,91 @@ class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
     }
   }
 
-  Future<void> _save() async {
-    setState(() => _busy = true);
+  /// Снимок страницы; один раз на экран — страница не меняется.
+  Future<Uint8List> _capture() async {
+    if (_png case final png?) return png;
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary = _boundary.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) throw StateError('страница не отрисована');
+    return _png = await captureMangaPage(boundary);
+  }
+
+  Rect? _shareOrigin() {
+    final box = _shareKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  Future<void> _run(_Busy kind) async {
+    setState(() => _busy = kind);
     final messenger = ScaffoldMessenger.of(context);
-    String message;
+    final origin = _shareOrigin();
+    String? message;
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary = _boundary.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary) throw StateError('страница не отрисована');
-      final png = await captureMangaPage(boundary);
-      final file = await saveMangaPage(png, widget.data, dir: widget.saveDir);
-      message = 'Страница сохранена: ${file.path}';
+      final png = await _capture();
+      if (kind == _Busy.save) {
+        message = (await _exporter.save(png, widget.data)).message;
+      } else {
+        await _exporter.share(png, widget.data, origin: origin);
+      }
     } catch (_) {
-      message = 'Не удалось сохранить страницу. Попробуйте ещё раз.';
+      message = kind == _Busy.save
+          ? 'Не удалось сохранить страницу. Попробуйте ещё раз.'
+          : 'Не удалось поделиться страницей. Попробуйте ещё раз.';
     }
     if (!mounted) return;
-    setState(() => _busy = false);
-    messenger.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 6)));
+    setState(() => _busy = _Busy.none);
+    if (message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 6)));
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Manga.graphite,
-        appBar: AppBar(
-          backgroundColor: Manga.ink,
-          foregroundColor: Manga.paper,
-          title: Text('СТРАНИЦА МАНГИ', style: Manga.title(18, color: Manga.acid)),
-        ),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-              child: FittedBox(
-                child: RepaintBoundary(key: _boundary, child: MangaPage(data: widget.data)),
-              ),
+  Widget build(BuildContext context) {
+    final idle = _busy == _Busy.none;
+    return Scaffold(
+      backgroundColor: Manga.graphite,
+      appBar: AppBar(
+        backgroundColor: Manga.ink,
+        foregroundColor: Manga.paper,
+        title: Text('СТРАНИЦА МАНГИ', style: Manga.title(18, color: Manga.acid)),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: FittedBox(
+              child: RepaintBoundary(key: _boundary, child: MangaPage(data: widget.data)),
             ),
           ),
         ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: MangaButton(_busy ? 'СОХРАНЯЕМ…' : 'СОХРАНИТЬ PNG 1080×1920',
-                expand: true, icon: Icons.download, onPressed: _busy ? null : _save),
-          ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(children: [
+            Expanded(
+              child: MangaButton(_busy == _Busy.save ? 'СОХРАНЯЕМ…' : 'СОХРАНИТЬ',
+                  expand: true,
+                  fontSize: 15,
+                  oneLine: true,
+                  icon: Icons.download,
+                  onPressed: idle ? () => _run(_Busy.save) : null),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: MangaButton(_busy == _Busy.share ? 'ГОТОВИМ…' : 'ПОДЕЛИТЬСЯ',
+                  key: _shareKey,
+                  expand: true,
+                  fontSize: 15,
+                  oneLine: true,
+                  color: Manga.teal,
+                  icon: Icons.share,
+                  onPressed: idle ? () => _run(_Busy.share) : null),
+            ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }

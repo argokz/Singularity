@@ -38,6 +38,8 @@ class CutsceneLink extends StatelessWidget {
     // финалы партии
     'finale_won': 'victory',
     'finale_shutdown': 'shutdown',
+    // секретная концовка: в гараже просыпается второй сервер
+    'finale_secret': 'garage',
   };
 
   @override

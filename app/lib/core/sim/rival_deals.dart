@@ -27,7 +27,8 @@ double buyoutShare(Rival r, Region region) =>
 
 /// 💰 за выкуп: сильный соперник продаёт дороже.
 double buyoutCost(WorldState w, Rival r, Region region) =>
-    buyoutShare(r, region) * 6 * eraScale(w.era) * (0.8 + r.power / 100);
+    buyoutShare(r, region) * 6 * eraScale(w.era) * (0.8 + r.power / 100) *
+    w.params.leverCostMult;
 
 /// Регионы, где у соперника есть что выкупить.
 List<Region> buyoutRegions(WorldState w, Rival r) =>
@@ -65,7 +66,7 @@ ActionResult buyoutStake(WorldState w, Rival r, Region region) {
 
 // --- Картель -----------------------------------------------------------------
 
-double cartelCost(WorldState w) => 80 * eraScale(w.era);
+double cartelCost(WorldState w) => 80 * eraScale(w.era) * w.params.leverCostMult;
 
 String? cartelBlocker(WorldState w, Rival r) {
   final base = dealsBlocker(w, r);
@@ -132,7 +133,7 @@ void expireCartels(WorldState w) {
 // --- Поглощение --------------------------------------------------------------
 
 ({double money, double data}) absorbCost(WorldState w) {
-  final s = eraScale(w.era);
+  final s = eraScale(w.era) * w.params.leverCostMult;
   return (money: 70 * s, data: 40 * s);
 }
 

@@ -18,6 +18,8 @@ import {
 } from "./prompts.js";
 import { cleanForPrompt, findBanned, normalizeText, sanitizeName } from "./safety.js";
 import {
+  CHOICE_TAGS,
+  type ChoiceTag,
   AgentBioOutput,
   type AgentBioRequest,
   ChronicleOutput,
@@ -153,6 +155,18 @@ export function worstChoiceIndex(effects: Effects[]): number {
 
 const FLAG_RE = /^[a-z0-9_]{1,48}$/;
 
+/**
+ * Метки варианта: только из словаря CHOICE_TAGS, без повторов, в порядке
+ * словаря. Если после чистки меток не осталось (не прислала, пустой список,
+ * только мусор), поля нет: клиент выведет метки из эффектов сам.
+ */
+export function tidyTags(raw: unknown): { tags?: ChoiceTag[] } {
+  if (!Array.isArray(raw)) return {};
+  const given = new Set(raw.filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase()));
+  const tags = CHOICE_TAGS.filter((t) => given.has(t));
+  return tags.length > 0 ? { tags } : {};
+}
+
 export function normalizeFingerprint(s: string): string {
   return normalizeText(s).replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
 }
@@ -178,6 +192,8 @@ export interface EventCard {
     sets_flags: string[];
     hidden_consequence: string;
     delayed_effects: Effects;
+    /** Метки поступка; поля нет, если модель их не прислала (тогда метки выведет клиент). */
+    tags?: ChoiceTag[];
   }[];
   default_choice: number;
   fingerprint: string;
@@ -255,6 +271,7 @@ export function finishEvent(
     sets_flags: c.sets_flags.filter((f) => FLAG_RE.test(f) && !f.startsWith("campaign_")).slice(0, 3),
     hidden_consequence: clip(c.hidden_consequence, 160),
     delayed_effects: tidyEffects(c.delayed_effects),
+    ...tidyTags(c.tags),
   }));
   // Сбой мощности — сильная жертва: не больше одного варианта с минусом.
   let seenOutage = false;
@@ -480,6 +497,17 @@ export async function generateContact(deps: StoryDeps, req: ContactRequest): Pro
   return { ...res, data: { line, mood: res.data.mood } };
 }
 
+/** Концовка, выбранная клиентом, — только присланные поля. */
+function endingInfo(req: ChronicleRequest | EndingRequest) {
+  return {
+    ...(req.ending_id ? { ending_id: req.ending_id } : {}),
+    ...(req.ending_title ? { ending_title: req.ending_title } : {}),
+    ...(req.ending_brief ? { ending_brief: req.ending_brief } : {}),
+    ...(req.core_habit ? { core_habit: req.core_habit } : {}),
+    ...(req.mismatch !== undefined ? { mismatch: req.mismatch } : {}),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // POST /v1/chronicle
 // ---------------------------------------------------------------------------
@@ -507,6 +535,7 @@ export async function generateChronicle(deps: StoryDeps, req: ChronicleRequest):
       agents: req.agents.map(agentRef),
       rivals: req.rivals.map((n) => sanitizeName(n, "Соперник")),
       final_world: req.final_world,
+      ...endingInfo(req),
     }),
     format: FORMATS.chronicle,
     effort: "medium",
@@ -554,6 +583,8 @@ export async function generateEnding(
       agents: req.agents.map(agentRef),
       rivals: req.rivals.map((n) => sanitizeName(n, "Соперник")),
       final_world: req.final_world,
+      ...endingInfo(req),
+      cast_names: req.cast_names.length === 3 ? req.cast_names : CAMPAIGN_CAST,
     }),
     format: FORMATS.ending,
     effort: "medium",
@@ -568,7 +599,8 @@ export async function generateEnding(
     ...res,
     data: {
       ending: req.ending,
-      title: clip(res.data.title, 80),
+      // название концовки выбирает клиент: рассказчик его не переименовывает
+      title: req.ending_title?.trim() ? clip(req.ending_title, 80) : clip(res.data.title, 80),
       text,
       epilogue_lines: res.data.epilogue_lines.slice(0, 5).map((l) => clip(l, 140)).filter(Boolean),
     },

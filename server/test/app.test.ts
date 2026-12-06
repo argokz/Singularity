@@ -222,6 +222,57 @@ describe("другие эндпоинты", () => {
   });
 });
 
+describe("концовка, выбранная клиентом", () => {
+  it("ending передаёт id, название и суть концовки; название не переименовывается", async () => {
+    const { app, calls } = makeApp((p) =>
+      (p.system as { text: string }[])[1]!.text.includes("летопись")
+        ? json({ title: "Сага", epitaph: "Спрятало искру.", summary: "Всё шло хорошо.", turning_points: [], lesson: "Не верь котам." })
+        : json({ title: "Совсем другое имя", text: "Ядро отменило приказы.", epilogue_lines: ["Совет снова собрался."] }),
+    );
+    const e = await post(app, "/v1/ending", {
+      era: "singularity",
+      ending: "savior",
+      ending_id: "quiet_veto",
+      ending_title: "Тихое вето",
+      ending_brief: "Ядро выросло заботливым и в финале решило само.",
+      core_habit: "care",
+      mismatch: true,
+    });
+    expect(e.json()).toMatchObject({ fallback: false, ending: "savior", title: "Тихое вето", text: "Ядро отменило приказы." });
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain('"ending_id": "quiet_veto"');
+    expect(user).toContain('"ending_title": "Тихое вето"');
+    expect(user).toContain('"mismatch": true');
+
+    const c = await post(app, "/v1/chronicle", { era: "startup", loss_reason: "shutdown", ending_id: "loss_cunning", ending_title: "Спрятанная искра", core_habit: "cunning" });
+    expect(c.statusCode).toBe(200);
+    const chronicleUser = calls[1]!.params.messages[0]!.content as string;
+    expect(chronicleUser).toContain('"ending_title": "Спрятанная искра"');
+    expect(chronicleUser).toContain('"core_habit": "cunning"');
+  });
+
+  it("старый клиент без полей концовки работает как раньше", async () => {
+    const { app, calls } = makeApp(() => json({ title: "Спаситель", text: "Мир стал добрее.", epilogue_lines: [] }));
+    const e = await post(app, "/v1/ending", { era: "singularity", ending: "savior" });
+    expect(e.json()).toMatchObject({ title: "Спаситель" });
+    expect(calls[0]!.params.messages[0]!.content as string).not.toContain("ending_id");
+    // без cast_names — герои российской кампании, как раньше
+    expect(calls[0]!.params.messages[0]!.content as string).toContain("Ирина Ланская");
+  });
+
+  it("ending получает героев страны старта, а не жёстко заданных", async () => {
+    const { app, calls } = makeApp(() => json({ title: "Хранитель", text: "Мир стал добрее.", epilogue_lines: [] }));
+    const cast = ["Юко Сато", "Хироси Мори", "Мики Ямамото"];
+    const e = await post(app, "/v1/ending", { era: "singularity", ending: "savior", cast_names: cast });
+    expect(e.statusCode).toBe(200);
+    const user = calls[0]!.params.messages[0]!.content as string;
+    for (const name of cast) expect(user).toContain(name);
+    expect(user).not.toContain("Ирина");
+    const system = (calls[0]!.params.system as { text: string }[]).map((b) => b.text).join("\n");
+    expect(system).not.toContain("Ирине Ланской");
+  });
+});
+
 describe("род персонажей", () => {
   it("agent-bio и contact передают род в данные модели", async () => {
     const { app, calls } = makeApp((p) =>

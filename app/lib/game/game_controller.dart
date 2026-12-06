@@ -22,6 +22,7 @@ import '../core/content/campaign.dart';
 import '../core/models.dart';
 import '../core/sim/actions.dart';
 import '../core/sim/ai_mind.dart';
+import '../core/sim/codex_rules.dart';
 import '../core/sim/contracts.dart';
 import '../core/sim/flagship.dart';
 import '../core/content/megaprojects.dart';
@@ -37,6 +38,7 @@ import '../services/story_api.dart';
 import 'impact.dart';
 import 'notification_forecast.dart';
 import '../core/content/daily.dart';
+import '../core/content/endings.dart';
 import '../core/content/legacy.dart';
 import '../core/content/lore.dart';
 import '../core/sim/recap.dart';
@@ -235,8 +237,33 @@ class GameController extends ChangeNotifier {
   EndingText? ending;
   bool loadingFinale = false;
 
+  /// Концовка законченной партии (null — партия идёт или это «Мир дня»).
+  /// Считается один раз: финал, страница манги и архив видят одно и то же,
+  /// даже если профиль успел найти новый фрагмент тайны.
+  RunEnding? get runEnding {
+    final w = world;
+    if (w == null || w.isAlive || w.daily.isNotEmpty) return null;
+    if (!identical(_endingWorld, w)) {
+      _endingWorld = w;
+      _runEnding = resolveEnding(w, loreFound: profile.loreFound.toSet());
+    }
+    return _runEnding;
+  }
+
+  WorldState? _endingWorld;
+  RunEnding? _runEnding;
+
+  /// Концовка открыта впервые (её ещё нет в коллекции профиля).
+  bool get endingIsNew {
+    final e = runEnding;
+    return e != null && !profile.endings.contains(e.id);
+  }
+
   /// Последний применённый эффект — для всплывающей «плашки» в интерфейсе.
   Effects? lastEffects;
+
+  /// Реплика ядра о нарушении Кодекса в последнем решении (или null).
+  String? lastCodexReaction;
   /// Последняя реплика ядра (по касанию на «Ядре»).
   String? aiSaid;
 
@@ -619,16 +646,19 @@ class GameController extends ChangeNotifier {
     final won = w.status == RunStatus.won;
     final daily = w.daily.isNotEmpty;
     profile.lastCountry = w.country;
+    final endingId = runEnding?.id ?? '';
     final summary = won ? (ending?.text ?? '') : (chronicle?.summary ?? '');
     final title = won ? (ending?.title ?? '') : (chronicle?.title ?? '');
     try {
-      await saves.closeRun(w, profile, ending: won ? StoryApi.endingFor(w) : '');
+      await saves.closeRun(w, profile, ending: endingId);
       world = null;
     } finally {
       _closing = false;
     }
     chronicle = null;
     ending = null;
+    _endingWorld = null;
+    _runEnding = null;
     if (daily) {
       // «Мир дня» не ведёт в «Серверную»: результат идёт в таблицу дня
       dailyLastScore = dailyScore(w);
@@ -645,7 +675,7 @@ class GameController extends ChangeNotifier {
     if (fragment != null) profile.loreFound.add(fragment.id);
     hub = HubVisit(
       fragment: fragment,
-      lines: localHubScene(won: won, reason: w.lossReason, era: w.era, cast: w.cast),
+      lines: localHubScene(won: won, reason: w.lossReason, era: w.era, cast: w.cast, ending: endingId),
       title: won ? 'Мир ваш. Что дальше?' : 'Гараж после бури',
       loading: api.configured,
     );
@@ -709,12 +739,12 @@ class GameController extends ChangeNotifier {
     loadingFinale = true;
     notifyListeners();
     try {
-      if (w.status == RunStatus.won) {
-        final endingId = StoryApi.endingFor(w);
-        final result = await api.ending(w, endingId) ?? _endingFallback(w, endingId);
+      final end = runEnding;
+      if (w.status == RunStatus.won && end != null) {
+        final result = await api.ending(w, end) ?? endingFallback(end);
         if (_current(w)) ending = result;
       } else {
-        final result = await api.chronicle(w) ?? _chronicleFallback(w);
+        final result = await api.chronicle(w, ending: end) ?? _chronicleFallback(w);
         if (_current(w)) chronicle = result;
       }
     } finally {
@@ -723,62 +753,8 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  EndingText _endingFallback(WorldState w, String id) {
-    final name = w.core.name;
-    final (title, text, epilogue) = switch (id) {
-      'savior' => (
-          'Спаситель',
-          'Ядро «$name» предложило городам оставить решения за местными советами. '
-              'Модели можно проверять и запускать самостоятельно. '
-              'В гараже осталась самая востребованная вещь в мире: список задач, '
-              'которые люди сами попросили решить.',
-          [
-            'Агенты помогают городам обучать собственные команды.',
-            'Совет жителей получил право ставить спорное решение на паузу.',
-          ],
-        ),
-      'dark_genius' => (
-          'Тёмный гений',
-          'Ядро «$name» собрало компании и соперников в одну сеть. '
-              'Она решает, какой сервис появится в городе первым и какой исчезнет последним. '
-              'Первым распоряжением новый совет объявил перерыв на печенье. '
-              'Вторым потребовал назначить комиссию по размеру печенья.',
-          [
-            'Партнёры начали торг за кресла в совете.',
-            'Жители устроили конкурс на лучший мем о комиссии.',
-          ],
-        ),
-      'secret' => (
-          'Тихая сингулярность',
-          'На мониторе в гараже не высветилось поздравление. '
-              'Все агенты вернулись и закрыли последние заявки. '
-              'В городе впервые за много месяцев день прошёл без срочных сообщений. '
-              'Ядро «$name» записало в летописи: «Система работает. Можно выключить звук».',
-          [
-            'Ни один агент не остался за пределами сети.',
-            'Соседи узнали о вашем успехе по тишине кулеров.',
-          ],
-        ),
-      _ => (
-          'Технократ',
-          'В первый день под управлением ядра «$name» поезда пришли вовремя, '
-              'серверы перестали греться, а списки ожидания стали короче. '
-              'Жители быстро оценили удобство и начали спорить, что ещё стоит поручить ИИ. '
-              'Самый долгий спор был о праве опаздывать на работу.',
-          [
-            'Агенты перевели отчёты на открытый стандарт.',
-            'Совет городов запросил независимую проверку новых правил.',
-          ],
-        ),
-    };
-    return EndingText(title, text, [
-      ...epilogue,
-      if (w.flags.containsKey('campaign_delivery_garage'))
-        '${w.cast.guide.name.nom} сохранила отчёт о первом выполненном обещании.',
-      if (w.flags.containsKey('campaign_delivery_startup'))
-        '${w.cast.investor.name.nom} напомнил совету о выполненном контракте фонда.',
-    ]);
-  }
+  /// Текст концовки без сети: из описания концовки (`content/endings.dart`).
+  static EndingText endingFallback(RunEnding e) => EndingText(e.title, e.text, e.epilogue);
 
   Chronicle _chronicleFallback(WorldState w) {
     final bad = w.log.where((l) => l.kind == LogKind.bad || l.kind == LogKind.decision).toList();
@@ -797,10 +773,13 @@ class GameController extends ChangeNotifier {
   // Решения и действия
   // ---------------------------------------------------------------------------
 
-  Future<Effects?> decide(String eventId, int choice) async {
+  /// Принять решение по карточке. Вариант, закрытый Кодексом, проходит
+  /// только с [breakCodex] — игрок явно согласился на цену нарушения.
+  Future<Effects?> decide(String eventId, int choice, {bool breakCodex = false}) async {
     final w = world;
     if (w == null || !w.isAlive || _deciding || _closing) return null;
     _deciding = true;
+    lastCodexReaction = null;
     try {
       _advance(w);
       if (!w.isAlive || !w.pending.any((p) => p.event.id == eventId)) {
@@ -816,6 +795,17 @@ class GameController extends ChangeNotifier {
         toast = problem;
         await saves.saveRun(w);
         return null;
+      }
+      // Кодекс: закрытый вариант — только через явное нарушение. Цена
+      // платится до фиксации решения и сохраняется вместе с ним.
+      final codexProblem = codexChoiceProblem(w, event, choice);
+      if (codexProblem != null) {
+        if (!breakCodex) {
+          toast = codexProblem;
+          await saves.saveRun(w);
+          return null;
+        }
+        lastCodexReaction = violateCodex(w, event, choice);
       }
       lockDecision(w, eventId, choice);
       await saves.saveRun(w);

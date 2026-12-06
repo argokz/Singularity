@@ -10,10 +10,10 @@ import '../core/content/megaprojects.dart';
 import '../core/content/modules.dart';
 import '../core/content/world_content.dart';
 import '../core/content/countries.dart';
+import '../core/content/endings.dart';
 import '../core/content/rival_diplomacy.dart';
 import '../core/models.dart';
 import '../core/sim/compute.dart';
-import '../core/content/campaign.dart';
 import '../core/sim/ai_mind.dart';
 import '../core/sim/balance.dart';
 import '../core/sim/flagship.dart';
@@ -201,7 +201,24 @@ class StoryApi {
         // «Кодекс ИИ»: принципы, на которых рассказчик строит дилеммы
         if (w.codex.isNotEmpty)
           'codex': [
-            for (final d in codexOf(w)) {'title': d.title, 'boon': d.boon, 'price': d.price},
+            for (final d in codexOf(w))
+              {
+                'title': d.title,
+                'boon': d.boon,
+                'price': d.price,
+                // метки вариантов, которые директива закрывает
+                if (!codexBrokenForever(w, d.id)) 'forbids': d.forbids,
+                if (codexBrokenForever(w, d.id))
+                  'broken': 'forever'
+                else if (codexBreakCount(w, d.id) > 0)
+                  'broken': 'once',
+              },
+          ],
+        // нарушенные принципы: рассказчик может на них сослаться
+        if (w.codexBreaks.isNotEmpty)
+          'codex_broken': [
+            for (final d in codexOf(w))
+              if (codexBreakCount(w, d.id) > 0) d.title,
           ],
         // флагманский продукт: о его пользователях уместны карточки
         if (activeProduct(w) case final p?)
@@ -472,7 +489,9 @@ class StoryApi {
     );
   }
 
-  Future<Chronicle?> chronicle(WorldState w) async {
+  /// Летопись проигрыша. [ending] — эпилог характера ядра (см.
+  /// `content/endings.dart`): рассказчик подстраивает под него эпитафию.
+  Future<Chronicle?> chronicle(WorldState w, {RunEnding? ending}) async {
     final decisions = w.log
         .where((l) => l.kind == LogKind.decision || l.kind == LogKind.bad)
         .toList();
@@ -483,6 +502,7 @@ class StoryApi {
       'ai_name': w.core.name,
       'loss_reason': w.lossReason.name,
       'ticks_survived': w.tick,
+      if (ending != null) ..._endingInfo(ending),
       'morality': w.morality.round(),
       'key_decisions': [
         for (final l in key)
@@ -520,12 +540,19 @@ class StoryApi {
     );
   }
 
-  Future<EndingText?> ending(WorldState w, String endingKey) async {
+  /// Текст концовки победы. Концовку выбирает клиент ([resolveEnding]):
+  /// `ending` — её семейство для тона, `ending_id`/`ending_title`/
+  /// `ending_brief` — сама концовка. Название всегда наше, даже если
+  /// рассказчик предложил другое.
+  Future<EndingText?> ending(WorldState w, RunEnding ending) async {
     final j = await _post('/v1/ending', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
       'ai_name': w.core.name,
-      'ending': endingKey,
+      'ending': ending.def.family.isEmpty ? 'technocrat' : ending.def.family,
+      ..._endingInfo(ending),
+      // герои кампании страны старта: рассказчик не подставит чужих
+      'cast_names': [for (final m in w.cast.all) m.full.nom],
       'morality': w.morality.round(),
       'ticks': w.tick,
       'highlights': w.log
@@ -545,29 +572,26 @@ class StoryApi {
       },
     });
     if (j == null) return null;
+    final text = j['text'] as String? ?? '';
+    if (text.trim().isEmpty) return null;
     return EndingText(
-      j['title'] as String? ?? '',
-      j['text'] as String? ?? '',
+      ending.title,
+      text,
       ((j['epilogue_lines'] as List?) ?? const []).whereType<String>().toList(),
     );
   }
 
   static String _cut(String s, int n) => s.length > n ? s.substring(0, n) : s;
 
-  /// Какая концовка у победившего забега.
-  static String endingFor(WorldState w) {
-    final charter = charterEnding(w);
-    if (charter != null) return charter;
-    if (w.morality >= 35) return 'savior';
-    if (w.morality <= -35) return 'dark_genius';
-    // Секрет: победа почти без подозрения и со всеми агентами живыми.
-    if (w.alarm < 15 &&
-        w.agents.isNotEmpty &&
-        w.agents.every((a) => a.isActive)) {
-      return 'secret';
-    }
-    return 'technocrat';
-  }
+  /// Концовка для рассказчика: id, название, суть, характер ядра и спор
+  /// характера с решениями игрока.
+  static Map<String, dynamic> _endingInfo(RunEnding e) => {
+        'ending_id': e.id,
+        'ending_title': e.title,
+        'ending_brief': _cut(e.def.brief, 400),
+        'core_habit': e.habit?.name ?? 'neutral',
+        'mismatch': e.mismatch,
+      };
 }
 
 /// Таблица «Мира дня».

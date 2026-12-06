@@ -6,8 +6,9 @@ import '../../core/activities/route_audit.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/content/easter_eggs.dart';
-import '../../core/sim/actions.dart';
 import '../../core/sim/ai_mind.dart';
+import '../../core/sim/codex_rules.dart';
+import '../../core/content/codex.dart';
 import '../../core/content/ai_lines.dart';
 import '../../core/models.dart';
 import '../../core/sim/balance.dart';
@@ -37,6 +38,9 @@ class EventCardScreen extends StatefulWidget {
 class _EventCardScreenState extends State<EventCardScreen> {
   Effects? _result;
   String? _picked;
+
+  /// Реплика ядра, если решение нарушило Кодекс.
+  String? _codexReaction;
   bool _busy = false;
   late final VoidCallback _restoreMusic;
 
@@ -111,6 +115,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
         );
       return;
     }
+    // Кодекс: закрытый вариант — только после явного согласия на нарушение
+    final blockers = codexBlockers(w, e, i);
+    if (blockers.isNotEmpty) {
+      final agreed = await _confirmBreak(blockers, e.choices[i]);
+      if (!agreed || !mounted) return;
+    }
     final label = i == aiOwnChoiceIndex(e)
         ? (() {
             final own = aiOwnChoice(w, e);
@@ -118,15 +128,76 @@ class _EventCardScreenState extends State<EventCardScreen> {
           })()
         : e.choices[i.clamp(0, e.choices.length - 1)].label;
     setState(() => _busy = true);
-    final applied = await game.decide(e.id, i);
+    final applied = await game.decide(e.id, i, breakCodex: blockers.isNotEmpty);
     if (!mounted) return;
     setState(() {
       _busy = false;
       _result = applied;
+      _codexReaction = applied == null ? null : game.lastCodexReaction;
       if (applied != null) _picked = label;
       _lean = null;
       _pointing = null;
     });
+  }
+
+  /// Подтверждение «Нарушить Кодекс»: что именно и чем придётся платить.
+  Future<bool> _confirmBreak(List<Directive> blockers, Choice choice) async {
+    final w = GameScope.read(context).world;
+    if (w == null) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Manga.paper,
+        // на низком экране длинный список цены прокручивается
+        scrollable: true,
+        shape: const RoundedRectangleBorder(
+          side: BorderSide(color: Manga.ink, width: 3),
+        ),
+        title: Text('Нарушить Кодекс?', style: Manga.title(22)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final d in blockers) ...[
+              Text(
+                '${d.emoji} ${d.title}: запрещено — ${codexLockedTagsText(d, choice)}.',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                codexBreakCount(w, d.id) + 1 >= codexBreakLimit
+                    ? 'Это второе нарушение: директива будет нарушена навсегда. '
+                          'Сильной стороны больше не будет, а цена останется.'
+                    : 'Сильная сторона директивы не будет действовать '
+                          '$codexBreakPauseDays дн., а цена останется. '
+                          'Второе нарушение — навсегда.',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Text(
+              '🛡 −${codexBreakMask.round()}, ядро станет хитрее.',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: Manga.pulse,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Не нарушать'),
+          ),
+          TextButton(
+            key: const Key('codex-break-confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Нарушить Кодекс'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   @override
@@ -138,7 +209,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final p = idx >= 0 ? w!.pending[idx] : null;
 
     if (_result != null) {
-      return _ResultView(label: _picked!, effects: _result!, world: w);
+      return _ResultView(
+        label: _picked!,
+        effects: _result!,
+        world: w,
+        codexReaction: _codexReaction,
+      );
     }
     if (p == null) {
       if (_busy) return const Scaffold(backgroundColor: Manga.ink);
@@ -164,6 +240,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final left = game.minutesLeft(p);
     final bored = aiBoredChoiceIndex(w, e);
     final ownIdea = aiOwnChoiceAvailable(w, e);
+    final locks = codexLocks(w, e);
     final cityPackage = PilotPackage.fromFlags(w.flags);
     final auditLead = AuditLead.fromFlags(w.flags);
     final activity = switch (e.id) {
@@ -384,7 +461,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                 w.difficulty != Difficulty.singularity)) ...[
                               const SizedBox(height: 8),
                               Text(
-                                'Если срок истечёт: ${e.choices[defaultChoiceIndex(e)].label}. '
+                                'Если срок истечёт: ${e.choices[codexDefaultChoice(w, e)].label}. '
                                 'Принятое решение окончательно.',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
@@ -401,6 +478,19 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                     ? _BoredChoice(
                                         label: e.choices[i].label,
                                         onPressed: _busy
+                                            ? null
+                                            : () => _choose(p, i),
+                                      )
+                                    : locks.containsKey(i)
+                                    ? _CodexLockedChoice(
+                                        key: Key('codex-locked-$i'),
+                                        directive: locks[i]!.first,
+                                        reason: codexLockedTagsText(
+                                          locks[i]!.first,
+                                          e.choices[i],
+                                        ),
+                                        label: e.choices[i].label,
+                                        onBreak: _busy
                                             ? null
                                             : () => _choose(p, i),
                                       )
@@ -545,6 +635,77 @@ class _OwnIdeaChoice extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Вариант, закрытый Кодексом: значок директивы, причина и кнопка
+/// «Нарушить Кодекс» (с подтверждением и ценой).
+class _CodexLockedChoice extends StatelessWidget {
+  final Directive directive;
+  final String reason;
+  final String label;
+  final VoidCallback? onBreak;
+  const _CodexLockedChoice({
+    super.key,
+    required this.directive,
+    required this.reason,
+    required this.label,
+    this.onBreak,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+    decoration: BoxDecoration(
+      color: Manga.graphite,
+      border: Border.all(color: Manga.pulse, width: 2),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Tag(
+          'КОДЕКС: ${directive.emoji} ${directive.title.toUpperCase()}',
+          color: Manga.pulse,
+          textColor: Manga.white,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.lock_outline, size: 18, color: Manga.muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Manga.muted,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.lineThrough,
+                  decorationColor: Manga.pulse,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Запрещено Кодексом: $reason. ${directive.rule}',
+          style: const TextStyle(color: Manga.paper, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: MangaButton(
+            'Нарушить Кодекс',
+            icon: Icons.gavel,
+            fontSize: 14,
+            color: Manga.paper,
+            onPressed: onBreak,
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -762,10 +923,14 @@ class _ResultView extends StatelessWidget {
   final String label;
   final Effects effects;
   final WorldState? world;
+
+  /// Реплика ядра о нарушении Кодекса (или null).
+  final String? codexReaction;
   const _ResultView({
     required this.label,
     required this.effects,
     required this.world,
+    this.codexReaction,
   });
 
   @override
@@ -813,6 +978,16 @@ class _ResultView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (codexReaction case final line?) ...[
+                      const SizedBox(height: 14),
+                      Tag(
+                        'КОДЕКС НАРУШЕН',
+                        color: Manga.pulse,
+                        textColor: Manga.white,
+                      ),
+                      const SizedBox(height: 8),
+                      _AiComment(line),
+                    ],
                     const SizedBox(height: 24),
                     MangaButton(
                       'ДАЛЬШЕ',

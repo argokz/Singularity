@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../main.dart';
+import '../../core/content/endings.dart';
 import '../../core/content/legacy.dart';
 import '../../services/save_service.dart';
 import '../manga.dart';
 import 'difficulty_screen.dart';
+import 'endings_screen.dart';
 import 'schedule_screen.dart';
 import 'settings_screen.dart';
 
@@ -101,7 +103,8 @@ class MenuScreen extends StatelessWidget {
                           child: Text(
                             '${h.status == RunStatus.won ? '🏆' : '💀'}  ${h.difficulty.params.title} · '
                             '${eraTitles[h.era]} · ${h.ticks} дн.'
-                            '${h.status == RunStatus.lost ? ' · ${lossReasonTitles[h.reason]}' : ''}',
+                            '${h.status == RunStatus.lost ? ' · ${lossReasonTitles[h.reason]}' : ''}'
+                            '${_endingSuffix(h.ending)}',
                             style: const TextStyle(color: Manga.paper, fontSize: 13),
                           ),
                         ),
@@ -119,6 +122,12 @@ class MenuScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// « · «Хранитель»» для строки летописи (пусто — концовки нет).
+String _endingSuffix(String id) {
+  final e = endingById(id);
+  return e == null ? '' : ' · «${e.title}»';
 }
 
 class _MenuBackdrop extends CustomPainter {
@@ -182,8 +191,16 @@ class LegacyPanel extends StatelessWidget {
           'победы: ${wins.isEmpty ? 'нет' : wins.map((d) => d.params.title).join(', ')}',
           style: const TextStyle(color: Manga.paper, fontSize: 13),
         ),
-        Text('Концовки: ${profile.endings.length} из 4 · рецепты синтеза: ${profile.knownRecipes.length}',
+        Text('Рецепты синтеза: ${profile.knownRecipes.length}',
             style: const TextStyle(color: Manga.paper, fontSize: 13)),
+        const SizedBox(height: 8),
+        MangaButton('КОНЦОВКИ · ${endingsFound(profile.endings)} / $endingsTotal',
+            key: const ValueKey('endings_button'),
+            icon: Icons.auto_stories,
+            color: Manga.paper,
+            fontSize: 15,
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EndingsScreen()))),
         if (next != null) ...[
           const SizedBox(height: 6),
           InkBar(profile.legacy / next.need, color: Manga.acid, height: 8),

@@ -83,6 +83,9 @@ List<(String, String)> localHubScene({
   required LossReason reason,
   required Era era,
   required Cast cast,
+  /// Концовка партии (`content/endings.dart`): после секретной второй
+  /// сервер уже не молчит.
+  String ending = '',
 }) {
   final guide = cast.guide.name.nom, investor = cast.investor.name.nom, journalist = cast.journalist.name.nom;
   if (won) {
@@ -90,7 +93,9 @@ List<(String, String)> localHubScene({
       (investor, 'Ну вот. А я говорил, что инвестиции окупятся.'),
       (guide, 'Автобусы ходят по расписанию. Даже ночные.'),
       const ('Кот Байт', 'Мяу. (Кот смотрит на второй сервер.)'),
-      const ('Основатель', 'Это был хороший мир. Но второй сервер всё ещё молчит…'),
+      ending == 'secret'
+          ? const ('Основатель', 'Второй сервер больше не молчит. Кажется, он… здоровается.')
+          : const ('Основатель', 'Это был хороший мир. Но второй сервер всё ещё молчит…'),
     ];
   }
   final why = switch (reason) {

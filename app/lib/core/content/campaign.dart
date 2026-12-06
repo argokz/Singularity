@@ -218,23 +218,8 @@ String? campaignEventLabel(StoryEvent event) {
   return null;
 }
 
-// Хартия задаёт, кому принадлежит последнее слово. Для старых сохранений
-// без хартии сохраняется прежний выбор концовки по морали.
-String? charterEnding(WorldState world) {
-  if (!world.flags.containsKey(campaignFlag)) return null;
-  if (world.flags.containsKey('campaign_charter_cities')) return 'savior';
-  if (world.flags.containsKey('campaign_charter_core')) return 'dark_genius';
-  if (world.flags.containsKey('campaign_charter_council')) {
-    if (world.alarm < 15 &&
-        world.agents.isNotEmpty &&
-        world.agents.every((agent) => agent.isActive) &&
-        world.flags.containsKey('campaign_review_open')) {
-      return 'secret';
-    }
-    return 'technocrat';
-  }
-  return null;
-}
+// Хартия (кому принадлежит последнее слово) влияет на финал вместе с
+// характером ядра: см. `content/endings.dart`.
 
 /// Публичные сроки обязательств. Отчёт остаётся доступен в следующей эпохе,
 /// если компания успела вырасти быстрее, чем партнёр вернулся за ответом.

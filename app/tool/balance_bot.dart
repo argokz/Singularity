@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_print
 // Запуск: dart run tool/balance_bot.dart [забегов_на_сложность] [skill] [-v]
-//         [--skip=codex,product,deals,absorb,cartel,projects,rescue]
+//         [--skip=codex,product,deals,absorb,cartel,buyout,projects,rescue,
+//                 pairs,idea,contracts]
 // --skip выключает новые рычаги бота, чтобы оценить вклад каждого.
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
@@ -26,6 +27,7 @@ void main(List<String> args) {
     final eras = <Era, int>{};
     final goalFails = <String, List<double>>{};
     final sus = <String, double>{};
+    final levers = <String, int>{};
     suspicionDebug = {};
     var allTicks = 0;
     for (var i = 0; i < runs; i++) {
@@ -37,6 +39,7 @@ void main(List<String> args) {
       }
       if (r.status == RunStatus.lost) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
       eras[r.era] = (eras[r.era] ?? 0) + 1;
+      r.levers.forEach((k, v) => levers[k] = (levers[k] ?? 0) + v);
       r.suspicion.forEach((k, v) => sus[k] = (sus[k] ?? 0) + v / r.ticks);
       if (r.status == RunStatus.lost) {
         (goalFails[r.goalId] ??= []).add(r.goalProgress);
@@ -50,6 +53,7 @@ void main(List<String> args) {
     print('   проигрыши: ${reasons.entries.map((e) => '${lossReasonTitles[e.key]} ${e.value}').join(', ')}');
     if (verbose) {
       print('   👁 в тике: ${suspicionDebug!.entries.map((e) => '${e.key} ${(e.value / allTicks).toStringAsFixed(2)}').join(', ')}');
+      print('   рычаги на забег: ${(levers.keys.toList()..sort()).map((k) => '$k ${(levers[k]! / runs).toStringAsFixed(1)}').join(', ')}');
       print('   👁 за тик: ${sus.entries.map((e) => '${e.key} ${(e.value / runs).toStringAsFixed(2)}').join(', ')}');
       for (final e in goalFails.entries) {
         final avg = e.value.fold(0.0, (a, b) => a + b) / e.value.length;

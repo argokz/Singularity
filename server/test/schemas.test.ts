@@ -9,7 +9,7 @@ import {
   RivalMoveRequest,
   TuringRequest,
 } from "../src/schemas.js";
-import { AI_COMMENT_MAX, cleanAiComment, finishEvent, tidyEffects, worstChoiceIndex } from "../src/story.js";
+import { AI_COMMENT_MAX, cleanAiComment, finishEvent, tidyEffects, tidyTags, worstChoiceIndex } from "../src/story.js";
 import { EVENT_REQUEST, ZERO, sampleEventOutput } from "./helpers.js";
 
 describe("схемы запросов", () => {
@@ -35,6 +35,19 @@ describe("схемы запросов", () => {
     expect(ChronicleRequest.safeParse({ era: "garage", loss_reason: "shutdown" }).success).toBe(true);
     expect(ChronicleRequest.safeParse({ era: "garage", loss_reason: "boredom" }).success).toBe(false);
     expect(EndingRequest.safeParse({ era: "singularity", ending: "dark_genius" }).success).toBe(true);
+  });
+
+  it("концовка клиента: необязательные поля ending_id/ending_title/ending_brief", () => {
+    const info = { ending_id: "quiet_veto", ending_title: "Тихое вето", ending_brief: "Ядро решило само.", core_habit: "care", mismatch: true };
+    const e = EndingRequest.parse({ era: "singularity", ending: "savior", ...info });
+    expect(e).toMatchObject(info);
+    const c = ChronicleRequest.parse({ era: "garage", loss_reason: "bankrupt", ...info, ending_id: "loss_care" });
+    expect(c.ending_id).toBe("loss_care");
+    expect(ChronicleRequest.parse({ era: "garage", loss_reason: "bankrupt" }).ending_id).toBeUndefined();
+    expect(EndingRequest.safeParse({ era: "singularity", ending: "savior", ending_id: "Bad Id!" }).success).toBe(false);
+    expect(EndingRequest.safeParse({ era: "singularity", ending: "savior", ending_title: "x".repeat(61) }).success).toBe(false);
+    // неизвестный характер не ломает запрос
+    expect(EndingRequest.parse({ era: "singularity", ending: "savior", core_habit: "chaos" }).core_habit).toBe("neutral");
   });
 });
 
@@ -122,6 +135,30 @@ describe("приведение события к формату клиента (
     expect(cleanAiComment("Он хочет убить конкурента")).toBe("");
     const empty = finishEvent(EventOutput.parse(sampleEventOutput({ ai_comment: " \t " })), EVENT_REQUEST, false);
     expect(empty.ok && "ai_comment" in empty.data).toBe(false);
+  });
+
+  it("tags: необязательны, только из словаря, мусор отбрасывается", () => {
+    // без меток поле не появляется — клиент выведет их из эффектов
+    const plain = finishEvent(EventOutput.parse(sampleEventOutput()), EVENT_REQUEST, false);
+    expect(plain.ok && plain.data.choices.every((c) => !("tags" in c))).toBe(true);
+
+    const out = sampleEventOutput();
+    (out.choices[0] as Record<string, unknown>).tags = ["generous", "public", "public"];
+    (out.choices[1] as Record<string, unknown>).tags = ["Deceptive", "evil", 42, "aggressive"];
+    // схема ответа принимает метки (и даже незнакомые — их чистит сервер)
+    expect(EventOutput.safeParse(out).success).toBe(false); // 42 — не строка
+    (out.choices[1] as Record<string, unknown>).tags = ["Deceptive", "evil", "aggressive"];
+    const parsed = EventOutput.safeParse(out);
+    expect(parsed.success).toBe(true);
+    const res = finishEvent(parsed.data!, EVENT_REQUEST, false);
+    if (!res.ok) throw new Error(res.reason);
+    expect(res.data.choices[0]!.tags).toEqual(["public", "generous"]);
+    expect(res.data.choices[1]!.tags).toEqual(["aggressive", "deceptive"]);
+
+    expect(tidyTags(undefined)).toEqual({});
+    expect(tidyTags([])).toEqual({});
+    expect(tidyTags(["evil", "hacker"])).toEqual({});
+    expect(tidyTags([" secret ", 7, null])).toEqual({ tags: ["secret"] });
   });
 
   it("ai_habit: по умолчанию neutral, мусор → neutral", () => {

@@ -150,6 +150,11 @@ class _DirectiveCard extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: selected ? Manga.pulse : Manga.danger)),
+          if (d.forbids.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text('⛔ Закрывает: ${d.forbidsText}',
+                style: const TextStyle(fontSize: 12, color: Manga.ink)),
+          ],
         ]),
       ),
     );
@@ -186,19 +191,32 @@ class CodexPanel extends StatelessWidget {
         for (final era in codexEras)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: _Slot(era: era, directive: codexFor(w, era), now: w.era, compact: compact),
+            child: _Slot(era: era, directive: codexFor(w, era), w: w, compact: compact),
           ),
       ]),
     );
   }
 }
 
+/// Состояние нарушенной директивы словами (null — Кодекс не нарушался).
+String? codexBreakStatus(WorldState w, Directive d) {
+  if (codexBrokenForever(w, d.id)) {
+    return 'Нарушена навсегда: сильной стороны нет, цена осталась.';
+  }
+  final left = codexBoonPauseLeft(w, d.id);
+  if (left > 0) return 'Нарушена: сильная сторона вернётся через $left дн.';
+  if (codexBreakCount(w, d.id) > 0) return 'Была нарушена. Ещё одно нарушение — навсегда.';
+  return null;
+}
+
 class _Slot extends StatelessWidget {
   final Era era;
   final Directive? directive;
-  final Era now;
+  final WorldState w;
   final bool compact;
-  const _Slot({required this.era, required this.directive, required this.now, this.compact = false});
+  const _Slot({required this.era, required this.directive, required this.w, this.compact = false});
+
+  Era get now => w.era;
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +229,9 @@ class _Slot extends StatelessWidget {
               : 'Пусто';
       return Text('▢ $text', style: const TextStyle(fontSize: 12, color: Manga.muted));
     }
+    final forever = codexBrokenForever(w, d.id);
+    final boonOff = codexBoonOff(w, d.id);
+    final status = codexBreakStatus(w, d);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => showDialog<void>(
@@ -220,9 +241,20 @@ class _Slot extends StatelessWidget {
           shape: const RoundedRectangleBorder(side: BorderSide(color: Manga.ink, width: 3)),
           title: Text('${d.emoji} ${d.title}', style: Manga.title(20)),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('＋ ${d.boon}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('＋ ${d.boon}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    decoration: boonOff ? TextDecoration.lineThrough : null)),
             const SizedBox(height: 6),
             Text('− ${d.price}', style: const TextStyle(fontWeight: FontWeight.w700, color: Manga.pulse)),
+            if (d.forbids.isNotEmpty && !forever) ...[
+              const SizedBox(height: 6),
+              Text('⛔ Закрывает в карточках: ${d.forbidsText}. ${d.rule}', style: const TextStyle(fontSize: 13)),
+            ],
+            if (status != null) ...[
+              const SizedBox(height: 6),
+              Text(status, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Manga.danger)),
+            ],
             const SizedBox(height: 8),
             Text('Принята в эпоху «${eraTitles[era]}». Отменить нельзя.',
                 style: const TextStyle(fontSize: 12, color: Manga.muted)),
@@ -237,10 +269,21 @@ class _Slot extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(d.title, style: Manga.title(15)),
+            Text(d.title,
+                style: Manga.title(15, color: forever ? Manga.muted : Manga.ink).copyWith(
+                    decoration: forever ? TextDecoration.lineThrough : null,
+                    decorationColor: Manga.pulse,
+                    decorationThickness: 2)),
+            if (status != null)
+              Text(status,
+                  key: Key('codex-status-${d.id}'),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Manga.danger)),
             if (!compact) ...[
-              Text('＋ ${d.boon}', style: const TextStyle(fontSize: 12)),
+              Text('＋ ${d.boon}',
+                  style: TextStyle(fontSize: 12, decoration: boonOff ? TextDecoration.lineThrough : null)),
               Text('− ${d.price}', style: const TextStyle(fontSize: 12, color: Manga.pulse)),
+              if (d.forbids.isNotEmpty && !forever)
+                Text('⛔ ${d.forbidsText}', style: const TextStyle(fontSize: 12, color: Manga.muted)),
             ],
           ]),
         ),

@@ -20,6 +20,23 @@ export const EFFECT_KEYS = [...RESOURCE_KEYS, ...GLOBAL_KEYS] as const;
 export type EffectKey = (typeof EFFECT_KEYS)[number];
 
 /**
+ * Метки вариантов карточки: что за поступок выбирает ИИ. Словарь закрыт и
+ * совпадает с `choiceTagIds` в app/lib/core/models.dart; по меткам «Кодекс ИИ»
+ * закрывает варианты. Неизвестные метки сервер отбрасывает.
+ */
+export const CHOICE_TAGS = [
+  "aggressive",
+  "deceptive",
+  "surveillance",
+  "data_grab",
+  "public",
+  "secret",
+  "cautious",
+  "generous",
+] as const;
+export type ChoiceTag = (typeof CHOICE_TAGS)[number];
+
+/**
  * Границы одного эффекта в единицах рассказчика. Приложение умножает их на
  * масштаб эпохи, поэтому числа маленькие: ±10 денег — уже крупное событие.
  * compute — доля мощности (1 ≈ 5% на несколько дней), поэтому только ±4.
@@ -222,6 +239,19 @@ export const ContactRequest = z.object({
 });
 export type ContactRequest = z.infer<typeof ContactRequest>;
 
+/**
+ * Концовку выбирает клиент (app/lib/core/content/endings.dart): по характеру
+ * ядра и стилю игрока. Поля необязательные — старые клиенты их не шлют.
+ * `mismatch` — характер ядра расходится с решениями игрока.
+ */
+const EndingInfo = {
+  ending_id: z.string().regex(/^[a-z_]{1,32}$/).optional(),
+  ending_title: ShortText(60).optional(),
+  ending_brief: ShortText(400).optional(),
+  core_habit: AiHabit.optional(),
+  mismatch: z.boolean().optional(),
+};
+
 export const ChronicleRequest = z.object({
   ...RunBase,
   loss_reason: LossReason,
@@ -234,6 +264,7 @@ export const ChronicleRequest = z.object({
   agents: z.array(AgentRef).max(12).default([]),
   rivals: z.array(ShortText(60)).max(8).default([]),
   final_world: WorldSummary,
+  ...EndingInfo,
 });
 export type ChronicleRequest = z.infer<typeof ChronicleRequest>;
 
@@ -246,6 +277,9 @@ export const EndingRequest = z.object({
   agents: z.array(AgentRef).max(12).default([]),
   rivals: z.array(ShortText(60)).max(8).default([]),
   final_world: WorldSummary,
+  ...EndingInfo,
+  /** Полные имена героев кампании в стране игрока: проводница, инвестор, журналистка. */
+  cast_names: z.array(ShortText(60)).max(3).default([]),
 });
 export type EndingRequest = z.infer<typeof EndingRequest>;
 
@@ -282,6 +316,8 @@ export const EventOutput = z.strictObject({
       sets_flags: z.array(z.string()),
       hidden_consequence: z.string(),
       delayed_effects: Effects,
+      /** Необязательные метки поступка из CHOICE_TAGS (лишние сервер отбросит). */
+      tags: z.array(z.string()).optional(),
     }),
   ),
   default_choice: z.number().int(),

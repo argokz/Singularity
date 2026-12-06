@@ -40,7 +40,7 @@ MegaStage? nextStage(WorldState w, Megaproject p) {
 
 /// Цена этапа в игровых единицах.
 ({double data, double money}) stageCost(WorldState w, MegaStage s) {
-  final k = eraScale(w.era);
+  final k = eraScale(w.era) * w.params.leverCostMult;
   return (data: s.data * k, money: s.money * k);
 }
 

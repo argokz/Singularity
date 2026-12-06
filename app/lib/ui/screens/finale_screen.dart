@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/daily.dart';
 import '../../core/content/easter_eggs.dart';
+import '../../core/content/endings.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
 import '../manga_page.dart';
 import 'cutscene_screen.dart';
+import 'endings_screen.dart' show EndingsScreen;
+import 'event_card.dart' show SceneArt;
 
 /// Финал забега: летопись (проигрыш) или концовка (победа).
 class FinaleScreen extends StatelessWidget {
@@ -21,11 +24,22 @@ class FinaleScreen extends StatelessWidget {
     if (w.daily.isNotEmpty) return _DailyFinale(won: won);
     final c = game.chronicle;
     final e = game.ending;
+    final end = game.runEnding;
+    final secret = end?.secret ?? false;
     return Scaffold(
       backgroundColor: Manga.ink,
       body: Stack(children: [
         Positioned.fill(
-            child: SpeedLines(color: won ? const Color(0x33E8FF1A) : const Color(0x22F6F1E7), count: 90)),
+            child: SpeedLines(
+                color: secret
+                    ? const Color(0x3300E0D0)
+                    : won
+                        ? const Color(0x33E8FF1A)
+                        : const Color(0x22F6F1E7),
+                count: 90)),
+        if (secret)
+          const Positioned.fill(
+              child: Halftone(color: Color(0x2600E0D0), step: 12, maxDot: 4, from: Alignment.bottomLeft)),
         SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -47,8 +61,10 @@ class FinaleScreen extends StatelessWidget {
                   Center(
                     child: Transform.rotate(
                       angle: -0.06,
-                      child: Text(won ? 'МИР ВАШ' : 'КОНЕЦ',
-                          style: Manga.title(48, color: won ? Manga.acid : Manga.danger)),
+                      child: Text(secret ? 'НУЛЬ ПРОСНУЛСЯ' : (won ? 'МИР ВАШ' : 'КОНЕЦ'),
+                          textAlign: TextAlign.center,
+                          style: Manga.title(secret ? 40 : 48,
+                              color: secret ? Manga.teal : (won ? Manga.acid : Manga.danger))),
                     ),
                   ),
                   Center(
@@ -60,32 +76,44 @@ class FinaleScreen extends StatelessWidget {
                   // кат-сцена финала: победа или выключение Рубильником
                   Center(
                     child: CutsceneLink(
-                      sceneId: won
+                      sceneId: secret
+                          ? 'finale_secret'
+                          : won
                           ? 'finale_won'
                           : w.lossReason == LossReason.shutdown
                           ? 'finale_shutdown'
                           : null,
-                      title: won ? 'Мир ваш' : 'Рубильник',
+                      title: secret ? 'Второй сервер' : (won ? 'Мир ваш' : 'Рубильник'),
                     ),
                   ),
                   const SizedBox(height: 20),
-                  if (game.loadingFinale)
+                  if (end != null) ...[
+                    EndingPanel(
+                      ending: end,
+                      // у победы текст пишет рассказчик (или берётся свой без сети)
+                      // пока рассказчик не ответил — спиннер; если загрузки нет
+                      // (ещё не началась или сорвалась) — свой текст, а не
+                      // бесконечное ожидание
+                      text: won ? (e?.text ?? (game.loadingFinale ? null : end.text)) : end.text,
+                      epilogue: won ? (e?.epilogue ?? (game.loadingFinale ? const [] : end.epilogue)) : end.epilogue,
+                      loading: won && game.loadingFinale,
+                      isNew: game.endingIsNew,
+                      found: endingsFound({...game.profile.endings, end.id}),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (game.loadingFinale && !(won && end != null))
                     const Center(child: CircularProgressIndicator(color: Manga.acid))
-                  else if (won && e != null)
+                  else if (won && end == null && e != null)
                     MangaPanel(
                       shadow: Manga.acid,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(e.title, style: Manga.title(22)),
                         const SizedBox(height: 10),
                         Text(e.text, style: const TextStyle(fontSize: 15, height: 1.4)),
-                        for (final line in e.epilogue)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text('— $line', style: const TextStyle(fontStyle: FontStyle.italic)),
-                          ),
                       ]),
                     )
-                  else if (c != null)
+                  else if (!won && c != null)
                     MangaPanel(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(c.title, style: Manga.title(22)),
@@ -119,7 +147,8 @@ class FinaleScreen extends StatelessWidget {
                   if (!game.loadingFinale) ...[
                     const SizedBox(height: 16),
                     MangaPageButton(
-                        data: () => mangaPageFromFinale(w, chronicle: game.chronicle, ending: game.ending)),
+                        data: () => mangaPageFromFinale(w,
+                            chronicle: game.chronicle, ending: game.ending, runEnding: game.runEnding)),
                   ],
                   const SizedBox(height: 24),
                   MangaButton('НОВЫЙ МИР',
@@ -131,6 +160,111 @@ class FinaleScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Панель концовки: иллюстрация, название, характер ядра и текст. У
+/// секретной концовки — свой облик: тёмная панель с бирюзовым скринтоном.
+class EndingPanel extends StatelessWidget {
+  final RunEnding ending;
+
+  /// Текст концовки (null — рассказчик ещё пишет).
+  final String? text;
+  final List<String> epilogue;
+  final bool loading;
+
+  /// Концовка открыта впервые; [found] — сколько открыто с ней вместе.
+  final bool isNew;
+  final int found;
+
+  const EndingPanel({
+    super.key,
+    required this.ending,
+    required this.text,
+    required this.epilogue,
+    this.loading = false,
+    this.isNew = false,
+    this.found = 0,
+  });
+
+  static const _toneShadow = {
+    EndingTone.bright: Manga.acid,
+    EndingTone.calm: Manga.teal,
+    EndingTone.sly: Manga.pulse,
+    EndingTone.grand: Manga.acid,
+    EndingTone.uneasy: Manga.danger,
+    EndingTone.secret: Manga.teal,
+    EndingTone.defeat: Manga.danger,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final secret = ending.secret;
+    final ink = secret ? Manga.paper : Manga.ink;
+    final habit = ending.habit;
+    return MangaPanel(
+      key: const ValueKey('ending_panel'),
+      padding: EdgeInsets.zero,
+      color: secret ? Manga.graphite : Manga.white,
+      shadow: _toneShadow[ending.tone] ?? Manga.teal,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Stack(children: [
+          SceneArt(artKey: ending.artKey, height: 150),
+          if (secret)
+            const Positioned.fill(
+                child: Halftone(color: Color(0x6600E0D0), step: 8, maxDot: 3, from: Alignment.topLeft)),
+          Positioned(
+            left: 8,
+            top: 8,
+            child: Tag(ending.def.won ? (secret ? 'СЕКРЕТНАЯ КОНЦОВКА' : 'КОНЦОВКА') : 'ЭПИЛОГ ЯДРА',
+                color: secret ? Manga.teal : Manga.ink, textColor: secret ? Manga.ink : Manga.acid),
+          ),
+          // внизу справа: на узком телефоне не наезжает на метку концовки
+          if (isNew)
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: Tag('НОВАЯ · $found / $endingsTotal',
+                  color: Manga.acid, textColor: Manga.ink, angle: 0.05),
+            ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(ending.title,
+                key: const ValueKey('ending_title'), style: Manga.title(24, color: secret ? Manga.teal : ink)),
+            const SizedBox(height: 4),
+            Text(
+              habit == null ? 'Характер ядра: в равновесии' : 'Характер ядра: ${habitTitles[habit]}',
+              style: TextStyle(color: secret ? Manga.paper : Manga.muted, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            if (ending.mismatch) ...[
+              const SizedBox(height: 8),
+              const Tag('ЯДРО РЕШИЛО ПО-СВОЕМУ', color: Manga.danger, textColor: Manga.ink, angle: -0.02),
+            ],
+            const SizedBox(height: 10),
+            if (loading || text == null)
+              const Center(child: CircularProgressIndicator(color: Manga.acid))
+            else
+              Text(text!, style: TextStyle(fontSize: 15, height: 1.4, color: ink)),
+            for (final line in epilogue)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('— $line', style: TextStyle(fontStyle: FontStyle.italic, color: ink)),
+              ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const EndingsScreen())),
+                child: Text('ВСЕ КОНЦОВКИ', style: Manga.title(13, color: secret ? Manga.teal : Manga.pulse)),
+              ),
+            ),
+          ]),
         ),
       ]),
     );
@@ -150,7 +284,7 @@ class _DailyFinale extends StatelessWidget {
       backgroundColor: Manga.ink,
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(won ? 'МИР ДНЯ ПРОЙДЕН' : 'МИР ДНЯ ЗАКРЫТ',
@@ -162,6 +296,8 @@ class _DailyFinale extends StatelessWidget {
               Text('${dailyScore(w)}', style: Manga.title(56, color: Manga.paper)),
               Text('очков · глав ${w.chaptersDone} · ${w.tick} дн.', style: const TextStyle(color: Manga.muted)),
               const SizedBox(height: 24),
+              MangaPageButton(data: () => mangaPageFromDaily(w)),
+              const SizedBox(height: 16),
               MangaButton('К ТАБЛИЦЕ ДНЯ', expand: true, fontSize: 20, onPressed: game.closeRun),
             ]),
           ),

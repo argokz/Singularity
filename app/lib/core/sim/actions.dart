@@ -6,6 +6,7 @@ import '../content/rival_diplomacy.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'ai_mind.dart';
+import 'codex_rules.dart';
 import 'balance.dart';
 import 'compute.dart';
 import '../content/modules.dart';
@@ -373,8 +374,9 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
           aiOwnChoiceFits(event)
       ? aiOwnChoice(w, event)
       : null;
+  // по таймауту срабатывает вариант по умолчанию, свободный по Кодексу
   final ci = timedOut
-      ? defaultChoiceIndex(event)
+      ? codexDefaultChoice(w, event)
       : choiceIndex.clamp(0, event.choices.length - 1);
   final choice = own?.choice ?? event.choices[ci];
   final applied = clampEffects(choice.effects, w.params, w.era);

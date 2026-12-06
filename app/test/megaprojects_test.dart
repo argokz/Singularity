@@ -78,7 +78,7 @@ void main() {
     final w = singularity();
     final stage = megaprojectById(climateNet)!.stages.first;
     final cost = stageCost(w, stage);
-    expect(cost.data, stage.data * eraScale(Era.singularity));
+    expect(cost.data, closeTo(stage.data * eraScale(Era.singularity) * w.params.leverCostMult, 1e-9));
     final data = w.res.data, money = w.res.money, loadBefore = load(w);
 
     expect(fundStage(w, climateNet).ok, isTrue);

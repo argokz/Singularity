@@ -121,6 +121,10 @@ class MangaButton extends StatefulWidget {
   final bool expand;
   final double fontSize;
 
+  /// Надпись всегда в одну строку: если не влезает, она уменьшается, а не
+  /// рвётся посреди слова (две кнопки рядом на узком телефоне).
+  final bool oneLine;
+
   const MangaButton(
     this.label, {
     super.key,
@@ -130,6 +134,7 @@ class MangaButton extends StatefulWidget {
     this.icon,
     this.expand = false,
     this.fontSize = 17,
+    this.oneLine = false,
   });
 
   @override
@@ -152,11 +157,20 @@ class _MangaButtonState extends State<MangaButton> {
           const SizedBox(width: 8),
         ],
         Flexible(
-          child: Text(
-            widget.label,
-            textAlign: TextAlign.center,
-            style: Manga.title(widget.fontSize, color: widget.textColor),
-          ),
+          child: widget.oneLine
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    style: Manga.title(widget.fontSize, color: widget.textColor),
+                  ),
+                )
+              : Text(
+                  widget.label,
+                  textAlign: TextAlign.center,
+                  style: Manga.title(widget.fontSize, color: widget.textColor),
+                ),
         ),
       ],
     );

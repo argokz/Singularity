@@ -3,7 +3,10 @@ import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/balance.dart';
+import 'package:voskhod/core/content/megaprojects.dart';
 import 'package:voskhod/core/sim/compute.dart';
+import 'package:voskhod/core/sim/megaprojects.dart';
+import 'package:voskhod/core/sim/rival_deals.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/core/sim/world_tick.dart';
 
@@ -72,5 +75,19 @@ void main() {
     final m = [for (final d in Difficulty.values) d.params.eraDeadlineMultiplier];
     expect(m[1], lessThanOrEqualTo(m[0]));
     expect(m[2], lessThanOrEqualTo(m[1]));
+  });
+
+  test('поздние рычаги дороже на трудных уровнях, «Стажёр» без наценки', () {
+    final m = [for (final d in Difficulty.values) d.params.leverCostMult];
+    expect(m.first, 1.0);
+    for (var i = 1; i < m.length; i++) {
+      expect(m[i], greaterThanOrEqualTo(m[i - 1]));
+    }
+    final easy = generateRun(seed: 7, difficulty: Difficulty.intern)..era = Era.singularity;
+    final hard = generateRun(seed: 7, difficulty: Difficulty.architect)..era = Era.singularity;
+    expect(cartelCost(hard), closeTo(cartelCost(easy) * m[2], 1e-9));
+    expect(absorbCost(hard).money, closeTo(absorbCost(easy).money * m[2], 1e-9));
+    final stage = megaprojects.first.stages.first;
+    expect(stageCost(hard, stage).money, closeTo(stageCost(easy, stage).money * m[2], 1e-9));
   });
 }

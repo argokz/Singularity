@@ -114,7 +114,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: MangaPageExportScreen(data: data)));
     await t.pump();
     expect(t.takeException(), isNull);
-    expect(find.text('СОХРАНИТЬ PNG 1080×1920'), findsOneWidget);
+    expect(find.text('СОХРАНИТЬ'), findsOneWidget);
     expect(find.byKey(const ValueKey('manga_page_panel_2')), findsOneWidget);
   });
 
@@ -152,7 +152,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: MangaPageExportScreen(data: data, saveDir: dir)));
     await t.pump();
 
-    await t.tap(find.text('СОХРАНИТЬ PNG 1080×1920'));
+    await t.tap(find.text('СОХРАНИТЬ'));
     await waitFor(t, find.textContaining('Страница сохранена'));
     final saved = File('${dir.path}/manga/${data.fileName}');
     expect(saved.existsSync(), isTrue);

@@ -12,6 +12,13 @@ double _d(Object? v, [double fallback = 0]) =>
 int _i(Object? v, [int fallback = 0]) => v is num ? v.toInt() : fallback;
 String _s(Object? v, [String fallback = '']) => v is String ? v : fallback;
 
+/// Словарь «строка → целое» из JSON; мусорные записи пропускаются.
+Map<String, int> _intMap(Object? raw) => {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt(),
+    };
+
 T _enum<T extends Enum>(List<T> values, Object? name, T fallback) {
   for (final v in values) {
     if (v.name == name) return v;
@@ -796,6 +803,26 @@ class CampaignContract {
 /// morality, а также глобальные переменные мира.
 typedef Effects = Map<String, double>;
 
+/// Метки вариантов: что за поступок выбирает ИИ. Словарь закрыт — метки
+/// присылает рассказчик (неизвестные отбрасываются) или выводит игра по
+/// эффектам (см. `content/choice_tags.dart`). По ним Кодекс закрывает варианты.
+const choiceTagIds = [
+  'aggressive', // давление, диверсия: сжигает 🛡 или оставляет 👁 след
+  'deceptive', // обман, подмена, манипуляция
+  'surveillance', // слежка за людьми и их данными
+  'data_grab', // взять данные или деньги без спроса
+  'public', // громко и на виду: шоу, шумиха, сцена
+  'secret', // тайный ход: спрятать, замести следы
+  'cautious', // переждать, отступить, отказаться от рывка
+  'generous', // отдать людям свои ресурсы
+];
+
+/// Только известные метки, без повторов, в порядке словаря.
+List<String> cleanChoiceTags(Iterable<Object?> raw) {
+  final set = raw.whereType<String>().toSet();
+  return [for (final t in choiceTagIds) if (set.contains(t)) t];
+}
+
 class Choice {
   final String label;
   final Effects effects;
@@ -805,12 +832,17 @@ class Choice {
   final String hiddenConsequence;
   final Effects delayedEffects;
 
+  /// Метки поступка из [choiceTagIds]. null — рассказчик их не прислал:
+  /// тогда игра выводит метки из эффектов.
+  final List<String>? tags;
+
   Choice({
     required this.label,
     required this.effects,
     this.setsFlags = const [],
     this.hiddenConsequence = '',
     this.delayedEffects = const {},
+    this.tags,
   });
 
   Map<String, dynamic> toJson() => {
@@ -819,6 +851,7 @@ class Choice {
         'sets_flags': setsFlags,
         'hidden_consequence': hiddenConsequence,
         'delayed_effects': delayedEffects,
+        if (tags != null) 'tags': tags,
       };
 
   factory Choice.fromJson(Map<String, dynamic> j) => Choice(
@@ -829,6 +862,8 @@ class Choice {
             .toList(),
         hiddenConsequence: _s(j['hidden_consequence']),
         delayedEffects: _effects(j['delayed_effects']),
+        // старые карточки и ответы без меток — null (метки выведет игра)
+        tags: j['tags'] is List ? cleanChoiceTags(j['tags'] as List) : null,
       );
 }
 
@@ -1151,6 +1186,17 @@ class WorldState {
   /// Привычки ядра 0..100: из решений игрока складывается его характер.
   final Map<Habit, double> habits;
 
+  /// Те же привычки без потолка 100 (тот же прирост и то же выцветание).
+  /// Привычки часто упираются в 100 вместе, а по этим значениям видно,
+  /// какая всё-таки сильнее: от них характер ядра в финале
+  /// (`content/endings.dart`).
+  final Map<Habit, double> habitDrive;
+
+  /// Нарушения Кодекса: id директивы → сколько раз её нарушили, и id → тик
+  /// последнего нарушения (от него считается пауза её сильной стороны).
+  final Map<String, int> codexBreaks;
+  final Map<String, int> codexBrokenAt;
+
   /// «Витрина приложений» (с эпохи «Стартап»): id флагманского продукта
   /// (пусто — ещё не выбран), его рейтинг у пользователей 1..5 и тик
   /// последнего запуска (от него считается пауза перед сменой).
@@ -1237,6 +1283,9 @@ class WorldState {
     List<Contact>? contacts,
     Map<String, String>? codex,
     Map<Habit, double>? habits,
+    Map<Habit, double>? habitDrive,
+    Map<String, int>? codexBreaks,
+    Map<String, int>? codexBrokenAt,
     this.product = '',
     this.productRating = 3,
     this.productSince = 0,
@@ -1248,7 +1297,10 @@ class WorldState {
         projectStages = projectStages ?? {},
         contacts = contacts ?? [],
         habits = {for (final h in Habit.values) h: habits?[h] ?? 0},
+        habitDrive = {for (final h in Habit.values) h: habitDrive?[h] ?? habits?[h] ?? 0},
         codex = codex ?? {},
+        codexBreaks = codexBreaks ?? {},
+        codexBrokenAt = codexBrokenAt ?? {},
         locked = locked ?? {},
         cooldowns = cooldowns ?? {},
         preparedEvents = preparedEvents ?? [],
@@ -1394,6 +1446,9 @@ class WorldState {
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'codex': codex,
         'habits': {for (final e in habits.entries) e.key.name: e.value},
+        'habitDrive': {for (final e in habitDrive.entries) e.key.name: e.value},
+        if (codexBreaks.isNotEmpty) 'codexBreaks': codexBreaks,
+        if (codexBrokenAt.isNotEmpty) 'codexBrokenAt': codexBrokenAt,
         if (product.isNotEmpty) 'product': product,
         if (product.isNotEmpty) 'productRating': productRating,
         if (product.isNotEmpty) 'productSince': productSince,
@@ -1502,6 +1557,18 @@ class WorldState {
         for (final h in Habit.values)
           h: clampD(_d((j['habits'] as Map?)?[h.name]), 0, 100),
       },
+      // миры до характера в финале — без «двигателя» привычек: берём сами
+      // привычки (конструктор подставит их вместо пропусков)
+      habitDrive: j['habitDrive'] is Map
+          ? {
+              for (final h in Habit.values)
+                if ((j['habitDrive'] as Map)[h.name] is num)
+                  h: _d((j['habitDrive'] as Map)[h.name]).clamp(0.0, 1000.0),
+            }
+          : null,
+      // миры до «Цены нарушения» — Кодекс не нарушался
+      codexBreaks: _intMap(j['codexBreaks']),
+      codexBrokenAt: _intMap(j['codexBrokenAt']),
       // миры до «Витрины приложений» — без продукта
       product: _s(j['product']),
       productRating: clampD(_d(j['productRating'], 3), 1, 5),

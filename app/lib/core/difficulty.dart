@@ -50,6 +50,10 @@ class DifficultyParams {
   /// Множитель сроков целей эпох.
   final double eraDeadlineMultiplier;
 
+  /// Множитель цен поздних рычагов: сделок с соперниками (выкуп, картель,
+  /// поглощение) и этапов мировых проектов. На трудных уровнях они дороже.
+  final double leverCostMult;
+
   const DifficultyParams({
     required this.title,
     required this.tagline,
@@ -67,6 +71,7 @@ class DifficultyParams {
     required this.numbers,
     required this.bankruptcyGraceTicks,
     required this.eraDeadlineMultiplier,
+    this.leverCostMult = 1.0,
   });
 }
 
@@ -88,6 +93,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 4,
     eraDeadlineMultiplier: 1.6,
+    leverCostMult: 1.0,
   ),
   Difficulty.engineer: DifficultyParams(
     title: 'Инженер',
@@ -96,7 +102,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     tickMinutes: 3,
     maxEffect: 15,
     startMultiplier: 1.2,
-    suspicionDecay: 1.15,
+    suspicionDecay: 1.1,
     suspicionGain: 0.95,
     rivalAggression: 0.45,
     newsMultiplier: 1.0,
@@ -105,7 +111,8 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 3,
-    eraDeadlineMultiplier: 1.55,
+    eraDeadlineMultiplier: 1.4,
+    leverCostMult: 1.2,
   ),
   Difficulty.architect: DifficultyParams(
     title: 'Архитектор',
@@ -114,7 +121,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     tickMinutes: 2,
     maxEffect: 18,
     startMultiplier: 1.0,
-    suspicionDecay: 1.0,
+    suspicionDecay: 0.9,
     suspicionGain: 1.05,
     rivalAggression: 0.65,
     newsMultiplier: 1.4,
@@ -123,7 +130,8 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: false,
     numbers: NumberVisibility.ranges,
     bankruptcyGraceTicks: 2,
-    eraDeadlineMultiplier: 1.5,
+    eraDeadlineMultiplier: 1.35,
+    leverCostMult: 1.6,
   ),
   Difficulty.singularity: DifficultyParams(
     title: 'Сингулярность',
@@ -132,7 +140,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     tickMinutes: 2,
     maxEffect: 22,
     startMultiplier: 0.9,
-    suspicionDecay: 0.75,
+    suspicionDecay: 0.7,
     suspicionGain: 1.15,
     rivalAggression: 0.85,
     newsMultiplier: 2.0,
@@ -141,7 +149,8 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: false,
     numbers: NumberVisibility.hidden,
     bankruptcyGraceTicks: 1,
-    eraDeadlineMultiplier: 2.2,
+    eraDeadlineMultiplier: 1.6,
+    leverCostMult: 2.0,
   ),
 };
 

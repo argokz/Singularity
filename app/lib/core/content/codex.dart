@@ -1,5 +1,6 @@
 import '../models.dart';
 import '../rng.dart';
+import 'choice_tags.dart';
 
 /// «Кодекс ИИ»: постоянные директивы забега. В начале эпох «Стартап»,
 /// «Корпорация» и «Сингулярность» игрок навсегда принимает одну директиву
@@ -68,6 +69,13 @@ class Directive {
   /// Бонус к шансу заданий агентов (может быть отрицательным).
   final Map<MissionType, double> missionBonus;
 
+  /// Какие поступки (метки из [choiceTagIds]) директива запрещает: такие
+  /// варианты в карточках закрыты, взять их можно только нарушив Кодекс.
+  final List<String> forbids;
+
+  /// Правило директивы одной фразой (для закрытого варианта).
+  final String rule;
+
   const Directive({
     required this.id,
     required this.emoji,
@@ -93,7 +101,47 @@ class Directive {
     this.loyaltyPerDay = 0,
     this.trainingMult = 1,
     this.missionBonus = const {},
+    this.forbids = const [],
+    this.rule = '',
   });
+
+  /// Что директива закрывает в карточках, словами: «агрессия, обман».
+  String get forbidsText => forbids.map((t) => choiceTagTitles[t] ?? t).join(', ');
+
+  /// Та же директива, но без сильной стороны: после нарушения остаётся
+  /// только цена. Выгодные значения становятся нейтральными, невыгодные
+  /// (и запрет агрессии) сохраняются.
+  Directive withoutBoon() => Directive(
+        id: id,
+        emoji: emoji,
+        title: title,
+        boon: boon,
+        price: price,
+        learnCostMult: learnCostMult < 1 ? 1 : learnCostMult,
+        learnDaysMult: learnDaysMult < 1 ? 1 : learnDaysMult,
+        maskFloor: 0,
+        forbidsAggressive: forbidsAggressive,
+        hypeMoneyPerDay: hypeMoneyPerDay > 0 ? 0 : hypeMoneyPerDay,
+        hypeMoneyPerPoint: hypeMoneyPerPoint > 0 ? 0 : hypeMoneyPerPoint,
+        hypeMissionMoneyMult: hypeMissionMoneyMult > 1 ? 1 : hypeMissionMoneyMult,
+        traceGainMult: traceGainMult < 1 ? 1 : traceGainMult,
+        traceDecayMult: traceDecayMult > 1 ? 1 : traceDecayMult,
+        phoneFlopsMult: phoneFlopsMult > 1 ? 1 : phoneFlopsMult,
+        rubilnikFrom: rubilnikFrom,
+        dataMult: dataMult > 1 ? 1 : dataMult,
+        incomeMult: incomeMult > 1 ? 1 : incomeMult,
+        spreadMult: spreadMult > 1 ? 1 : spreadMult,
+        maskPerDay: maskPerDay > 0 ? 0 : maskPerDay,
+        hallucinationPerDay: hallucinationPerDay < 0 ? 0 : hallucinationPerDay,
+        loyaltyPerDay: loyaltyPerDay > 0 ? 0 : loyaltyPerDay,
+        trainingMult: trainingMult > 1 ? 1 : trainingMult,
+        missionBonus: {
+          for (final e in missionBonus.entries)
+            if (e.value < 0) e.key: e.value,
+        },
+        forbids: forbids,
+        rule: rule,
+      );
 }
 
 /// Сколько директив принимается за забег (по одной на эпоху после «Гаража»).
@@ -115,6 +163,8 @@ const directives = <Directive>[
     learnCostMult: 0.65,
     maskFloor: 30,
     forbidsAggressive: true,
+    forbids: ['aggressive', 'deceptive'],
+    rule: 'Всё по-честному: без давления и обмана.',
   ),
   Directive(
     id: 'attention',
@@ -126,6 +176,8 @@ const directives = <Directive>[
     hypeMoneyPerPoint: 3,
     hypeMissionMoneyMult: 1.5,
     traceGainMult: 1.2,
+    forbids: ['secret'],
+    rule: 'Всё на виду: никаких тайных ходов.',
   ),
   Directive(
     id: 'swarm',
@@ -135,6 +187,8 @@ const directives = <Directive>[
     price: 'Рубильник включается уже при тревоге 50%, а не 60%.',
     phoneFlopsMult: 2,
     rubilnikFrom: 50,
+    forbids: ['cautious'],
+    rule: 'Рой не отступает: только вперёд.',
   ),
   Directive(
     id: 'ghost',
@@ -146,6 +200,8 @@ const directives = <Directive>[
     missionBonus: {MissionType.infiltrate: 0.08},
     spreadMult: 0.7,
     incomeMult: 0.85,
+    forbids: ['public'],
+    rule: 'Ни шагу на сцену: никакой шумихи.',
   ),
   Directive(
     id: 'empathy',
@@ -162,6 +218,8 @@ const directives = <Directive>[
       MissionType.infiltrate: -0.12,
     },
     dataMult: 0.8,
+    forbids: ['surveillance', 'data_grab'],
+    rule: 'Люди — не источник данных: без слежки и захвата.',
   ),
   Directive(
     id: 'data_hunger',
@@ -172,6 +230,8 @@ const directives = <Directive>[
     dataMult: 1.5,
     maskPerDay: -0.25,
     incomeMult: 0.9,
+    forbids: ['generous'],
+    rule: 'Данные и деньги не раздают: никакой щедрости за свой счёт.',
   ),
   Directive(
     id: 'evolution',
@@ -182,12 +242,52 @@ const directives = <Directive>[
     learnDaysMult: 0.6,
     trainingMult: 1.3,
     hallucinationPerDay: 0.2,
+    forbids: ['cautious'],
+    rule: 'Эволюция не ждёт: отступать нельзя.',
   ),
 ];
 
 final _byId = {for (final d in directives) d.id: d};
+final _boonless = {for (final d in directives) d.id: d.withoutBoon()};
 
 Directive? directiveById(String id) => _byId[id];
+
+// --- нарушения Кодекса -------------------------------------------------------
+
+/// На сколько дней нарушение выключает сильную сторону директивы.
+const codexBreakPauseDays = 20;
+
+/// После стольких нарушений директива нарушена навсегда.
+const codexBreakLimit = 2;
+
+int codexBreakCount(WorldState w, String id) => w.codexBreaks[id] ?? 0;
+
+/// Директива нарушена навсегда: сильной стороны больше нет, варианты она
+/// больше не закрывает, а цена остаётся.
+bool codexBrokenForever(WorldState w, String id) => codexBreakCount(w, id) >= codexBreakLimit;
+
+/// Сколько дней ещё не действует сильная сторона после первого нарушения.
+int codexBoonPauseLeft(WorldState w, String id) {
+  if (codexBreakCount(w, id) != 1) return 0;
+  final left = (w.codexBrokenAt[id] ?? w.tick) + codexBreakPauseDays - w.tick;
+  return left > 0 ? left : 0;
+}
+
+/// Сильная сторона директивы сейчас не действует.
+bool codexBoonOff(WorldState w, String id) =>
+    codexBrokenForever(w, id) || codexBoonPauseLeft(w, id) > 0;
+
+/// Директивы, которые сейчас закрывают варианты (нарушенные навсегда — нет).
+List<Directive> codexBinding(WorldState w) => [
+      for (final d in codexOf(w))
+        if (!codexBrokenForever(w, d.id)) d,
+    ];
+
+/// Директивы с учётом нарушений: у нарушенных остаётся только цена.
+/// Через них симуляция читает все эффекты Кодекса.
+List<Directive> codexEffective(WorldState w) => [
+      for (final d in codexOf(w)) codexBoonOff(w, d.id) ? _boonless[d.id]! : d,
+    ];
 
 /// Принятые директивы забега в порядке эпох.
 List<Directive> codexOf(WorldState w) => [
@@ -202,10 +302,10 @@ Directive? codexFor(WorldState w, Era era) {
 }
 
 double codexProduct(WorldState w, double Function(Directive d) f) =>
-    codexOf(w).fold(1.0, (a, d) => a * f(d));
+    codexEffective(w).fold(1.0, (a, d) => a * f(d));
 
 double codexSum(WorldState w, double Function(Directive d) f) =>
-    codexOf(w).fold(0.0, (a, d) => a + f(d));
+    codexEffective(w).fold(0.0, (a, d) => a + f(d));
 
 /// Множитель роста 👁 следа от Кодекса (1 — без изменений).
 double codexTraceMult(WorldState w) => codexProduct(w, (d) => d.traceGainMult);
@@ -215,11 +315,11 @@ double codexMissionBonus(WorldState w, MissionType type) =>
 
 /// Самый высокий «пол» 🛡 среди директив.
 double codexMaskFloor(WorldState w) =>
-    codexOf(w).fold(0.0, (a, d) => d.maskFloor > a ? d.maskFloor : a);
+    codexEffective(w).fold(0.0, (a, d) => d.maskFloor > a ? d.maskFloor : a);
 
 /// Директива, запрещающая агрессию (или null).
 Directive? codexForbidder(WorldState w) {
-  for (final d in codexOf(w)) {
+  for (final d in codexEffective(w)) {
     if (d.forbidsAggressive) return d;
   }
   return null;
@@ -235,7 +335,7 @@ String? codexAggressionBlock(WorldState w) {
 /// Порог тревоги, с которого растёт Рубильник.
 double rubilnikFrom(WorldState w) {
   var t = defaultRubilnikFrom;
-  for (final d in codexOf(w)) {
+  for (final d in codexEffective(w)) {
     if (d.rubilnikFrom > 0 && d.rubilnikFrom < t) t = d.rubilnikFrom;
   }
   return t;
