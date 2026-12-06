@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/codex.dart';
+import '../../core/content/easter_eggs.dart';
 import '../../core/content/modules.dart';
 import '../../core/sim/compute.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/models.dart';
 import '../../core/sim/actions.dart';
+import '../../core/sim/ai_mind.dart';
 import '../../main.dart';
 import '../activities/neuro_rhythm.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
+import '../screens/codex_screen.dart';
 import '../screens/training_screen.dart';
+import 'flagship_panel.dart';
 
 class CoreTab extends StatelessWidget {
   final bool light;
@@ -72,6 +77,10 @@ class CoreTab extends StatelessWidget {
             ),
           ),
         ],
+        const SizedBox(height: 16),
+        CodexPanel(w: w, compact: true),
+        const SizedBox(height: 16),
+        FlagshipPanel(w: w),
         const SizedBox(height: 16),
         MangaPanel(
           child: Column(
@@ -148,6 +157,8 @@ class CoreTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        _HabitsPanel(w: w),
+        const SizedBox(height: 16),
         _ComputePanel(w: w),
         const SizedBox(height: 16),
         _Modules(w: w),
@@ -159,6 +170,63 @@ class CoreTab extends StatelessWidget {
   static const _statHelp =
       'Логика — учёные · Креатив — маркетинг и блогеры · '
       'Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее';
+}
+
+/// Характер ядра: привычки, которые складываются из решений игрока.
+class _HabitsPanel extends StatelessWidget {
+  final WorldState w;
+  const _HabitsPanel({required this.w});
+
+  static const _colors = {
+    Habit.cunning: Color(0xFF9B6BFF),
+    Habit.care: Color(0xFFFF9F43),
+    Habit.ambition: Manga.pulse,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final vis = w.params.numbers;
+    final top = dominantHabit(w);
+    return MangaPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ХАРАКТЕР ЯДРА', style: Manga.label),
+          const SizedBox(height: 8),
+          for (final h in Habit.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 96,
+                    child: Text(
+                      habitTitles[h]!,
+                      style: Manga.title(14, color: h == top ? Manga.pulse : Manga.ink),
+                    ),
+                  ),
+                  Expanded(child: InkBar((w.habits[h] ?? 0) / 100, color: _colors[h]!, height: 8)),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      vis == NumberVisibility.hidden ? '' : (w.habits[h] ?? 0).round().toString(),
+                      textAlign: TextAlign.right,
+                      style: Manga.title(13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Text(
+            top == null
+                ? 'Характер ещё не сложился: он растёт из ваших решений в событиях.'
+                : 'Ядро складывается из ваших решений. Сейчас в нём больше всего: ${habitTitles[top]!.toLowerCase()}.',
+            style: const TextStyle(fontSize: 12, color: Manga.muted),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// ⚡ Мощность: откуда берётся и куда уходит. Троттлинг, аренда, дообучение.
@@ -202,7 +270,7 @@ class _ComputePanel extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
+            'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())}${phoneFlopsMult(w) != 1 ? '×${compact(phoneFlopsMult(w))}' : ''} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
             '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}',
             style: const TextStyle(fontSize: 12),
           ),
@@ -328,8 +396,9 @@ class _Modules extends StatelessWidget {
                             Text(
                               learned
                                   ? 'Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}${active ? ' · ВКЛЮЧЁН' : ''}'
+                                        '${!active && m.aggressive && codexAggressionBlock(w) != null ? ' · запрещён Кодексом' : ''}'
                                   : (blocker ??
-                                        '📊 ${compact(m.dataCost)} · ${m.days} дн. обучения · ⚡ ${compact(m.upkeep)}'),
+                                        '📊 ${compact(learnCost(w, m))} · ${learnDays(w, m)} дн. обучения · ⚡ ${compact(m.upkeep)}'),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -476,15 +545,15 @@ class _CorePortrait extends StatelessWidget {
                 final portrait = Semantics(
                   button: true,
                   label: 'Поговорить с ядром',
-                  child: GestureDetector(
+                  // касание: ядро щурится и говорит
+                  child: AiOrb(
+                    size: limits.maxWidth < 275 ? 94 : 124,
+                    animate: animate,
+                    look: w.core.look,
+                    growth: growthOf(w),
+                    egg: easterEggFor(w.core.name),
+                    mood: moodFor(suspicion: w.alarm, morality: w.morality, habit: dominantHabit(w)),
                     onTap: game.aiSpeak,
-                    child: AiOrb(
-                      size: limits.maxWidth < 275 ? 94 : 124,
-                      animate: animate,
-                      look: w.core.look,
-                      growth: growthOf(w),
-                      mood: moodFor(suspicion: w.alarm, morality: w.morality),
-                    ),
                   ),
                 );
                 final details = Column(

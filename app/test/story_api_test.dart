@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
+import 'package:voskhod/core/content/codex.dart';
+import 'package:voskhod/core/sim/actions.dart';
+import 'package:voskhod/core/sim/flagship.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/services/story_api.dart';
 
@@ -138,5 +141,22 @@ void main() {
       client: MockClient((_) async => jsonResponse({'fallback': true, 'reason': 'bad_request'}, 400)),
     );
     expect(await broken.dailyScore(date: 'x', name: 'n', score: 1, era: Era.garage, days: 1), isNull);
+  });
+
+  test('рассказчик знает Кодекс и флагманский продукт', () {
+    final w = generateRun(seed: 5, difficulty: Difficulty.engineer);
+    expect(StoryApi.worldSummary(w).containsKey('codex'), isFalse);
+    expect(StoryApi.worldSummary(w).containsKey('product'), isFalse);
+    w.era = Era.startup;
+    final d = codexOffers(w).first;
+    expect(adoptDirective(w, d.id).ok, isTrue);
+    expect(launchProduct(w, 'alarm').ok, isTrue);
+    final summary = StoryApi.worldSummary(w);
+    final codex = summary['codex'] as List;
+    expect(codex.single, {'title': d.title, 'boon': d.boon, 'price': d.price});
+    final product = summary['product'] as Map;
+    expect(product['title'], activeProduct(w)!.title);
+    expect(product['stars'], 3);
+    expect(jsonEncode(summary).length, lessThan(8000));
   });
 }

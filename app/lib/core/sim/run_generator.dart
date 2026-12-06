@@ -1,4 +1,5 @@
 import '../content/countries.dart';
+import '../content/easter_eggs.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
 import '../difficulty.dart';
@@ -160,8 +161,7 @@ WorldState generateRun({
   w.goal = pickEraGoal(w, Era.garage, rng);
   w.contacts.addAll(generateContacts(w, rng));
   w.rngState = rng.state;
-  w.addLog(
-      '$city, гараж. За клавиатурой — ${founderTrait.title}. Ядро «$coreName» включено.');
+  w.addLog(garageStartLine(city: city, founder: founderTrait.title, coreName: coreName));
   w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
       LogKind.good);
   if (withCampaign) {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models.dart';
 import 'modules.dart';
+import 'rival_diplomacy.dart';
 
 /// Шаблон региона мира. Веса в сумме дают 1.
 class RegionTemplate {
@@ -243,6 +244,9 @@ const missionInfos = <MissionType, MissionInfo>{
       'Данные и более быстрое обучение модулей.', 6, 0.7, 1, 4),
   MissionType.hype: MissionInfo(MissionType.hype, 'Вирусный ролик',
       'Ролик набирает просмотры: хайп, 💰 и немного проникновения.', 6, 0.6, 2, 5),
+  MissionType.rescue: MissionInfo(MissionType.rescue, 'Вызволение',
+      'Вытащить пойманного агента, пока не закрылось окно. Только хакер или дипломат.',
+      5, 0.55, 3, 12),
 };
 
 // Исследования заменены модулями нейросети: см. content/modules.dart.
@@ -516,5 +520,5 @@ int agentLimit(WorldState w) {
     Era.corporation => 7,
     Era.singularity => 9,
   };
-  return base + moduleSum(w, (m) => m.agentLimitBonus.toDouble()).round();
+  return base + moduleSum(w, (m) => m.agentLimitBonus.toDouble()).round() + rivalAgentSlots(w);
 }

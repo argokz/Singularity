@@ -3,10 +3,19 @@ import '../content/fusion.dart';
 import '../content/modules.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
+import '../content/codex.dart';
+import '../content/megaprojects.dart';
+import '../content/products.dart';
+import '../content/rival_diplomacy.dart';
 import '../difficulty.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart';
+import 'ai_mind.dart';
+import 'flagship.dart';
+import 'megaprojects.dart';
+import 'rescue.dart';
+import 'rival_deals.dart';
 import 'compute.dart';
 import 'balance.dart';
 import 'missions.dart';
@@ -61,7 +70,11 @@ StoryEvent syntheticEvent(WorldState w, Rng rng) {
 /// Простой, но разумный бот-игрок. [skill] 0..1: насколько он аккуратен.
 class BalanceBot {
   final double skill;
-  BalanceBot({this.skill = 0.7});
+
+  /// Рычаги, которыми бот не пользуется (для проверки баланса по одному):
+  /// 'codex', 'product', 'deals' ('absorb', 'cartel'), 'projects', 'rescue'.
+  final Set<String> skip;
+  BalanceBot({this.skill = 0.7, this.skip = const {}});
 
   /// Решения: обычно выбирает вариант с лучшей оценкой с поправкой на
   /// подозрение; иногда ошибается или не успевает.
@@ -71,9 +84,12 @@ class BalanceBot {
         resolveDecision(w, p.event.id, 0, timedOut: true);
         continue;
       }
-      var best = 0;
+      var best = defaultChoiceIndex(p.event);
       var bestScore = double.negativeInfinity;
+      // ядро может отказаться от варианта («Скучно. Не буду») — как в игре
+      final bored = aiBoredChoiceIndex(w, p.event);
       for (var i = 0; i < p.event.choices.length; i++) {
+        if (i == bored) continue;
         final e = p.event.choices[i].effects;
         final danger = (w.alarm / 100) * 3 + w.rubilnik / 40;
         var score = (e['money'] ?? 0) / 20 +
@@ -97,6 +113,7 @@ class BalanceBot {
     final goal = w.goal.templateId;
     final reserve = 60.0 * (1 + w.era.index);
 
+    _newLevers(w, reserve);
     _manageCompute(w, reserve);
 
     // Обучение слоёв: самый дешёвый доступный модуль.
@@ -157,6 +174,7 @@ class BalanceBot {
     final cautious = w.alarm > limit || w.rubilnik > 20;
     final frozen = w.alarm > limit + 15 || w.rubilnik > 50;
     var missionsThisTick = 0;
+    _rescue(w);
     for (final a in w.agents.where((a) => a.isIdle).toList()) {
       if (a.loyalty < 35 && w.res.money > agentTrainingCost(w, a) + reserve) {
         trainAgent(w, a.id);
@@ -198,6 +216,66 @@ class BalanceBot {
         }
       }
       if (bestRegion != null) startMission(w, a.id, bestType, bestRegion.id);
+    }
+  }
+
+  /// Рычаги эпох: Кодекс, флагманский продукт, сделки с соперниками и
+  /// мировые проекты. Выбор простой, как у обычного игрока.
+  void _newLevers(WorldState w, double reserve) {
+    // Кодекс: первая из предложенных директив
+    if (!skip.contains('codex') && codexDue(w)) {
+      final offers = codexOffers(w);
+      if (offers.isNotEmpty) adoptDirective(w, offers.first.id);
+    }
+    // флагман: продукт с лучшим «естественным» рейтингом, один раз
+    if (!skip.contains('product') && productSlotOpen(w) && activeProduct(w) == null) {
+      final k = throttle(w);
+      final best = [...products]
+        ..sort((a, b) => ratingTarget(w, b, k).compareTo(ratingTarget(w, a, k)));
+      launchProduct(w, best.first.id);
+    }
+    // сделки: поглотить ослабленного, картель при высокой тревоге
+    if (!skip.contains('deals') && w.era.index >= rivalDealsEra.index) {
+      for (final r in w.rivals) {
+        if (!skip.contains('absorb') && absorbBlocker(w, r) == null && w.res.money - absorbCost(w).money >= reserve) {
+          absorbRival(w, r);
+        }
+      }
+      if (!skip.contains('cartel') && w.alarm > 45 && activeCartel(w) == null) {
+        final live = w.rivals.where((r) => cartelBlocker(w, r) == null).toList()
+          ..sort((a, b) => a.power.compareTo(b.power));
+        if (live.isNotEmpty && w.res.money - cartelCost(w) >= reserve * 2) {
+          signCartel(w, live.first);
+        }
+      }
+    }
+    // мировые проекты: по порядку, если хватает с запасом
+    if (!skip.contains('projects') && projectsOpen(w) && w.projectActive.isEmpty) {
+      for (final p in megaprojects) {
+        final stage = nextStage(w, p);
+        if (stage == null) continue;
+        final cost = stageCost(w, stage);
+        if (stageBlocker(w, p.id) == null &&
+            w.res.money - cost.money >= reserve &&
+            w.res.data - cost.data >= reserve / 2) {
+          fundStage(w, p.id);
+        }
+        break;
+      }
+    }
+  }
+
+  /// Вызволение пойманных: свободный хакер или дипломат идёт за ними.
+  void _rescue(WorldState w) {
+    if (skip.contains('rescue')) return;
+    for (final r in [...w.rescues]) {
+      if (rescuerOf(w, r.agentId) != null) continue;
+      for (final a in w.agents) {
+        if (rescueBlocker(w, a, r.agentId) == null) {
+          startRescue(w, a.id, r.agentId);
+          break;
+        }
+      }
     }
   }
 
@@ -315,10 +393,10 @@ class BotRunResult {
 
 /// Прогоняет один забег ботом до конца (или до [maxTicks]).
 BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
-    {double skill = 0.7, int maxTicks = 400}) {
+    {double skill = 0.7, int maxTicks = 400, Set<String> skip = const {}}) {
   final w = create(seed);
   final rng = Rng(seed ^ 0x5bd1e995);
-  final bot = BalanceBot(skill: skill);
+  final bot = BalanceBot(skill: skill, skip: skip);
   final tickMinutes = w.params.tickMinutes.toDouble();
   final sus = <String, double>{'events': 0, 'actions': 0, 'world': 0};
   void track(String k, void Function() f) {
@@ -339,6 +417,10 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
       p.minutesLeft -= tickMinutes;
     }
     track('world', () => advanceTick(w));
+    // карточки достроенных мировых проектов (в игре их выдаёт контроллер)
+    for (final p in projectCardsDue(w)) {
+      deliverProjectCard(w, p);
+    }
   }
   return BotRunResult(w.status, w.lossReason, w.tick, w.era, w.goal.templateId,
       goalProgress(w), w, sus);

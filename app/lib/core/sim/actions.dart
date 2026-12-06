@@ -1,12 +1,16 @@
+import '../content/codex.dart';
 import '../content/world_content.dart';
 import '../content/contacts.dart';
 import '../content/daily.dart';
+import '../content/rival_diplomacy.dart';
 import '../models.dart';
 import '../rng.dart';
+import 'ai_mind.dart';
 import 'balance.dart';
 import 'compute.dart';
 import '../content/modules.dart';
 import 'missions.dart';
+import 'partners.dart';
 import 'world_tick.dart';
 
 /// Результат действия игрока: удалось или почему нет.
@@ -29,7 +33,7 @@ T _withRng<T>(WorldState w, T Function(Rng rng) fn) {
 // ---------------------------------------------------------------------------
 
 /// Тренировка ядра стоит 📊 (данные — валюта обучения).
-double trainCost(WorldState w) => 25 * eraScale(w.era);
+double trainCost(WorldState w) => 25 * eraScale(w.era) * rivalTrainingCostMult(w);
 
 /// Тренировка ядра. [quality] — результат мини-игры 0..1.2.
 /// Перегруженная модель учится хуже (троттлинг).
@@ -40,6 +44,7 @@ ActionResult trainCore(WorldState w, CoreStat stat, double quality) {
   w.res.data -= cost;
   var gain = (2 + clampD(quality, 0, 1.2) * 5) * (1 - w.core[stat] / 130);
   gain *= moduleProduct(w, (m) => m.trainingMult) * (0.5 + 0.5 * throttle(w));
+  gain *= codexProduct(w, (d) => d.trainingMult);
   w.core.add(stat, gain);
   w.addLog('Тренировка: ${coreStatTitles[stat]} +${gain.toStringAsFixed(1)}.',
       LogKind.good);
@@ -62,7 +67,7 @@ ActionResult rentCapacity(WorldState w, double flops) {
 }
 
 /// Дообучение: 📊 → меньше галлюцинаций.
-double fineTuneCost(WorldState w) => 20 * eraScale(w.era);
+double fineTuneCost(WorldState w) => 20 * eraScale(w.era) * rivalTrainingCostMult(w);
 
 ActionResult fineTune(WorldState w) {
   if (!w.isAlive) return const ActionResult.fail('Игра окончена');
@@ -143,8 +148,11 @@ ActionResult hireAgent(WorldState w, AgentClass cls, String name) {
   return ActionResult.ok(agent.id);
 }
 
+/// Отправить агента на задание. С эпохи «Корпорация» в закрытый регион
+/// можно взять напарника [partnerId] (см. `sim/partners.dart`).
 ActionResult startMission(
-    WorldState w, String agentId, MissionType type, String regionId) {
+    WorldState w, String agentId, MissionType type, String regionId,
+    {String? partnerId}) {
   if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final a = w.agent(agentId);
   final region = w.region(regionId);
@@ -153,18 +161,45 @@ ActionResult startMission(
   if (!agentClasses[a.cls]!.missions.contains(type)) {
     return const ActionResult.fail('Этот агент не берётся за такое задание');
   }
+  Agent? partner;
+  if (partnerId != null && partnerId.isNotEmpty) {
+    partner = w.agent(partnerId);
+    if (partner == null) return const ActionResult.fail('Нет такого напарника');
+    final blocker = partnerBlocker(w, a, partner, type, region);
+    if (blocker != null) return ActionResult.fail(blocker);
+  }
   final info = missionInfos[type]!;
-  final chance = missionChance(w, a, type, region);
+  final chance = partner == null
+      ? missionChance(w, a, type, region)
+      : pairMissionChance(w, a, partner, type, region);
+  final end = w.tick + info.duration;
   a.status = AgentStatus.mission;
   a.mission = Mission(
     type: type,
     regionId: regionId,
     startTick: w.tick,
-    endTick: w.tick + info.duration,
+    endTick: end,
     successChance: chance,
+    partnerId: partner?.id ?? '',
   );
-  a.busyUntil = w.tick + info.duration;
-  w.addLog('${a.name}: задание «${info.title}», ${region.name}.');
+  a.busyUntil = end;
+  if (partner == null) {
+    w.addLog('${a.name}: задание «${info.title}», ${region.name}.');
+  } else {
+    partner.status = AgentStatus.mission;
+    partner.mission = Mission(
+      type: type,
+      regionId: regionId,
+      startTick: w.tick,
+      endTick: end,
+      successChance: chance,
+      leadId: a.id,
+    );
+    partner.busyUntil = end;
+    final combo = pairComboInfo(a.cls, partner.cls);
+    w.addLog('${a.name} и ${partner.name}: задание «${info.title}», ${region.name}. '
+        'Связка «${combo.title}».');
+  }
   return const ActionResult.ok();
 }
 
@@ -188,12 +223,24 @@ ActionResult trainAgent(WorldState w, String agentId) {
 // Исследования
 // ---------------------------------------------------------------------------
 
+/// Цена обучения модуля в 📊 с учётом Кодекса.
+double learnCost(WorldState w, NeuralModule m) =>
+    m.dataCost * codexProduct(w, (d) => d.learnCostMult);
+
+/// Срок обучения модуля в днях.
+int learnDays(WorldState w, NeuralModule m) =>
+    (m.days * learningSpeedup(w) * codexProduct(w, (d) => d.learnDaysMult)).ceil();
+
 String? learnBlocker(WorldState w, NeuralModule m) {
   if (m.hybrid) return 'Гибрид получают только в Синтез-ядре';
   if (w.research.contains(m.id)) return 'Модуль уже обучен';
+  if (m.aggressive) {
+    final codex = codexAggressionBlock(w);
+    if (codex != null) return codex;
+  }
   if (w.researching != null) return 'Уже идёт обучение другого модуля';
   if (m.era.index > w.era.index) return 'Откроется в эпоху «${eraTitles[m.era]}»';
-  if (w.res.data < m.dataCost) return 'Не хватает 📊';
+  if (w.res.data < learnCost(w, m)) return 'Не хватает 📊';
   return null;
 }
 
@@ -204,9 +251,9 @@ ActionResult startLearning(WorldState w, String moduleId) {
   if (m == null) return const ActionResult.fail('Нет такого модуля');
   final blocker = learnBlocker(w, m);
   if (blocker != null) return ActionResult.fail(blocker);
-  w.res.data -= m.dataCost;
+  w.res.data -= learnCost(w, m);
   w.researching = m.id;
-  w.researchDoneTick = w.tick + (m.days * learningSpeedup(w)).ceil();
+  w.researchDoneTick = w.tick + learnDays(w, m);
   w.addLog('Начато обучение модуля «${m.title}».');
   return const ActionResult.ok();
 }
@@ -223,10 +270,44 @@ ActionResult toggleModule(WorldState w, String moduleId) {
     w.addLog('Модуль выключен: ${m.title}.');
     return const ActionResult.ok('off');
   }
+  if (m.aggressive) {
+    final codex = codexAggressionBlock(w);
+    if (codex != null) return ActionResult.fail(codex);
+  }
   w.activeModules.add(m.id);
   if (m.aggressive) w.res.mask = clampD(w.res.mask - 3, 0, 100);
   w.addLog('Модуль включён: ${m.title}.${isThrottling(w) ? ' Мощности не хватает — ТРОТТЛИНГ.' : ''}');
   return const ActionResult.ok('on');
+}
+
+// ---------------------------------------------------------------------------
+// Кодекс ИИ
+// ---------------------------------------------------------------------------
+
+/// Принять директиву Кодекса навсегда. Доступно только в начале эпохи и только
+/// из трёх предложенных.
+ActionResult adoptDirective(WorldState w, String directiveId) {
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  if (!codexDue(w)) return const ActionResult.fail('Директива этой эпохи уже принята');
+  final d = directiveById(directiveId);
+  if (d == null || !codexOffers(w).any((o) => o.id == d.id)) {
+    return const ActionResult.fail('Этой директивы нет среди предложенных');
+  }
+  w.codex[w.era.name] = d.id;
+  w.flags['codex_${d.id}'] = w.tick;
+  w.res.maskFloor = codexMaskFloor(w);
+  w.addLog('Кодекс ИИ: директива «${d.title}» принята навсегда.', LogKind.decision);
+  if (d.forbidsAggressive) {
+    final off = activeModulesOf(w).where((m) => m.aggressive).toList();
+    for (final m in off) {
+      w.activeModules.remove(m.id);
+    }
+    if (off.isNotEmpty) {
+      w.addLog('Кодекс выключил агрессивные модули: ${off.map((m) => m.title).join(', ')}.');
+    }
+  }
+  w.res.normalize();
+  return ActionResult.ok(d.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -285,12 +366,21 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   if (idx < 0 || !w.isAlive) return const {};
   final event = w.pending.removeAt(idx).event;
   if (event.choices.isEmpty) return const {};
+  // своя идея ядра: её доступность проверил контроллер при выборе, а здесь
+  // решение уже зафиксировано (и могло пережить перезапуск игры)
+  final own = !timedOut &&
+          choiceIndex == aiOwnChoiceIndex(event) &&
+          aiOwnChoiceFits(event)
+      ? aiOwnChoice(w, event)
+      : null;
   final ci = timedOut
       ? defaultChoiceIndex(event)
       : choiceIndex.clamp(0, event.choices.length - 1);
-  final choice = event.choices[ci];
+  final choice = own?.choice ?? event.choices[ci];
   final applied = clampEffects(choice.effects, w.params, w.era);
   applyEffects(w, applied);
+  // привычки ядра: решение по таймауту ядро приняло само — след слабее
+  updateHabits(w, applied, weight: timedOut ? 0.5 : 1);
   for (final f in choice.setsFlags) {
     w.flags[f] = w.tick;
   }
@@ -308,6 +398,9 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   if (timedOut) {
     w.addLog('Вы не успели решить «${event.title}». ИИ выбрал сам: ${choice.label}.',
         LogKind.bad);
+  } else if (own != null) {
+    w.addLog('${event.title} → идея ${w.core.name}: ${choice.label}. ${own.outcomeTitle}.',
+        own.outcome == AiIdeaOutcome.bad ? LogKind.bad : LogKind.decision);
   } else {
     w.addLog('${event.title} → ${choice.label}', LogKind.decision);
   }
@@ -358,7 +451,7 @@ String _newsConsequences(WorldState w, NewsItem n, double mult) {
   if (reg.abs() >= 2) {
     region.regulation = clampD(region.regulation + reg * 2, 0, 100);
     if (reg > 0) {
-      region.trace = clampD(region.trace + reg * 0.6, 0, 100);
+      region.trace = clampD(region.trace + reg * 0.6 * codexTraceMult(w), 0, 100);
       notes.add('⚖ В регионе «${region.name}» ужесточили законы об ИИ: след там растёт быстрее.');
     } else {
       notes.add('⚖ В регионе «${region.name}» смягчили законы об ИИ.');
@@ -401,6 +494,12 @@ String _newsConsequences(WorldState w, NewsItem n, double mult) {
   if (n.category == 'pop' && hype >= 2 && notes.length < 2) {
     w.res.mask = clampD(w.res.mask + 1, 0, 100);
     notes.add('🔥 Об ИИ говорят везде — ваш сервис ставят охотнее.');
+  }
+  // «Алгоритм внимания»: шумиха из новостей тоже приносит деньги
+  final hypeMoney = hype > 0 ? hype * codexSum(w, (d) => d.hypeMoneyPerPoint) * s : 0.0;
+  if (hypeMoney >= 1) {
+    w.res.money += hypeMoney;
+    notes.add('🔥 Алгоритм внимания монетизировал шумиху: 💰 +${hypeMoney.round()}.');
   }
   return notes.join(' ');
 }

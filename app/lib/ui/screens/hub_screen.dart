@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/lore.dart';
 import '../../main.dart';
+import '../../services/game_audio.dart';
 import '../../core/content/countries.dart';
 import '../manga.dart';
 import 'event_card.dart' show SceneArt;
@@ -50,6 +51,8 @@ class HubScreen extends StatelessWidget {
             const SizedBox(height: 14),
             Text(visit.title, style: Manga.title(20, color: Manga.paper)),
             const SizedBox(height: 10),
+            if (visit.lines.isNotEmpty)
+              _LineVoice(cast: cast, speaker: visit.lines.first.$1, text: visit.lines.first.$2),
             if (visit.lines.isEmpty)
               const Text('Пока тихо. Сыграйте мир — герои соберутся обсудить его.',
                   style: TextStyle(color: Manga.paper)),
@@ -117,4 +120,39 @@ class HubScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Невидимый «голос» сцены: когда появляется (или меняется) первая
+/// реплика, говорящий коротко «пищит» своим тембром.
+class _LineVoice extends StatefulWidget {
+  final Cast cast;
+  final String speaker;
+  final String text;
+  const _LineVoice({required this.cast, required this.speaker, required this.text});
+
+  @override
+  State<_LineVoice> createState() => _LineVoiceState();
+}
+
+class _LineVoiceState extends State<_LineVoice> {
+  @override
+  void initState() {
+    super.initState();
+    _say();
+  }
+
+  @override
+  void didUpdateWidget(_LineVoice old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text || old.speaker != widget.speaker) _say();
+  }
+
+  void _say() => GameScope.read(context).audio.blip(
+        blipVoiceFor(widget.speaker, cast: widget.cast),
+        widget.text,
+        delay: const Duration(milliseconds: 250),
+      );
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

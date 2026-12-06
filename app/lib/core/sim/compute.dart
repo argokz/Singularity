@@ -1,3 +1,5 @@
+import '../content/codex.dart';
+import '../content/megaprojects.dart';
 import '../content/modules.dart';
 import '../models.dart';
 
@@ -20,17 +22,25 @@ int serverPool(Region r) => (20 * r.weight).round();
 int phonesOf(Region r) => (phonePool(r) * r.control / 100).floor();
 int serversOf(Region r) => (serverPool(r) * r.control / 100).floor();
 
-double regionFlops(Region r) =>
-    phonesOf(r) * phoneFlops + serversOf(r) * serverFlops + r.datacenters * datacenterFlops;
+/// FLOPS региона. [phoneMult] — множитель смартфона (см. [phoneFlopsMult]).
+double regionFlops(Region r, [double phoneMult = 1]) =>
+    phonesOf(r) * phoneFlops * phoneMult + serversOf(r) * serverFlops + r.datacenters * datacenterFlops;
+
+/// Множитель FLOPS смартфона от Кодекса («Автономный рой» — ×2, в том числе
+/// в закрытых цензурой регионах).
+double phoneFlopsMult(WorldState w) => codexProduct(w, (d) => d.phoneFlopsMult);
 
 double rentFlops(WorldState w) =>
     w.rent.where((x) => x.untilTick >= w.tick).fold(0.0, (a, x) => a + x.amount);
 
 /// Полная мощность.
 double capacity(WorldState w) {
-  final nodes = w.regions.fold(0.0, (a, r) => a + regionFlops(r));
+  final phoneMult = phoneFlopsMult(w);
+  final nodes = w.regions.fold(0.0, (a, r) => a + regionFlops(r, phoneMult));
+  // лунный дата-центр («Мировые проекты») — тоже узел, модули его ускоряют
+  final moon = projectFlops(w);
   // Аренда и сбои уже посчитаны от полной мощности — бонус модулей к ним не применяется.
-  final raw = (baseRigFlops + nodes) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
+  final raw = (baseRigFlops + nodes + moon) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
   return raw < 1 ? 1 : raw;
 }
 
@@ -43,8 +53,8 @@ double agentsUpkeep(WorldState w) =>
     w.agents.where((a) => a.isActive).fold(0.0, (s, a) => s + agentFlops(a)) *
     moduleProduct(w, (m) => m.agentUpkeepMult);
 
-/// Нагрузка: всё, что сейчас работает.
-double load(WorldState w) => moduleUpkeep(w) + agentsUpkeep(w);
+/// Нагрузка: всё, что сейчас работает (и стройка мирового проекта).
+double load(WorldState w) => moduleUpkeep(w) + agentsUpkeep(w) + projectLoad(w);
 
 /// Троттлинг: 1 — всё в порядке, меньше 1 — мощности не хватает
 /// и всё работает медленнее.

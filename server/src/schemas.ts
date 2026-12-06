@@ -99,6 +99,9 @@ const RunBase = {
   ai_name: ShortText(60).default("ВОСХОД"),
 };
 
+/** Характер ядра, сложившийся из решений игрока (см. app/lib/core/sim/ai_mind.dart). */
+export const AiHabit = z.enum(["cunning", "care", "ambition", "neutral"]).catch("neutral");
+
 export const EventRequest = z.object({
   ...RunBase,
   tick: z.number().int().min(0).default(0),
@@ -127,6 +130,8 @@ export const EventRequest = z.object({
     .default([]),
   /** Полные имена троих героев кампании в стране игрока (для запрета непрошеных). */
   cast_names: z.array(ShortText(60)).max(3).default([]),
+  /** Главная привычка ядра — характер его реплики ai_comment. */
+  ai_habit: AiHabit.default("neutral"),
 });
 export type EventRequest = z.infer<typeof EventRequest>;
 
@@ -163,6 +168,13 @@ export const RivalMoveRequest = z.object({
   world: WorldSummary,
   recent_events: z.array(ShortText(200)).max(20).default([]),
   allowed_moves: z.array(MoveKey).min(1).max(16).default(DEFAULT_RIVAL_MOVES),
+  /** Сделка игрока, на которую отвечает соперник (эпоха «Корпорация»). */
+  deal: z
+    .object({
+      kind: z.enum(["buyout", "cartel", "cartel_break", "absorb"]),
+      region: ShortText(60).default(""),
+    })
+    .optional(),
 });
 export type RivalMoveRequest = z.infer<typeof RivalMoveRequest>;
 
@@ -274,6 +286,8 @@ export const EventOutput = z.strictObject({
   ),
   default_choice: z.number().int(),
   fingerprint: z.string(),
+  /** Необязательная реплика самого ядра под карточкой (сервер чистит и режет до 120). */
+  ai_comment: z.string().optional(),
 });
 export type EventOutput = z.infer<typeof EventOutput>;
 

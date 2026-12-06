@@ -5,10 +5,14 @@ import '../../core/content/fusion.dart';
 import '../../core/content/modules.dart';
 import '../../core/models.dart';
 import '../../core/sim/compute.dart';
+import '../../core/sim/megaprojects.dart' show projectsOpen;
 import '../../core/sim/operations.dart';
 import '../../core/sim/schedule.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../manga_page.dart';
+import '../tabs/megaprojects_panel.dart';
+import 'codex_screen.dart' show CodexPanel;
 import 'event_card.dart' show SceneArt;
 
 /// Тактическая пауза: итоги цикла, Синтез-ядро, Связи и операции.
@@ -85,7 +89,7 @@ class _Summary extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (recap != null) ...[
-          _Comic(recap: recap),
+          _Comic(w: w, recap: recap),
           const SizedBox(height: 14),
         ] else if (game.recapPending) ...[
           const MangaPanel(
@@ -106,6 +110,12 @@ class _Summary extends StatelessWidget {
               Text(w.storySoFar, style: const TextStyle(fontSize: 14, height: 1.35)),
             ]),
           ),
+          const SizedBox(height: 14),
+        ],
+        CodexPanel(w: w),
+        const SizedBox(height: 14),
+        if (projectsOpen(w)) ...[
+          MegaprojectsPanel(w: w),
           const SizedBox(height: 14),
         ],
         MangaPanel(
@@ -353,9 +363,9 @@ class _Operations extends StatelessWidget {
             child: Builder(builder: (context) {
               final blocker = operationBlocker(w, op);
               return MangaPanel(
-                shadow: op.aggressive ? Manga.danger : Manga.teal,
+                shadow: op.forbiddenByCodex ? Manga.danger : Manga.teal,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${op.title}${op.aggressive ? ' ⚠' : ''}', style: Manga.title(17)),
+                  Text('${op.title}${op.forbiddenByCodex ? ' ⚠' : ''}', style: Manga.title(17)),
                   Text(op.source, style: const TextStyle(fontSize: 12, color: Manga.muted)),
                   const SizedBox(height: 4),
                   Text(op.description, style: const TextStyle(fontSize: 13)),
@@ -391,8 +401,9 @@ class _Operations extends StatelessWidget {
 
 /// Комикс-итог цикла: три панели с картинкой, подписью и облачком.
 class _Comic extends StatelessWidget {
+  final WorldState w;
   final CycleRecap recap;
-  const _Comic({required this.recap});
+  const _Comic({required this.w, required this.recap});
 
   @override
   Widget build(BuildContext context) => Column(
@@ -438,7 +449,7 @@ class _Comic extends StatelessWidget {
             ),
             const SizedBox(height: 10),
           ],
+          MangaPageButton(data: () => mangaPageFromRecap(w, recap)),
         ],
       );
 }
-

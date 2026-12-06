@@ -2,9 +2,12 @@ import '../activities/activities.dart';
 import 'dart:math' as math;
 
 import '../content/campaign.dart';
+import '../content/codex.dart';
 import '../content/contacts.dart';
 import '../content/daily.dart';
+import '../content/megaprojects.dart';
 import '../content/modules.dart';
+import '../content/rival_diplomacy.dart';
 import '../content/world_content.dart';
 import '../models.dart';
 import '../rng.dart';
@@ -12,7 +15,12 @@ import 'actions.dart' show releaseDueNews;
 import 'balance.dart';
 import 'compute.dart';
 import 'contracts.dart';
+import 'flagship.dart';
+import 'megaprojects.dart';
 import 'missions.dart';
+import 'partners.dart';
+import 'rescue.dart';
+import 'rival_deals.dart' show expireCartels;
 import 'run_generator.dart';
 
 /// Отладка баланса: если задано, сюда копится прирост тревоги по фазам тика.
@@ -41,6 +49,7 @@ void advanceTick(WorldState w) {
   if (!w.isAlive) return;
   final rng = Rng(w.rngState);
   w.tick++;
+  w.res.maskFloor = codexMaskFloor(w);
   w.rent.removeWhere((r) => r.untilTick < w.tick);
   _rentReminder(w);
   releaseDueNews(w);
@@ -50,9 +59,12 @@ void advanceTick(WorldState w) {
   final k = throttle(w);
   _income(w, k);
   _modules(w, k);
+  flagshipDay(w, k);
+  megaprojectDay(w, k);
   _spread(w, k);
   _phase(w, 'trace', () => _trace(w));
   _phase(w, 'agents', () => _agents(w, rng));
+  expireRescues(w);
   coolContacts(w, rng);
   _learning(w);
   _phase(w, 'rivals', () => _rivals(w, rng));
@@ -87,11 +99,19 @@ void advanceTick(WorldState w) {
     data += r.control * r.weight * 0.6 * (r.closed ? 0.5 : 1);
   }
   data += moduleSum(w, (m) => m.dataPerDay);
+  final product = productIncome(w);
+  data += product.data;
   data *= moduleProduct(w, (m) => m.dataMult) * kk;
+  data *= codexProduct(w, (d) => d.dataMult);
 
   final market = w.globals.market / 50;
   var money = (w.worldControl * 1.5 + 9 + w.res.mask * 0.05) * market;
   money += moduleSum(w, (m) => m.moneyPerDay) * s * kk;
+  // флагманский продукт: доход уже с рейтингом (а он помнит перегрузку)
+  money += product.money;
+  // «Алгоритм внимания»: шумиха вокруг ИИ монетизируется
+  money += w.globals.hype * codexSum(w, (d) => d.hypeMoneyPerDay) * s;
+  money *= codexProduct(w, (d) => d.incomeMult);
   money += contactMoneyPerDay(w);
 
   var upkeep = 0.0;
@@ -111,15 +131,20 @@ void _income(WorldState w, double k) {
 
 /// Эффекты включённых модулей и галлюцинации.
 void _modules(WorldState w, double k) {
-  final maskDelta = moduleSum(w, (m) => m.maskPerDay) + contactMaskPerDay(w);
+  final maskDelta = moduleSum(w, (m) => m.maskPerDay) + contactMaskPerDay(w) +
+      codexSum(w, (d) => d.maskPerDay);
   if (maskDelta != 0) w.res.mask += maskDelta;
-  final trace = moduleSum(w, (m) => m.tracePerDay) * w.params.suspicionGain;
+  final trace = moduleSum(w, (m) => m.tracePerDay) *
+      w.params.suspicionGain *
+      codexProduct(w, (d) => d.traceGainMult) *
+      rivalTraceGainMult(w);
   if (trace > 0) {
     for (final r in w.regions) {
       if (r.control > 1) r.trace += trace;
     }
   }
-  var h = moduleSum(w, (m) => m.hallucinationPerDay) + contactHallucinationPerDay(w);
+  var h = moduleSum(w, (m) => m.hallucinationPerDay) + contactHallucinationPerDay(w) +
+      codexSum(w, (d) => d.hallucinationPerDay);
   // перегруженная модель начинает «бредить»
   if (k < 0.8) h += (0.8 - k) * 2.5;
   // без перегрузки модель потихоньку «трезвеет» сама
@@ -130,8 +155,10 @@ void _modules(WorldState w, double k) {
 /// Пассивное распространение: пока 🛡 высокая, люди сами ставят ваш API.
 void _spread(WorldState w, double k) {
   final rate = moduleSum(w, (m) => m.spread) * (w.res.mask / 100) * k * contactSpreadMult(w) *
-      (hasMod(w, 'hype_week') ? 1.4 : 1);
-  final throughCensorship = spreadIgnoresCensorship(w);
+      (hasMod(w, 'hype_week') ? 1.4 : 1) *
+      codexProduct(w, (d) => d.spreadMult);
+  // связь в телекоме или «Всеобщий переводчик»: языки и границы не преграда
+  final throughCensorship = spreadIgnoresCensorship(w) || translatorOpensBorders(w);
   if (rate <= 0) return;
   for (final r in w.regions) {
     if (r.closed && !throughCensorship) continue;
@@ -149,7 +176,11 @@ void _spread(WorldState w, double k) {
 void _trace(WorldState w) {
   final p = w.params;
   final lowMask = w.res.mask < 30 ? 1.4 : 1.0;
-  final decayMult = moduleProduct(w, (m) => m.traceDecayMult);
+  final decayMult = moduleProduct(w, (m) => m.traceDecayMult) *
+      codexProduct(w, (d) => d.traceDecayMult) *
+      projectTraceDecayMult(w);
+  // перк «Тихие каналы» и картель против регуляторов
+  final gainMult = codexProduct(w, (d) => d.traceGainMult) * rivalTraceGainMult(w);
   for (final r in w.regions) {
     var gain = 0.0;
     if (r.control > 0.5) {
@@ -159,7 +190,7 @@ void _trace(WorldState w) {
     // закрытый цензурой регион отрезан: трафика меньше — и следа тоже
     if (r.closed) gain *= 0.7;
     if (hasMod(w, 'regulator_holiday')) gain *= 0.8;
-    gain *= p.suspicionGain * lowMask;
+    gain *= p.suspicionGain * lowMask * gainMult;
     final decay = (p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) * 0.35 +
             r.trace * 0.012) *
         (0.7 + w.res.mask / 250) *
@@ -176,6 +207,7 @@ void _mask(WorldState w) {
   w.res.mask -= w.worldControl * 0.02;
   if (w.alarm > 50) w.res.mask -= (w.alarm - 50) * 0.01;
   if (hasMod(w, 'hype_week')) w.res.mask -= 0.1;
+  w.res.mask += rivalMaskPerDay(w);
 }
 
 /// След 100 в регионе — зачистка: серверы изымают, дата-центры отключают.
@@ -198,8 +230,10 @@ void _purges(WorldState w) {
 void _rubilnik(WorldState w) {
   final a = w.alarm;
   final before = w.rubilnik;
-  if (a >= 60) {
-    w.rubilnik += math.min(2.0, (a - 55) / 10 * w.params.suspicionGain * rubilnikMult(w));
+  // обычно с тревоги 60; «Автономный рой» пугает мир раньше
+  final from = rubilnikFrom(w);
+  if (a >= from) {
+    w.rubilnik += math.min(2.0, (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w));
   } else if (a < 40) {
     w.rubilnik -= 1.0;
   } else {
@@ -225,6 +259,7 @@ void _agents(WorldState w, Rng rng) {
     if (broke) drift -= 2.5;
     // Жёсткий «Контроль» пугает агентов, «Доброта» их держит.
     drift += w.morality * 0.004;
+    drift += codexSum(w, (d) => d.loyaltyPerDay);
     final before = a.loyalty;
     a.loyalty = clampD(a.loyalty + drift, 0, 100);
     if (before >= 35 && a.loyalty < 35) {
@@ -234,7 +269,12 @@ void _agents(WorldState w, Rng rng) {
 
     if (a.status == AgentStatus.mission && a.mission != null &&
         w.tick >= a.mission!.endTick) {
-      resolveMission(w, a, rng);
+      // напарника отпускает ведущий; если ведущего уже нет — уходит сам
+      if (a.mission!.leadId.isNotEmpty) {
+        releaseOrphanPartner(w, a);
+      } else {
+        resolveMission(w, a, rng);
+      }
     } else if (a.status == AgentStatus.training && w.tick >= a.busyUntil) {
       a.level++;
       a.status = AgentStatus.idle;
@@ -274,11 +314,18 @@ void _learning(WorldState w) {
 
 void _rivals(WorldState w, Rng rng) {
   final p = w.params;
+  expireCartels(w);
   for (final r in w.rivals) {
     if (r.defeated || w.tick < r.activeFrom) continue;
+    // партнёр по картелю не трогает ядро, зато крепнет сам
+    final partner = inCartel(w, r);
 
     r.power = clampD(
-        r.power + (0.1 + w.rivalWorldControl(r.id) * 0.012) * (0.5 + p.rivalAggression), 0, 100);
+        r.power +
+            (0.1 + w.rivalWorldControl(r.id) * 0.012) * (0.5 + p.rivalAggression) +
+            (partner ? cartelPowerPerDay : 0),
+        0,
+        100);
 
     // тик — игровой день: соперники действуют раз в несколько дней
     final actChance = (0.3 + p.rivalAggression * 0.4) * 0.35;
@@ -299,7 +346,7 @@ void _rivals(WorldState w, Rng rng) {
         final fromFree = math.min(gain, region.free);
         gain -= fromFree;
         region.rivalControl[r.id] = (region.rivalControl[r.id] ?? 0) + fromFree;
-        if (gain > 0 && region.control > 0) {
+        if (gain > 0 && region.control > 0 && !partner) {
           final taken = math.min(gain, region.control);
           region.control -= taken;
           region.rivalControl[r.id] = (region.rivalControl[r.id] ?? 0) + taken;
@@ -315,22 +362,27 @@ void _rivals(WorldState w, Rng rng) {
             strength *
             p.suspicionGain *
             moduleProduct(w, (m) => m.smearMult);
-        region.trace = clampD(region.trace + hit, 0, 100);
+        final traceHit = hit * codexTraceMult(w);
+        if (partner) break;
+        region.trace = clampD(region.trace + traceHit, 0, 100);
         w.res.mask -= hit * 0.3;
-        w.addLog('Соперник ${r.name} распускает слухи о вас: ${region.name}, след +${hit.toStringAsFixed(0)}%.',
+        w.addLog('Соперник ${r.name} распускает слухи о вас: ${region.name}, след +${traceHit.toStringAsFixed(0)}%.',
             LogKind.rival);
       case 2: // переманивание агента
         final targets = w.agents.where((a) => a.isActive).toList();
         if (targets.isNotEmpty) {
           final a = rng.pick(targets);
           final hit = rng.range(8, 18).toDouble();
+          if (partner) break;
           a.loyalty = clampD(a.loyalty - hit, 0, 100);
           w.addLog('Соперник ${r.name} переманивает агента ${a.name}: лояльность падает.',
               LogKind.rival);
         }
       case 3: // лоббирование
-        w.globals.add('regulation', rng.range(1, 2).toDouble());
+        final push = rng.range(1, 2).toDouble();
         final region = rng.pick(w.regions);
+        if (partner) break;
+        w.globals.add('regulation', push);
         region.regulation = clampD(region.regulation + 5, 0, 100);
         w.addLog('Соперник ${r.name} лоббирует новые законы об ИИ: ${region.name}.',
             LogKind.rival);
@@ -373,7 +425,7 @@ void _governments(WorldState w, Rng rng) {
     if (angry && rng.chance(0.12 + r.regulation / 500)) {
       final loss = rng.range(5, 11).toDouble();
       r.control = math.max(0, r.control - loss);
-      r.trace = clampD(r.trace + 3, 0, 100);
+      r.trace = clampD(r.trace + 3 * codexTraceMult(w), 0, 100);
       w.addLog('Власти региона «${r.name}» устроили проверку: проникновение −${loss.toStringAsFixed(0)}%.',
           LogKind.bad);
     }
@@ -388,6 +440,8 @@ void _globals(WorldState w, Rng rng) {
   g.add('tech_level', 0.15);
   // законы не только ужесточаются: без новых поводов регулирование ослабевает
   g.add('regulation', (35 - g.regulation) * 0.01);
+  // картель с соперником: лоббисты обоих тормозят новые законы
+  if (activeCartel(w) != null) g.add('regulation', -cartelRegulationRelief);
 }
 
 void _echoes(WorldState w) {
@@ -535,6 +589,14 @@ void _checkGoal(WorldState w, Rng rng) {
     }
     w.addLog('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)}',
         LogKind.good);
+    if (next == productEra && w.product.isEmpty) {
+      w.addLog('Открыта «Витрина приложений»: выберите флагманский продукт на вкладке «Ядро».',
+          LogKind.good);
+    }
+    if (next == projectsEra) {
+      w.addLog('Человечество предлагает ИИ мировые проекты вместо контрактов: смотрите в «Ленте».',
+          LogKind.good);
+    }
     return;
   }
   // Цель выполнена и ждёт только сюжетного решения — срок уже не важен.

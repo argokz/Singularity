@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/daily.dart';
+import '../../core/content/easter_eggs.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
+import '../manga_page.dart';
+import 'cutscene_screen.dart';
 
 /// Финал забега: летопись (проигрыш) или концовка (победа).
 class FinaleScreen extends StatelessWidget {
@@ -36,6 +39,7 @@ class FinaleScreen extends StatelessWidget {
                       animate: won && !game.profile.lightAnimations,
                       look: w.core.look,
                       growth: growthOf(w),
+                      egg: easterEggFor(w.core.name),
                       mood: won ? moodFor(suspicion: 0, morality: w.morality) : OrbMood.dead,
                     ),
                   ),
@@ -51,6 +55,17 @@ class FinaleScreen extends StatelessWidget {
                     child: Text(
                       won ? 'Сингулярность достигнута' : lossReasonTitles[w.lossReason]!,
                       style: Manga.title(18, color: Manga.paper),
+                    ),
+                  ),
+                  // кат-сцена финала: победа или выключение Рубильником
+                  Center(
+                    child: CutsceneLink(
+                      sceneId: won
+                          ? 'finale_won'
+                          : w.lossReason == LossReason.shutdown
+                          ? 'finale_shutdown'
+                          : null,
+                      title: won ? 'Мир ваш' : 'Рубильник',
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -101,6 +116,11 @@ class FinaleScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Manga.muted),
                   ),
+                  if (!game.loadingFinale) ...[
+                    const SizedBox(height: 16),
+                    MangaPageButton(
+                        data: () => mangaPageFromFinale(w, chronicle: game.chronicle, ending: game.ending)),
+                  ],
                   const SizedBox(height: 24),
                   MangaButton('НОВЫЙ МИР',
                       expand: true,

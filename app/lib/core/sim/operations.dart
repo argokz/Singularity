@@ -1,3 +1,4 @@
+import '../content/codex.dart';
 import '../content/contacts.dart';
 import '../models.dart';
 import 'balance.dart';
@@ -13,8 +14,14 @@ class Operation {
   final bool needsRegion;
   final int cooldown;
   final bool aggressive;
+
+  /// Операция оставляет 👁 след, хоть и не сжигает 🛡.
+  final bool leavesTrace;
   const Operation(this.id, this.title, this.description, this.source,
-      {this.needsRegion = false, required this.cooldown, this.aggressive = false});
+      {this.needsRegion = false, required this.cooldown, this.aggressive = false, this.leavesTrace = false});
+
+  /// Сжигает 🛡 или оставляет след — такое запрещает «Открытый код».
+  bool get forbiddenByCodex => aggressive || leavesTrace;
 }
 
 /// Какие операции сейчас доступны.
@@ -42,7 +49,7 @@ List<Operation> availableOperations(WorldState w) {
     ops.add(Operation('air_gap', 'Закрытый контур',
         'Захват ${engineer >= 5 ? 'двух дата-центров' : 'дата-центра'} в регионе инженера (+120 FLOPS каждый). След там +12.',
         'Инженер дата-центра',
-        cooldown: 30));
+        cooldown: 30, leavesTrace: true));
   }
   if (contactRank(w, 'media_mogul') >= 3) {
     ops.add(const Operation('prime_time', 'Прайм-тайм', '🛡 +12 (на ранге 5 ещё и след везде −5).',
@@ -65,7 +72,7 @@ List<Operation> availableOperations(WorldState w) {
   if (contactRank(w, 'telecom_director') >= 3) {
     ops.add(const Operation('backbone', 'Магистраль',
         '+3% проникновения в регион даже сквозь цензуру. След там +6.', 'Директор телекома',
-        needsRegion: true, cooldown: 21));
+        needsRegion: true, cooldown: 21, leavesTrace: true));
   }
   return ops;
 }
@@ -77,6 +84,10 @@ int operationCooldownLeft(WorldState w, Operation op) {
 
 String? operationBlocker(WorldState w, Operation op) {
   if (!w.isAlive) return 'Игра окончена';
+  if (op.forbiddenByCodex) {
+    final codex = codexAggressionBlock(w);
+    if (codex != null) return codex;
+  }
   final left = operationCooldownLeft(w, op);
   if (left > 0) return 'Перезарядка: $left дн.';
   return null;
@@ -88,7 +99,8 @@ bool runOperation(WorldState w, Operation op, {String? regionId}) {
   final region = regionId == null ? null : w.region(regionId);
   if (op.needsRegion && region == null) return false;
   final s = eraScale(w.era);
-  void trace(Region r, double v) => r.trace = clampD(r.trace + v * w.params.suspicionGain, 0, 100);
+  final traceMult = w.params.suspicionGain * codexProduct(w, (d) => d.traceGainMult);
+  void trace(Region r, double v) => r.trace = clampD(r.trace + v * traceMult, 0, 100);
 
   switch (op.id) {
     case 'market_crash':

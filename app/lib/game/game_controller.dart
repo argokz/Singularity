@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../content/fallback_events.dart';
+import '../core/content/codex.dart';
 import '../core/content/contacts.dart';
 import '../core/content/ai_lines.dart';
 import '../core/content/countries.dart';
 import '../core/content/fusion.dart';
+import '../core/content/rival_diplomacy.dart';
 import '../core/sim/operations.dart';
 import '../core/activities/activities.dart';
 import '../core/activities/arcade.dart';
@@ -19,7 +21,12 @@ import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
 import '../core/models.dart';
 import '../core/sim/actions.dart';
+import '../core/sim/ai_mind.dart';
 import '../core/sim/contracts.dart';
+import '../core/sim/flagship.dart';
+import '../core/content/megaprojects.dart';
+import '../core/sim/megaprojects.dart';
+import '../core/sim/rival_deals.dart';
 import '../core/sim/run_generator.dart';
 import '../core/sim/schedule.dart';
 import '../core/sim/world_tick.dart';
@@ -27,11 +34,13 @@ import '../services/notification_service.dart';
 import '../services/game_audio.dart';
 import '../services/save_service.dart';
 import '../services/story_api.dart';
+import 'impact.dart';
 import 'notification_forecast.dart';
 import '../core/content/daily.dart';
 import '../core/content/legacy.dart';
 import '../core/content/lore.dart';
 import '../core/sim/recap.dart';
+import '../core/sim/rescue.dart';
 import '../core/sim/story_plan.dart';
 
 /// Связывает симуляцию, рассказчика, сохранения, расписание и уведомления.
@@ -79,7 +88,7 @@ class GameController extends ChangeNotifier {
   int speed = 1;
   int _resumeSpeed = 1;
 
-  /// Почему игра стоит: 'user', 'event', 'cycle' или null.
+  /// Почему игра стоит: 'user', 'event', 'cycle', 'codex' или null.
   String? pauseReason;
   double _dayAccumulator = 0;
   DateTime? _lastFrame;
@@ -124,10 +133,33 @@ class GameController extends ChangeNotifier {
   /// или встают на паузу цикла, если цикл закончился, пока мы ждали решения.
   void _resumeAfterEvents(WorldState w) {
     if (w.mode != GameMode.session || pauseReason != 'event' || w.pending.isNotEmpty) return;
+    if (codexDue(w)) {
+      pauseReason = 'codex';
+      return;
+    }
     if (cycleEndDue(w) && profile.cyclePause) {
       w.lastCyclePause = w.tick;
       pauseReason = 'cycle';
       return;
+    }
+    speed = _resumeSpeed;
+    pauseReason = null;
+    _lastFrame = DateTime.now();
+  }
+
+  /// Директива Кодекса принята: дальше — ждущие решения, конец цикла или ход времени.
+  void _resumeAfterCodex(WorldState w) {
+    if (w.mode != GameMode.session || pauseReason != 'codex' || codexDue(w)) return;
+    if (w.pending.isNotEmpty && _eventsPause(w)) {
+      pauseReason = 'event';
+      return;
+    }
+    if (cycleEndDue(w)) {
+      w.lastCyclePause = w.tick;
+      if (profile.cyclePause) {
+        pauseReason = 'cycle';
+        return;
+      }
     }
     speed = _resumeSpeed;
     pauseReason = null;
@@ -159,6 +191,10 @@ class GameController extends ChangeNotifier {
     _lastFrame = now;
     if (w == null || !w.isAlive || !isSession || _deciding || _closing) return;
     final before = (speed, pauseReason);
+    // новая эпоха ждёт директиву Кодекса — стоим на любой сложности
+    if (speed > 0 && codexDue(w)) {
+      _pauseFor('codex');
+    }
     // ждём решения — стоим (кроме «Сингулярности»)
     if (speed > 0 && w.pending.isNotEmpty && _eventsPause(w)) {
       _pauseFor('event');
@@ -174,13 +210,16 @@ class GameController extends ChangeNotifier {
       _dayAccumulator -= sessionSecondsPerDay;
       stepSessionDay(w, onEventDue: _enqueueDue, deadlinesRun: !_eventsPause(w));
       changed = true;
-      if (w.pending.isNotEmpty && _eventsPause(w)) {
+      if (codexDue(w)) {
+        _pauseFor('codex'); // события и конец цикла — после директивы
+      } else if (w.pending.isNotEmpty && _eventsPause(w)) {
         _pauseFor('event'); // цикл (если наступил) покажем сразу после решения
       } else if (cycleEndDue(w)) {
         w.lastCyclePause = w.tick;
         if (profile.cyclePause) _pauseFor('cycle');
       }
     }
+    if (changed) _deliverProjectCards(w);
     if (changed) unawaited(saves.saveRun(w));
     if (!w.isAlive) unawaited(_loadFinale());
     dayProgress.value = dayFraction;
@@ -209,7 +248,14 @@ class GameController extends ChangeNotifier {
     aiSaid = line;
     notifyListeners();
     final voice = w.core.look.voice;
-    if (voice.isEmpty) return;
+    if (voice.isEmpty) {
+      // без выбранного голоса ядро «пищит» своей фразой
+      audio.blip(
+        blipVoiceFor(w.core.name, cast: w.cast, coreName: w.core.name, morality: w.morality),
+        line,
+      );
+      return;
+    }
     final mp3 = await api.voice(line, voice);
     if (mp3 != null && !_disposed && identical(world, w)) await audio.speak(mp3);
   }
@@ -259,10 +305,31 @@ class GameController extends ChangeNotifier {
     return c;
   }
 
-  void _updateSoundtrack() => audio.selectFor(
-        world,
-        planningPause: pauseReason == 'user' || pauseReason == 'cycle',
-      );
+  final _rubilnikWatch = RubilnikWatch();
+  final _impactWatch = ImpactWatch();
+  int _impactSerial = 0;
+
+  /// Последний манга-удар (зачистка, Рубильник за 80%): экран партии
+  /// встряхивает кадр, когда значение меняется.
+  final impact = ValueNotifier<MangaImpact?>(null);
+
+  /// Дать манга-удар: кадр подписан на [impact], вибрация — по настройке.
+  void triggerImpact(ImpactKind kind) {
+    if (_disposed) return;
+    impact.value = MangaImpact(kind, ++_impactSerial);
+    audio.impact();
+  }
+
+  void _updateSoundtrack() {
+    audio.selectFor(
+      world,
+      planningPause: pauseReason == 'user' || pauseReason == 'cycle',
+    );
+    final signal = _rubilnikWatch.update(world);
+    if (signal != null) audio.rubilnik(signal);
+    final kind = _impactWatch.update(world);
+    if (kind != null) triggerImpact(kind);
+  }
 
   // ---------------------------------------------------------------------------
   // Время
@@ -310,6 +377,7 @@ class GameController extends ChangeNotifier {
     if (w.isAlive) {
       if (_deciding) return;
       _advance(w);
+      _deliverProjectCards(w);
       if (refreshStory && w.isAlive) {
         unawaited(_maybeFetchNews(w));
         unawaited(_prefetch());
@@ -475,6 +543,7 @@ class GameController extends ChangeNotifier {
     dayProgress.value = 0;
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveRun(world!);
+    audio.play(GameCue.relay);
     notifyListeners();
     unawaited(sync());
   }
@@ -536,6 +605,7 @@ class GameController extends ChangeNotifier {
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
     await saves.saveRun(world!);
     await saves.saveProfile(profile);
+    audio.play(GameCue.relay);
     notifyListeners();
     unawaited(sync());
   }
@@ -738,6 +808,15 @@ class GameController extends ChangeNotifier {
         await saves.saveRun(w);
         return null;
       }
+      // ядро может отказаться от варианта («Скучно. Не буду») или ещё не
+      // иметь своей идеи — такой выбор не фиксируем
+      final event = w.pending.firstWhere((p) => p.event.id == eventId).event;
+      final problem = aiChoiceProblem(w, event, choice);
+      if (problem != null) {
+        toast = problem;
+        await saves.saveRun(w);
+        return null;
+      }
       lockDecision(w, eventId, choice);
       await saves.saveRun(w);
       final applied = applyLockedDecisions(w);
@@ -856,6 +935,17 @@ class GameController extends ChangeNotifier {
     },
   );
 
+  /// Принять директиву «Кодекса ИИ» (навсегда).
+  Future<ActionResult> adoptCodexDirective(String directiveId) async {
+    final r = await _act((w) {
+      final result = adoptDirective(w, directiveId);
+      if (result.ok) _resumeAfterCodex(w);
+      return result;
+    });
+    if (r.ok) audio.play(GameCue.decision, tactile: true);
+    return r;
+  }
+
   Future<ActionResult> takeContract(int slot, CampaignContract offer) =>
       _act((w) => acceptContract(w, slot, offer));
 
@@ -869,6 +959,49 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> toggle(String moduleId) => _act((w) => toggleModule(w, moduleId));
 
   Future<ActionResult> tune() => _act(fineTune);
+
+  /// «Мировые проекты»: оплатить и запустить следующий этап.
+  Future<ActionResult> fundProject(String projectId) async {
+    final r = await _act((w) => fundStage(w, projectId));
+    if (r.ok) audio.play(GameCue.success, tactile: true);
+    return r;
+  }
+
+  /// Проекты, карточку о завершении которых сейчас пишет рассказчик.
+  final Set<String> _narratingProjects = {};
+
+  /// Достроенный мировой проект получает карточку: от рассказчика, если он
+  /// подключён, иначе — сразу запасную.
+  void _deliverProjectCards(WorldState w) {
+    for (final p in projectCardsDue(w)) {
+      if (!api.configured || !_foreground) {
+        deliverProjectCard(w, p);
+      } else if (_narratingProjects.add(p.id)) {
+        unawaited(_narrateProject(w, p));
+      }
+    }
+  }
+
+  Future<void> _narrateProject(WorldState w, Megaproject p) async {
+    StoryEvent? e;
+    try {
+      final known = profile.fingerprints.skip(max(0, profile.fingerprints.length - 40)).toList();
+      e = await api.fetchEvent(w,
+          fingerprints: known, plan: StoryPlan('opportunity', projectFocus(w, p)));
+    } catch (_) {
+      e = null;
+    } finally {
+      _narratingProjects.remove(p.id);
+    }
+    if (!_current(w) || _closing) return;
+    deliverProjectCard(w, p, narrated: e);
+    if (e != null) profile.addFingerprint(e.fingerprint);
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
+  }
+
+  /// «Витрина приложений»: запустить или сменить флагманский продукт.
+  Future<ActionResult> launch(String productId) => _act((w) => launchProduct(w, productId));
 
   Future<ActionResult> fuse(FusionRecipe r) => _act((w) {
         final blocker = fusionBlocker(w, r);
@@ -897,6 +1030,30 @@ class GameController extends ChangeNotifier {
         return const ActionResult.ok();
       });
 
+  /// Сделка с соперником (эпоха «Корпорация»): сразу — запасная реплика,
+  /// потом, если сервер ответит, — реплика рассказчика.
+  Future<ActionResult> rivalDeal(String rivalId, RivalDeal deal, {String? regionId}) =>
+      _act((w) {
+        final result = performRivalDeal(w, rivalId, deal, regionId: regionId);
+        if (!result.ok) return result;
+        final rival = w.rival(rivalId)!;
+        final region = regionId == null ? '' : (w.region(regionId)?.name ?? '');
+        rival.line = localRivalLine(rival, deal, region: region);
+        checkLossConditions(w);
+        unawaited(_rivalReaction(w, rival, deal, region));
+        return result;
+      });
+
+  Future<void> _rivalReaction(WorldState w, Rival r, RivalDeal deal, String region) async {
+    final move = await api.rivalMove(w, r, deal: deal, region: region);
+    // шторка сама берёт реплику в «ёлочки»: снимаем кавычки рассказчика
+    final line = (move?.line ?? '').trim().replaceAll(RegExp(r'^["«“„]+|["»”]+$'), '').trim();
+    if (line.isEmpty || !_current(w) || _closing) return;
+    r.line = line;
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
+  }
+
   /// Реплика фигуры от рассказчика (если сервер подключён).
   Future<void> _contactLine(WorldState w, Contact c, String action) async {
     final line = await api.contactLine(w, c, action);
@@ -906,8 +1063,15 @@ class GameController extends ChangeNotifier {
     if (_current(w)) notifyListeners();
   }
 
-  Future<ActionResult> mission(String agentId, MissionType type, String regionId) =>
-      _act((w) => startMission(w, agentId, type, regionId));
+  /// Задание агенту; [partnerId] — напарник (с эпохи «Корпорация»,
+  /// только в закрытом регионе).
+  Future<ActionResult> mission(String agentId, MissionType type, String regionId,
+          {String? partnerId}) =>
+      _act((w) => startMission(w, agentId, type, regionId, partnerId: partnerId));
+
+  /// Операция «Вызволение»: [rescuerId] идёт за пойманным [capturedId].
+  Future<ActionResult> rescue(String rescuerId, String capturedId) =>
+      _act((w) => startRescue(w, rescuerId, capturedId));
 
   Future<ActionResult> trainAgentAction(String agentId) => _act((w) => trainAgent(w, agentId));
 
@@ -1118,6 +1282,7 @@ class GameController extends ChangeNotifier {
     audio.dispose();
     _timer?.cancel();
     dayProgress.dispose();
+    impact.dispose();
     api.close();
     super.dispose();
   }

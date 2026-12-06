@@ -1,5 +1,6 @@
 import '../models.dart';
 import '../sim/balance.dart';
+import 'codex.dart';
 import 'modules.dart';
 
 /// Рецепт Синтез-ядра: два изученных модуля → гибрид. Исходные расходуются.
@@ -51,6 +52,10 @@ String? fusionBlocker(WorldState w, FusionRecipe r) {
     return 'Нужны оба модуля: ${moduleById(r.a)!.title} и ${moduleById(r.b)!.title}';
   }
   if (w.researching == r.a || w.researching == r.b) return 'Модуль ещё обучается';
+  if (moduleById(r.result)!.aggressive) {
+    final codex = codexAggressionBlock(w);
+    if (codex != null) return codex;
+  }
   if (w.res.data < fusionCost(w, r)) return 'Не хватает 📊';
   return null;
 }

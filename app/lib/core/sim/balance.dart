@@ -1,3 +1,4 @@
+import '../content/codex.dart';
 import '../difficulty.dart';
 import '../models.dart';
 import 'compute.dart';
@@ -78,6 +79,8 @@ StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
       fingerprint: e.fingerprint,
       defaultChoice: e.defaultChoice,
       fromFallback: e.fromFallback,
+      aiComment: e.aiComment,
+      twist: e.twist,
       choices: [
         for (final c in tidyNarrativeChoices(e.choices))
           Choice(
@@ -138,7 +141,12 @@ void applyEffects(WorldState w, Effects e) {
       case 'suspicion':
         // след ложится туда, где ИИ заметнее всего
         final r = w.mostExposed;
-        r.trace = clampD(r.trace + v, 0, 100);
+        final gain = v > 0 ? v * codexProduct(w, (d) => d.traceGainMult) : v;
+        r.trace = clampD(r.trace + gain, 0, 100);
+      case 'hype':
+        w.globals.add(key, v);
+        // «Алгоритм внимания»: всплеск хайпа сразу приносит деньги
+        if (v > 0) w.res.money += v * codexSum(w, (d) => d.hypeMoneyPerPoint) * eraScale(w.era);
       case 'public_trust_ai':
         w.globals.add(key, v);
         w.res.mask += v * 0.3;

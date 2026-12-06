@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flame/game.dart';
 
+import '../core/content/megaprojects.dart';
 import '../core/models.dart';
 
 const mapSize = Size(640, 340);
@@ -360,11 +361,63 @@ void paintWorldMap(
     if (region.closed && pin != null) _drawLock(canvas, pin);
   }
 
+  _drawProjects(canvas, world);
   if (world.regions.isNotEmpty) {
     final home = mapPins[world.regions.first.id];
     if (home != null) _drawMissions(canvas, world, home, progress, paint);
   }
   canvas.restore();
+}
+
+/// Цвет климатической сети на карте.
+const mapClimate = Color(0xFF7CFF8A);
+
+/// Где на карте висит Луна.
+const mapMoon = Offset(600, 40);
+
+/// Достроенные мировые проекты навсегда меняют карту: климатическая сеть
+/// связывает регионы, переводчик обводит их кольцами, на небе — Луна
+/// с дата-центром и лучом связи до штаба.
+void _drawProjects(Canvas canvas, WorldState world) {
+  final pins = [
+    for (final r in world.regions) ?mapPins[r.id],
+  ];
+  if (projectDone(world, climateNet) && pins.length > 1) {
+    final net = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = mapClimate.withValues(alpha: 0.55)
+      ..strokeWidth = 1.5;
+    for (var i = 0; i < pins.length; i++) {
+      canvas.drawLine(pins[i], pins[(i + 1) % pins.length], net);
+    }
+  }
+  if (projectDone(world, translatorNet)) {
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = mapAccent.withValues(alpha: 0.7)
+      ..strokeWidth = 1.5;
+    for (final pin in pins) {
+      canvas.drawCircle(pin, 17, ring);
+    }
+  }
+  if (projectDone(world, moonDatacenter)) {
+    // луч связи — до штаба (первый регион мира)
+    final home = world.regions.isEmpty ? null : mapPins[world.regions.first.id];
+    if (home != null) {
+      final beam = Paint()
+        ..color = mapPlayer.withValues(alpha: 0.6)
+        ..strokeWidth = 1.5;
+      final from = mapMoon;
+      final to = home;
+      for (var t = 0.0; t < 1; t += 0.06) {
+        canvas.drawLine(Offset.lerp(from, to, t)!, Offset.lerp(from, to, t + 0.03)!, beam);
+      }
+    }
+    canvas.drawCircle(mapMoon, 16, Paint()..color = const Color(0xFFF6F1E7));
+    canvas.drawCircle(mapMoon + const Offset(7, -4), 13, Paint()..color = _ocean);
+    canvas.drawRect(Rect.fromCenter(center: mapMoon + const Offset(-6, 6), width: 6, height: 4),
+        Paint()..color = mapPlayer);
+  }
 }
 
 /// Цвет тревоги на карте.

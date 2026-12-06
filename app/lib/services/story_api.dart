@@ -5,13 +5,18 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../content/art_keys.dart';
+import '../core/content/codex.dart';
+import '../core/content/megaprojects.dart';
 import '../core/content/modules.dart';
 import '../core/content/world_content.dart';
 import '../core/content/countries.dart';
+import '../core/content/rival_diplomacy.dart';
 import '../core/models.dart';
 import '../core/sim/compute.dart';
 import '../core/content/campaign.dart';
+import '../core/sim/ai_mind.dart';
 import '../core/sim/balance.dart';
+import '../core/sim/flagship.dart';
 import '../core/sim/run_generator.dart';
 import '../core/content/lore.dart';
 import '../core/sim/recap.dart';
@@ -193,6 +198,20 @@ class StoryApi {
         'start_city': w.startCity,
         'founder': w.founderTrait,
         'pending_echoes': w.echoes.map((e) => e.summary).take(5).toList(),
+        // «Кодекс ИИ»: принципы, на которых рассказчик строит дилеммы
+        if (w.codex.isNotEmpty)
+          'codex': [
+            for (final d in codexOf(w)) {'title': d.title, 'boon': d.boon, 'price': d.price},
+          ],
+        // флагманский продукт: о его пользователях уместны карточки
+        if (activeProduct(w) case final p?)
+          'product': {'title': p.title, 'about': p.description, 'stars': w.productRating.round()},
+        // «Мировые проекты»: что уже навсегда изменило мир
+        if (megaprojects.any((p) => projectDone(w, p.id)))
+          'megaprojects_done': [
+            for (final p in megaprojects)
+              if (projectDone(w, p.id)) p.title,
+          ],
       };
 
   /// Последние значимые строки журнала. Новости сюда не входят: рассказчик
@@ -218,6 +237,8 @@ class StoryApi {
       'ai_name': w.core.name,
       'tick': w.tick,
       'morality': w.morality.round(),
+      // характер ядра — для его реплики под карточкой (ai_comment)
+      'ai_habit': dominantHabit(w)?.name ?? 'neutral',
       'world': worldSummary(w),
       'recent_events': recentEvents(w),
       'flags': w.flags.keys.take(200).toList(),
@@ -290,7 +311,13 @@ class StoryApi {
 
   static const rivalMoves = ['steal_users', 'meme_attack', 'lobby', 'poach_agent'];
 
-  Future<RivalMove?> rivalMove(WorldState w, Rival r) async {
+  /// Ходы-реакции на сделку игрока (механики у них нет: важна реплика).
+  static const dealMoves = ['accept_deal', 'grudging_respect', 'playful_threat'];
+
+  /// Ход соперника. С [deal] — его ответ на сделку игрока ([region] —
+  /// регион выкупа).
+  Future<RivalMove?> rivalMove(WorldState w, Rival r,
+      {RivalDeal? deal, String region = ''}) async {
     final j = await _post('/v1/rival-move', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
@@ -303,11 +330,12 @@ class StoryApi {
         'player_world_control': w.worldControl.round(),
       },
       'recent_events': recentEvents(w),
-      'allowed_moves': rivalMoves,
+      'allowed_moves': deal == null ? rivalMoves : dealMoves,
+      if (deal != null) 'deal': {'kind': deal.key, 'region': region},
     });
     if (j == null) return null;
     return RivalMove(
-      j['move'] as String? ?? rivalMoves.first,
+      j['move'] as String? ?? (deal == null ? rivalMoves : dealMoves).first,
       (j['intensity'] as num?)?.toInt() ?? 1,
       j['headline'] as String? ?? '',
       j['line'] as String? ?? '',

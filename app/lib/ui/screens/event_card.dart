@@ -5,7 +5,10 @@ import '../../core/activities/night_route.dart';
 import '../../core/activities/route_audit.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
+import '../../core/content/easter_eggs.dart';
 import '../../core/sim/actions.dart';
+import '../../core/sim/ai_mind.dart';
+import '../../core/content/ai_lines.dart';
 import '../../core/models.dart';
 import '../../core/sim/balance.dart';
 import '../../main.dart';
@@ -14,8 +17,12 @@ import '../activities/city_pilots_screen.dart';
 import '../activities/night_route_screen.dart';
 import '../activities/route_audit_screen.dart';
 import '../../core/content/countries.dart';
+import '../../game/impact.dart';
+import '../ai_orb.dart';
 import '../cast_portrait.dart';
 import '../manga.dart';
+import '../manga_impact.dart';
+import '../swipe_choice.dart';
 import 'cutscene_screen.dart';
 
 /// Карточка события в виде страницы манги. Решение необратимо.
@@ -33,12 +40,50 @@ class _EventCardScreenState extends State<EventCardScreen> {
   bool _busy = false;
   late final VoidCallback _restoreMusic;
 
+  /// К какому варианту склонилась карточка при свайпе.
+  int? _lean;
+
+  /// Какую кнопку выбора игрок сейчас трогает (или над какой мышь).
+  int? _pointing;
+
+  /// Поворот рассказчика: удар при открытии карточки.
+  MangaImpact? _twist;
+
+  void _point(int i, bool on) {
+    if (on ? _pointing == i : _pointing != i) return;
+    setState(() => _pointing = on ? i : null);
+  }
+
   @override
   void initState() {
     super.initState();
-    final audio = GameScope.read(context).audio;
+    final game = GameScope.read(context);
+    final audio = game.audio;
     _restoreMusic = audio.duckMusic();
     audio.play(GameCue.event);
+    final w = game.world;
+    final e = w?.pending
+        .where((p) => p.event.id == widget.eventId)
+        .firstOrNull
+        ?.event;
+    if (w == null || e == null) return;
+    if (impactForEvent(e) case final kind?) {
+      _twist = MangaImpact(kind, 0);
+      game.audio.impact();
+    }
+    // ядро задыхается или «видит» лишнее — музыка на миг плывёт
+    if (wobbleFor(w)) audio.wobble();
+    // писк говорящего — после сигнала карточки, чтобы не наложиться
+    audio.blip(
+      blipVoiceFor(
+        e.speaker,
+        cast: w.cast,
+        coreName: w.core.name,
+        morality: w.morality,
+      ),
+      e.id,
+      delay: const Duration(milliseconds: 320),
+    );
   }
 
   @override
@@ -49,14 +94,38 @@ class _EventCardScreenState extends State<EventCardScreen> {
 
   Future<void> _choose(PendingDecision p, int i) async {
     if (_busy) return;
-    setState(() => _busy = true);
     final game = GameScope.read(context);
-    final applied = await game.decide(p.event.id, i);
+    final w = game.world;
+    if (w == null) return;
+    final e = p.event;
+    // каприз ядра: такой выбор не уходит в контроллер вовсе
+    final problem = aiChoiceProblem(w, e, i);
+    if (problem != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(problem),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      return;
+    }
+    final label = i == aiOwnChoiceIndex(e)
+        ? (() {
+            final own = aiOwnChoice(w, e);
+            return '${own.choice.label}\n${own.outcomeTitle}';
+          })()
+        : e.choices[i.clamp(0, e.choices.length - 1)].label;
+    setState(() => _busy = true);
+    final applied = await game.decide(e.id, i);
     if (!mounted) return;
     setState(() {
       _busy = false;
       _result = applied;
-      if (applied != null) _picked = p.event.choices[i].label;
+      if (applied != null) _picked = label;
+      _lean = null;
+      _pointing = null;
     });
   }
 
@@ -93,6 +162,8 @@ class _EventCardScreenState extends State<EventCardScreen> {
       DeadlineClass.critical => w.params.deadlineMinutes * 0.35,
     };
     final left = game.minutesLeft(p);
+    final bored = aiBoredChoiceIndex(w, e);
+    final ownIdea = aiOwnChoiceAvailable(w, e);
     final cityPackage = PilotPackage.fromFlags(w.flags);
     final auditLead = AuditLead.fromFlags(w.flags);
     final activity = switch (e.id) {
@@ -124,142 +195,409 @@ class _EventCardScreenState extends State<EventCardScreen> {
       ),
       _ => null,
     };
-
-    return Scaffold(
-      backgroundColor: Manga.ink.withValues(alpha: 0.97),
-      body: Stack(
+    final reduced =
+        game.profile.lightAnimations || MediaQuery.disableAnimationsOf(context);
+    // Reigns: пару вариантов можно выбрать свайпом карточки
+    final swipe = e.choices.length == 2;
+    final focus = _lean ?? _pointing;
+    final focusChoice = focus != null && focus < e.choices.length
+        ? e.choices[focus]
+        : null;
+    final highlight = focusChoice == null
+        ? const <StripSlot, int>{}
+        : choiceHighlights(w, focusChoice);
+    final panel = MangaPanel(
+      padding: EdgeInsets.zero,
+      shadow: Manga.acid,
+      shadowOffset: 7,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: Halftone(color: Color(0x80B91849), from: Alignment.topRight),
-          ),
-          Positioned.fill(child: SpeedLines(seed: e.id.hashCode, count: 38)),
-          SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Row(
-                      children: [
-                        if (campaignEventLabel(e) case final label?)
-                          Tag(
-                            label,
-                            color: Manga.acid,
-                            textColor: Manga.ink,
-                          )
-                        else if (e.deadlineClass != DeadlineClass.normal)
-                          Tag(
-                            e.deadlineClass == DeadlineClass.critical
-                                ? 'КРИТИЧНО'
-                                : 'СРОЧНО',
-                            color: Manga.pulse,
-                            textColor: Manga.white,
-                          ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Решить позже',
-                          color: Manga.paper,
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    MangaPanel(
-                      padding: EdgeInsets.zero,
-                      shadow: Manga.acid,
-                      shadowOffset: 7,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (portrait == null)
-                            ComicReveal(
-                              animate: !game.profile.lightAnimations,
-                              child: SceneArt(artKey: e.artKey, height: 170),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (portrait != null)
-                                  Row(
-                                    children: [
-                                      ComicReveal(
-                                        animate: !game.profile.lightAnimations,
-                                        child: CastPortrait(country: w.country, role: portrait),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(child: Text(e.speaker, style: Manga.title(17))),
-                                    ],
-                                  )
-                                else if (e.speaker.isNotEmpty)
-                                  Tag(
-                                    e.speaker,
-                                    color: Manga.teal,
-                                    textColor: Manga.ink,
-                                  ),
-                                const SizedBox(height: 10),
-                                Text(e.title, style: Manga.title(24)),
-                                const SizedBox(height: 10),
-                                Text(
-                                  e.text,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+          if (portrait == null)
+            ComicReveal(
+              animate: !game.profile.lightAnimations,
+              child: SceneArt(artKey: e.artKey, height: 170),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (portrait != null)
+                  Row(
+                    children: [
+                      ComicReveal(
+                        animate: !game.profile.lightAnimations,
+                        child: CastPortrait(country: w.country, role: portrait),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    if (activity != null) ...[
-                      activity,
-                      const SizedBox(height: 16),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(e.speaker, style: Manga.title(17))),
                     ],
-                    CutsceneLink(sceneId: e.id, title: e.title),
-                    if (w.mode == GameMode.session && w.difficulty != Difficulty.singularity)
-                      Text('⏸ Время стоит, пока вы решаете.',
-                          textAlign: TextAlign.center, style: Manga.title(15, color: Manga.paper))
-                    else if (w.mode == GameMode.session)
-                      Text('Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
-                          textAlign: TextAlign.center, style: Manga.title(15, color: Manga.danger))
-                    else
-                      _Countdown(left: left, total: total),
-                    // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
-                    if (!(w.mode == GameMode.session && w.difficulty != Difficulty.singularity)) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'Если срок истечёт: ${e.choices[defaultChoiceIndex(e)].label}. '
-                        'Принятое решение окончательно.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Manga.paper, fontSize: 12),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    for (var i = 0; i < e.choices.length; i++) ...[
-                      MangaButton(
-                        e.choices[i].label,
-                        expand: true,
-                        color: i.isEven ? Manga.acid : Manga.paper,
-                        onPressed: _busy ? null : () => _choose(p, i),
-                      ),
-                      _ChoiceForecast(world: w, choice: e.choices[i]),
-                      const SizedBox(height: 14),
-                    ],
-                  ],
+                  )
+                else if (e.speaker.isNotEmpty)
+                  Tag(e.speaker, color: Manga.teal, textColor: Manga.ink),
+                const SizedBox(height: 10),
+                Text(e.title, style: Manga.title(24)),
+                const SizedBox(height: 10),
+                Text(
+                  e.text,
+                  style: const TextStyle(fontSize: 16, height: 1.35),
                 ),
-              ),
+                if (aiCommentFor(w, e) case final comment?) ...[
+                  const SizedBox(height: 10),
+                  _AiComment(comment),
+                ],
+              ],
             ),
           ),
         ],
       ),
     );
+
+    return Scaffold(
+      backgroundColor: Manga.ink.withValues(alpha: 0.97),
+      body: MangaImpactFrame(
+        impact: _twist,
+        playOnInit: true,
+        reduced: reduced,
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: Halftone(
+                color: Color(0x80B91849),
+                from: Alignment.topRight,
+              ),
+            ),
+            Positioned.fill(child: SpeedLines(seed: e.id.hashCode, count: 38)),
+            SafeArea(
+              child: Column(
+                children: [
+                  // те же ресурсы, что на экране партии: выбор подсвечивает,
+                  // что он изменит
+                  ResourceStrip(w, highlight: highlight),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            Row(
+                              children: [
+                                // метки переносятся строкой ниже: на узком
+                                // телефоне рядом с ядром и крестиком им тесно
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      if (campaignEventLabel(e)
+                                          case final label?)
+                                        Tag(
+                                          label,
+                                          color: Manga.acid,
+                                          textColor: Manga.ink,
+                                        )
+                                      else if (e.deadlineClass !=
+                                          DeadlineClass.normal)
+                                        Tag(
+                                          e.deadlineClass ==
+                                                  DeadlineClass.critical
+                                              ? 'КРИТИЧНО'
+                                              : 'СРОЧНО',
+                                          color: Manga.pulse,
+                                          textColor: Manga.white,
+                                        ),
+                                      if (e.twist)
+                                        Tag(
+                                          'ПОВОРОТ',
+                                          color: Manga.pulse,
+                                          textColor: Manga.acid,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                // ядро следит за вашим выбором
+                                ExcludeSemantics(
+                                  child: AiOrb(
+                                    key: const Key('event-orb'),
+                                    size: 52,
+                                    animate: !reduced,
+                                    look: w.core.look,
+                                    egg: easterEggFor(w.core.name),
+                                    mood: moodFor(
+                                      suspicion: w.alarm,
+                                      morality: w.morality,
+                                      habit: dominantHabit(w),
+                                    ),
+                                    gaze: orbGazeFor(
+                                      lean: _lean,
+                                      pointing: _pointing,
+                                      choiceCount: e.choices.length,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Решить позже',
+                                  color: Manga.paper,
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () =>
+                                      Navigator.of(context).maybePop(),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            if (swipe)
+                              SwipeChoice(
+                                labels: [for (final c in e.choices) c.label],
+                                enabled: !_busy,
+                                animate: !reduced,
+                                onLean: (lean) => setState(() => _lean = lean),
+                                onChoose: (i) => _choose(p, i),
+                                child: panel,
+                              )
+                            else
+                              panel,
+                            const SizedBox(height: 14),
+                            if (activity != null) ...[
+                              activity,
+                              const SizedBox(height: 16),
+                            ],
+                            CutsceneLink(sceneId: e.id, title: e.title),
+                            if (w.mode == GameMode.session &&
+                                w.difficulty != Difficulty.singularity)
+                              Text(
+                                '⏸ Время стоит, пока вы решаете.',
+                                textAlign: TextAlign.center,
+                                style: Manga.title(15, color: Manga.paper),
+                              )
+                            else if (w.mode == GameMode.session)
+                              Text(
+                                'Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
+                                textAlign: TextAlign.center,
+                                style: Manga.title(15, color: Manga.danger),
+                              )
+                            else
+                              _Countdown(left: left, total: total),
+                            // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
+                            if (!(w.mode == GameMode.session &&
+                                w.difficulty != Difficulty.singularity)) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Если срок истечёт: ${e.choices[defaultChoiceIndex(e)].label}. '
+                                'Принятое решение окончательно.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Manga.paper,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            for (var i = 0; i < e.choices.length; i++) ...[
+                              _Pointing(
+                                onChange: (on) => _point(i, on),
+                                child: i == bored
+                                    ? _BoredChoice(
+                                        label: e.choices[i].label,
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _choose(p, i),
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          MangaButton(
+                                            e.choices[i].label,
+                                            expand: true,
+                                            // у пары — стрелка стороны свайпа
+                                            icon: swipe
+                                                ? (i == 0
+                                                      ? Icons.west
+                                                      : Icons.east)
+                                                : null,
+                                            // кислотный цвет — у идеи ядра, когда она есть
+                                            color: i.isEven && !ownIdea
+                                                ? Manga.acid
+                                                : Manga.paper,
+                                            onPressed: _busy
+                                                ? null
+                                                : () => _choose(p, i),
+                                          ),
+                                          _ChoiceForecast(
+                                            world: w,
+                                            choice: e.choices[i],
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (ownIdea) ...[
+                              _Pointing(
+                                onChange: (on) =>
+                                    _point(aiOwnChoiceIndex(e), on),
+                                child: _OwnIdeaChoice(
+                                  coreName: w.core.name,
+                                  label: aiOwnChoice(w, e).choice.label,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _choose(p, aiOwnChoiceIndex(e)),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (swipe && !_busy)
+                              Text(
+                                '⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢',
+                                textAlign: TextAlign.center,
+                                style: Manga.title(12, color: Manga.paper),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+}
+
+/// Следит, какую кнопку выбора трогает игрок: палец на кнопке или мышь
+/// над ней. Жесты кнопки не перехватывает.
+class _Pointing extends StatelessWidget {
+  final ValueChanged<bool> onChange;
+  final Widget child;
+  const _Pointing({required this.onChange, required this.child});
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => onChange(true),
+    onExit: (_) => onChange(false),
+    child: Listener(
+      onPointerDown: (_) => onChange(true),
+      onPointerUp: (_) => onChange(false),
+      onPointerCancel: (_) => onChange(false),
+      child: child,
+    ),
+  );
+}
+
+/// Реплика самого ядра под текстом карточки.
+class _AiComment extends StatelessWidget {
+  final String text;
+  const _AiComment(this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+    decoration: const BoxDecoration(
+      border: Border(left: BorderSide(color: Manga.pulse, width: 4)),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 14,
+        height: 1.3,
+        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w700,
+        color: Manga.pulse,
+      ),
+    ),
+  );
+}
+
+/// Своя идея ядра (🧠 выше 40%): кислотная кнопка с подписью.
+class _OwnIdeaChoice extends StatelessWidget {
+  final String coreName;
+  final String label;
+  final VoidCallback? onPressed;
+  const _OwnIdeaChoice({
+    required this.coreName,
+    required this.label,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Tag('ИДЕЯ ЯДРА $coreName', color: Manga.pulse, textColor: Manga.acid),
+      const SizedBox(height: 8),
+      MangaButton(
+        label,
+        icon: Icons.auto_awesome,
+        expand: true,
+        color: Manga.acid,
+        onPressed: onPressed,
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(10, 7, 10, 0),
+        child: Text(
+          '🧠 Предсказать нельзя: обычно выходит странно, иногда — гениально, иногда — плохо.',
+          style: TextStyle(color: Manga.acid, fontSize: 12),
+        ),
+      ),
+    ],
+  );
+}
+
+/// «Замыленный» вариант (🧠 выше 75%): ядро отказывается его выполнять.
+class _BoredChoice extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  const _BoredChoice({required this.label, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: false,
+    label: '$aiBoredLabel. $label',
+    child: GestureDetector(
+      onTap: onPressed,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Manga.graphite,
+          border: Border.all(color: Manga.muted, width: 2),
+          boxShadow: const [
+            BoxShadow(color: Color(0x88FF4FA3), offset: Offset(-3, 0)),
+            BoxShadow(color: Color(0x8800E0D0), offset: Offset(3, 2)),
+          ],
+        ),
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(aiBoredLabel, style: Manga.title(17, color: Manga.acid)),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Manga.muted,
+                  fontSize: 13,
+                  decoration: TextDecoration.lineThrough,
+                  decorationColor: Manga.pulse,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Снизьте 🧠 до 75%: «Уменьшить ошибки» или «Сборка нейросети».',
+                style: TextStyle(color: Manga.paper, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _CampaignActivity extends StatelessWidget {
@@ -302,11 +640,11 @@ class _CampaignActivity extends StatelessWidget {
       expand: true,
       onPressed: enabled
           ? () async {
-              final restore = GameScope.read(context).audio.useTheme(MusicTheme.planning);
+              final restore = GameScope.read(context).audio
+                  .useTheme(MusicTheme.planning);
               try {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<bool>(builder: (_) => page),
-                );
+                await Navigator.of(context)
+                    .push(MaterialPageRoute<bool>(builder: (_) => page));
               } finally {
                 restore();
               }

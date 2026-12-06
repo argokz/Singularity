@@ -1,6 +1,7 @@
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
+import 'codex.dart';
 import 'modules.dart';
 
 /// Роль ключевой фигуры и что она даёт по рангам.
@@ -144,7 +145,7 @@ bool investContact(WorldState w, Contact c, {required bool withData}) {
   }
   c.rank++;
   final region = w.region(c.regionId);
-  if (region != null) region.trace = clampD(region.trace + 1.5 * c.rank, 0, 100);
+  if (region != null) region.trace = clampD(region.trace + 1.5 * c.rank * codexTraceMult(w), 0, 100);
   w.addLog('${roleOf(c).emoji} ${c.name}: ранг связи ${c.rank} из 5.', LogKind.good);
   return true;
 }

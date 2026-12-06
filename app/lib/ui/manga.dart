@@ -449,10 +449,111 @@ const resourceNames = {
   'hype': 'Хайп',
 };
 
-/// Строка ресурсов вверху экрана забега.
+/// Ячейки строки ресурсов, которые может подсветить выбор.
+enum StripSlot { compute, data, money, mask, alarm }
+
+/// Какую ячейку строки задевает ключ эффекта (null — её нет в строке).
+StripSlot? stripSlotFor(String effectKey) => switch (effectKey) {
+  'compute' => StripSlot.compute,
+  'data' => StripSlot.data,
+  'money' => StripSlot.money,
+  // доверие к ИИ тянет маскировку за собой
+  'influence' || 'mask' || 'public_trust_ai' => StripSlot.mask,
+  'suspicion' => StripSlot.alarm,
+  _ => null,
+};
+
+/// Какие ресурсы в строке меняет выбор и куда: +1 — растёт, −1 — падает.
+/// Читает те же эффекты, что и подсказка под кнопкой: если сложность
+/// прячет и цифры, и намёки, подсветки нет.
+Map<StripSlot, int> choiceHighlights(WorldState w, Choice c) {
+  final p = w.params;
+  if (!p.previewEffects && !p.hints) return const {};
+  final sum = <StripSlot, double>{};
+  clampEffects(c.effects, p, w.era).forEach((key, v) {
+    final slot = stripSlotFor(key);
+    if (slot == null || v.abs() < 0.5) return;
+    // маскировку двигают несколько ключей с разным весом (как в applyEffects)
+    final weight = switch (key) {
+      'influence' => 0.35,
+      'public_trust_ai' => 0.3,
+      _ => 1.0,
+    };
+    sum[slot] = (sum[slot] ?? 0) + v * weight;
+  });
+  return {
+    for (final e in sum.entries)
+      if (e.value != 0) e.key: e.value > 0 ? 1 : -1,
+  };
+}
+
+const _slotNames = {
+  StripSlot.compute: 'Мощность',
+  StripSlot.data: 'Данные',
+  StripSlot.money: 'Деньги',
+  StripSlot.mask: 'Маскировка доверия',
+  StripSlot.alarm: 'След',
+};
+
+/// Хорошо ли это изменение для игрока: след — чем меньше, тем лучше.
+bool stripChangeGood(StripSlot slot, int dir) =>
+    slot == StripSlot.alarm ? dir < 0 : dir > 0;
+
+/// Подсветка ячейки: светящееся кольцо и точка со стрелкой. Размер ячейки
+/// не меняется — строка не прыгает под пальцем.
+class StripGlow extends StatelessWidget {
+  final StripSlot slot;
+  final int? dir;
+  final Widget child;
+  const StripGlow({super.key, required this.slot, required this.dir, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = dir;
+    if (d == null || d == 0) return child;
+    final color = stripChangeGood(slot, d) ? Manga.acid : Manga.danger;
+    return Semantics(
+      label: '${_slotNames[slot]}: ${d > 0 ? 'вырастет' : 'снизится'}',
+      child: Stack(
+        key: Key('strip-glow-${slot.name}'),
+        clipBehavior: Clip.none,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: color, width: 2),
+              boxShadow: [BoxShadow(color: color.withValues(alpha: 0.55), blurRadius: 9)],
+            ),
+            child: child,
+          ),
+          Positioned(
+            top: -5,
+            right: -3,
+            child: Container(
+              width: 13,
+              height: 13,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Manga.ink, width: 1.5),
+                boxShadow: [BoxShadow(color: color, blurRadius: 6)],
+              ),
+              child: Icon(d > 0 ? Icons.arrow_upward : Icons.arrow_downward, size: 9, color: Manga.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Строка ресурсов вверху экрана забега. [highlight] — какие ячейки
+/// подсветить (выбор на карточке события, см. [choiceHighlights]).
 class ResourceStrip extends StatelessWidget {
   final WorldState w;
-  const ResourceStrip(this.w, {super.key});
+  final Map<StripSlot, int> highlight;
+  const ResourceStrip(this.w, {super.key, this.highlight = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -461,7 +562,10 @@ class ResourceStrip extends StatelessWidget {
     final used = load(w);
     final throttled = used > cap;
     Widget cell(String key, String text, String caption, {Color? color, String? tag}) => Expanded(
-          child: Column(
+          child: StripGlow(
+            slot: stripSlotFor(key)!,
+            dir: highlight[stripSlotFor(key)],
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -478,6 +582,7 @@ class ResourceStrip extends StatelessWidget {
                       ? Manga.title(9, color: Manga.danger)
                       : const TextStyle(fontSize: 9, color: Manga.muted, height: 1.1)),
             ],
+          ),
           ),
         );
     final flops = vis == NumberVisibility.hidden
@@ -501,7 +606,14 @@ class ResourceStrip extends StatelessWidget {
           // тревога и Рубильник — в одной строке постоянной высоты: когда
           // Рубильник включается, кнопки ниже не сдвигаются под пальцем
           Row(children: [
-            Expanded(flex: 3, child: SuspicionMeter(w.alarm, vis)),
+            Expanded(
+              flex: 3,
+              child: StripGlow(
+                slot: StripSlot.alarm,
+                dir: highlight[StripSlot.alarm],
+                child: SuspicionMeter(w.alarm, vis),
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(flex: 2, child: RubilnikMeter(w.rubilnik)),
           ]),

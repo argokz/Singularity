@@ -9,7 +9,7 @@ import {
   RivalMoveRequest,
   TuringRequest,
 } from "../src/schemas.js";
-import { finishEvent, tidyEffects, worstChoiceIndex } from "../src/story.js";
+import { AI_COMMENT_MAX, cleanAiComment, finishEvent, tidyEffects, worstChoiceIndex } from "../src/story.js";
 import { EVENT_REQUEST, ZERO, sampleEventOutput } from "./helpers.js";
 
 describe("схемы запросов", () => {
@@ -102,6 +102,32 @@ describe("приведение события к формату клиента (
     many.choices = [...many.choices, ...many.choices];
     const res = finishEvent(EventOutput.parse(many), EVENT_REQUEST, false);
     expect(res.ok && res.data.choices.length).toBe(3);
+  });
+
+  it("ai_comment необязателен, чистится и режется до 120 символов", () => {
+    // без реплики поле не появляется (старые клиенты и ответы модели)
+    const plain = finishEvent(EventOutput.parse(sampleEventOutput()), EVENT_REQUEST, false);
+    expect(plain.ok && "ai_comment" in plain.data).toBe(false);
+
+    const long = "Я бы сделал вид, что согласен <b>, а потом\nтихонько всё переставил. " + "Очень ".repeat(40);
+    const res = finishEvent(EventOutput.parse(sampleEventOutput({ ai_comment: long })), EVENT_REQUEST, false);
+    if (!res.ok) throw new Error(res.reason);
+    const c = res.data.ai_comment!;
+    expect(c.length).toBeLessThanOrEqual(AI_COMMENT_MAX);
+    expect(c).not.toMatch(/[<>\n]/);
+    expect(c.startsWith("Я бы сделал вид")).toBe(true);
+
+    expect(cleanAiComment("   ")).toBe("");
+    expect(cleanAiComment(42)).toBe("");
+    expect(cleanAiComment("Он хочет убить конкурента")).toBe("");
+    const empty = finishEvent(EventOutput.parse(sampleEventOutput({ ai_comment: " \t " })), EVENT_REQUEST, false);
+    expect(empty.ok && "ai_comment" in empty.data).toBe(false);
+  });
+
+  it("ai_habit: по умолчанию neutral, мусор → neutral", () => {
+    expect(EventRequest.parse(EVENT_REQUEST).ai_habit).toBe("neutral");
+    expect(EventRequest.parse({ ...EVENT_REQUEST, ai_habit: "care" }).ai_habit).toBe("care");
+    expect(EventRequest.parse({ ...EVENT_REQUEST, ai_habit: "evil" }).ai_habit).toBe("neutral");
   });
 
   it("повтор присланного отпечатка → duplicate", () => {

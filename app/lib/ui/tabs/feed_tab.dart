@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../core/sim/contracts.dart';
+import '../../core/sim/megaprojects.dart';
 import '../../main.dart';
 import '../manga.dart';
 import '../screens/cutscene_screen.dart';
+import 'megaprojects_panel.dart';
 
 class FeedTab extends StatelessWidget {
   final ValueChanged<String> onOpenDecision;
@@ -55,7 +57,16 @@ class FeedTab extends StatelessWidget {
             ),
           const Divider(height: 24),
         ],
-        _ContractPanel(w),
+        // в «Сингулярности» контрактов нет — только мировые проекты
+        // (контракт, принятый в прошлой эпохе, доживает свой срок)
+        if (projectsOpen(w)) ...[
+          if (w.contract != null) ...[
+            _ContractPanel(w),
+            const SizedBox(height: 16),
+          ],
+          MegaprojectsPanel(w: w),
+        ] else
+          _ContractPanel(w),
         const SizedBox(height: 16),
         Text('МИРОВАЯ ЛЕНТА', style: Manga.label),
         const SizedBox(height: 8),

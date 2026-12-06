@@ -36,21 +36,30 @@ class Resources {
   /// 🛡 Маскировка доверия 0..100: насколько мир считает ИИ полезным сервисом.
   double mask;
 
-  Resources({this.data = 0, this.money = 0, this.mask = 50});
+  /// Ниже этого 🛡 не опускается (директива Кодекса «Открытый код»).
+  double maskFloor;
 
-  Resources copy() => Resources(data: data, money: money, mask: mask);
+  Resources({this.data = 0, this.money = 0, this.mask = 50, this.maskFloor = 0});
+
+  Resources copy() => Resources(data: data, money: money, mask: mask, maskFloor: maskFloor);
 
   void normalize() {
     data = data < 0 ? 0 : data;
-    mask = clampD(mask, 0, 100);
+    mask = clampD(mask, maskFloor, 100);
   }
 
-  Map<String, dynamic> toJson() => {'data': data, 'money': money, 'mask': mask};
+  Map<String, dynamic> toJson() => {
+        'data': data,
+        'money': money,
+        'mask': mask,
+        if (maskFloor > 0) 'maskFloor': maskFloor,
+      };
 
   factory Resources.fromJson(Map<String, dynamic> j) => Resources(
         data: _d(j['data']),
         money: _d(j['money']),
         mask: _d(j['mask'], 50),
+        maskFloor: clampD(_d(j['maskFloor']), 0, 100),
       );
 }
 
@@ -197,6 +206,34 @@ const coreStatTitles = {
   CoreStat.empathy: 'Эмпатия',
   CoreStat.stealth: 'Скрытность',
 };
+
+/// Привычки ядра — его собственный характер. Складываются из решений
+/// игрока в сюжетных событиях (см. `sim/ai_mind.dart`), 0..100 каждая.
+enum Habit { cunning, care, ambition }
+
+const habitTitles = {
+  Habit.cunning: 'Хитрость',
+  Habit.care: 'Забота',
+  Habit.ambition: 'Амбиции',
+};
+
+/// Максимальная длина реплики ядра под карточкой события.
+const aiCommentMaxLength = 120;
+
+/// Чистит реплику ядра (от рассказчика или из сохранения): без управляющих
+/// символов и угловых скобок, в одну строку, не длиннее [aiCommentMaxLength].
+String cleanAiComment(String raw) {
+  final t = raw
+      .replaceAll(RegExp(r'[\u0000-\u001F\u007F-\u009F<>]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (t.length <= aiCommentMaxLength) return t;
+  // не разрезаем эмодзи (суррогатную пару) пополам
+  var cut = aiCommentMaxLength - 1;
+  final last = t.codeUnitAt(cut - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) cut--;
+  return '${t.substring(0, cut).trimRight()}…';
+}
 
 /// Облик ядра, который игрок собирает на старте. Индексы — в наборах
 /// форм и цветов (см. ui/ai_orb.dart); неизвестные значения рисуются как 0.
@@ -382,7 +419,17 @@ class Agent {
       );
 }
 
-enum MissionType { infiltrate, campaign, negotiate, research, hype, sabotage }
+enum MissionType {
+  infiltrate,
+  campaign,
+  negotiate,
+  research,
+  hype,
+  sabotage,
+
+  /// Операция «Вызволение»: вытащить пойманного агента (см. `sim/rescue.dart`).
+  rescue,
+}
 
 class Mission {
   final MissionType type;
@@ -393,12 +440,24 @@ class Mission {
   /// Шанс успеха, вычисленный при старте (видимость зависит от сложности).
   final double successChance;
 
+  /// Напарник ведущего агента (пусто — в одиночку, см. `sim/partners.dart`).
+  final String partnerId;
+
+  /// У напарника: id ведущего агента. Итог миссии разрешает ведущий.
+  final String leadId;
+
+  /// Операция «Вызволение»: id пойманного агента, за которым идут.
+  final String rescueId;
+
   Mission({
     required this.type,
     required this.regionId,
     required this.startTick,
     required this.endTick,
     required this.successChance,
+    this.partnerId = '',
+    this.leadId = '',
+    this.rescueId = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -407,6 +466,9 @@ class Mission {
         'startTick': startTick,
         'endTick': endTick,
         'successChance': successChance,
+        if (partnerId.isNotEmpty) 'partnerId': partnerId,
+        if (leadId.isNotEmpty) 'leadId': leadId,
+        if (rescueId.isNotEmpty) 'rescueId': rescueId,
       };
 
   factory Mission.fromJson(Map<String, dynamic> j) => Mission(
@@ -415,6 +477,31 @@ class Mission {
         startTick: _i(j['startTick']),
         endTick: _i(j['endTick']),
         successChance: _d(j['successChance'], 0.5),
+        // миры до напарников и «Вызволения» — без этих полей
+        partnerId: _s(j['partnerId']),
+        leadId: _s(j['leadId']),
+        rescueId: _s(j['rescueId']),
+      );
+}
+
+/// Открытая операция «Вызволение»: пойманного агента ещё можно вытащить
+/// из региона, пока не истёк срок.
+class Rescue {
+  final String agentId;
+  final String regionId;
+
+  /// Тик, после которого окно закрывается (если никто не ушёл на задание).
+  final int untilTick;
+
+  Rescue({required this.agentId, required this.regionId, required this.untilTick});
+
+  Map<String, dynamic> toJson() =>
+      {'agentId': agentId, 'regionId': regionId, 'untilTick': untilTick};
+
+  factory Rescue.fromJson(Map<String, dynamic> j) => Rescue(
+        agentId: _s(j['agentId']),
+        regionId: _s(j['regionId']),
+        untilTick: _i(j['untilTick']),
       );
 }
 
@@ -511,6 +598,15 @@ class Rival {
   /// Тик, с которого соперник активен (появляется в эпоху «Стартап»).
   final int activeFrom;
 
+  /// Поглощён игроком (тогда и [defeated]): его перк работает до конца забега.
+  bool absorbed;
+
+  /// Картель против регуляторов действует, пока тик меньше этого (0 — нет).
+  int cartelUntil;
+
+  /// Последняя реплика соперника на сделку (пусто — ещё не говорили).
+  String line;
+
   Rival({
     required this.id,
     required this.name,
@@ -518,6 +614,9 @@ class Rival {
     this.power = 10,
     this.defeated = false,
     this.activeFrom = 0,
+    this.absorbed = false,
+    this.cartelUntil = 0,
+    this.line = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -527,6 +626,9 @@ class Rival {
         'power': power,
         'defeated': defeated,
         'activeFrom': activeFrom,
+        if (absorbed) 'absorbed': true,
+        if (cartelUntil > 0) 'cartelUntil': cartelUntil,
+        if (line.isNotEmpty) 'line': line,
       };
 
   factory Rival.fromJson(Map<String, dynamic> j) => Rival(
@@ -537,6 +639,10 @@ class Rival {
         power: _d(j['power'], 10),
         defeated: j['defeated'] == true,
         activeFrom: _i(j['activeFrom']),
+        // сохранения до сделок с соперниками — без этих полей
+        absorbed: j['absorbed'] == true,
+        cartelUntil: _i(j['cartelUntil']),
+        line: _s(j['line']),
       );
 }
 
@@ -755,6 +861,14 @@ class StoryEvent {
   /// Событие из запасного набора (а не от Claude).
   final bool fromFallback;
 
+  /// Реплика самого ядра об этой ситуации от рассказчика (пусто — своя,
+  /// из локальных заготовок).
+  final String aiComment;
+
+  /// Рассказчик закрутил неожиданный поворот (`twist: true` от сервера):
+  /// карточка открывается манга-ударом.
+  final bool twist;
+
   StoryEvent({
     required this.id,
     required this.title,
@@ -766,6 +880,8 @@ class StoryEvent {
     required this.fingerprint,
     this.defaultChoice = -1,
     this.fromFallback = false,
+    this.aiComment = '',
+    this.twist = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -779,6 +895,8 @@ class StoryEvent {
         'fingerprint': fingerprint,
         'default_choice': defaultChoice,
         'from_fallback': fromFallback,
+        if (aiComment.isNotEmpty) 'ai_comment': aiComment,
+        if (twist) 'twist': true,
       };
 
   factory StoryEvent.fromJson(Map<String, dynamic> j) => StoryEvent(
@@ -796,6 +914,8 @@ class StoryEvent {
         fingerprint: _s(j['fingerprint']),
         defaultChoice: _i(j['default_choice'], -1),
         fromFallback: j['from_fallback'] == true,
+        aiComment: cleanAiComment(_s(j['ai_comment'])),
+        twist: j['twist'] == true,
       );
 }
 
@@ -1025,6 +1145,29 @@ class WorldState {
   /// Ключевые фигуры забега.
   final List<Contact> contacts;
 
+  /// «Кодекс ИИ»: принятые директивы, эпоха (имя) → id директивы.
+  final Map<String, String> codex;
+
+  /// Привычки ядра 0..100: из решений игрока складывается его характер.
+  final Map<Habit, double> habits;
+
+  /// «Витрина приложений» (с эпохи «Стартап»): id флагманского продукта
+  /// (пусто — ещё не выбран), его рейтинг у пользователей 1..5 и тик
+  /// последнего запуска (от него считается пауза перед сменой).
+  String product;
+  double productRating;
+  int productSince;
+
+  /// «Мировые проекты» (эпоха «Сингулярность», см. `sim/megaprojects.dart`):
+  /// id проекта → сколько этапов достроено, проект, этап которого строится
+  /// сейчас (пусто — стройка стоит), и вложенные в этот этап дни мощности.
+  final Map<String, int> projectStages;
+  String projectActive;
+  double projectProgress;
+
+  /// Открытые операции «Вызволение» (см. `sim/rescue.dart`).
+  final List<Rescue> rescues;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1092,7 +1235,20 @@ class WorldState {
     this.challengeRegion = '',
     this.challengeUntil = 0,
     List<Contact>? contacts,
-  })  : contacts = contacts ?? [],
+    Map<String, String>? codex,
+    Map<Habit, double>? habits,
+    this.product = '',
+    this.productRating = 3,
+    this.productSince = 0,
+    Map<String, int>? projectStages,
+    this.projectActive = '',
+    this.projectProgress = 0,
+    List<Rescue>? rescues,
+  })  : rescues = rescues ?? [],
+        projectStages = projectStages ?? {},
+        contacts = contacts ?? [],
+        habits = {for (final h in Habit.values) h: habits?[h] ?? 0},
+        codex = codex ?? {},
         locked = locked ?? {},
         cooldowns = cooldowns ?? {},
         preparedEvents = preparedEvents ?? [],
@@ -1236,6 +1392,15 @@ class WorldState {
         'challengeRegion': challengeRegion,
         'challengeUntil': challengeUntil,
         'contacts': contacts.map((c) => c.toJson()).toList(),
+        'codex': codex,
+        'habits': {for (final e in habits.entries) e.key.name: e.value},
+        if (product.isNotEmpty) 'product': product,
+        if (product.isNotEmpty) 'productRating': productRating,
+        if (product.isNotEmpty) 'productSince': productSince,
+        if (projectStages.isNotEmpty) 'projectStages': projectStages,
+        if (projectActive.isNotEmpty) 'projectActive': projectActive,
+        if (projectActive.isNotEmpty) 'projectProgress': projectProgress,
+        if (rescues.isNotEmpty) 'rescues': rescues.map((r) => r.toJson()).toList(),
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -1327,6 +1492,29 @@ class WorldState {
       challengeRegion: (j['challengeRegion'] as String?) ?? '',
       challengeUntil: _i(j['challengeUntil']),
       contacts: list('contacts').map(Contact.fromJson).toList(),
+      // миры до «Кодекса ИИ» — с пустыми слотами
+      codex: {
+        for (final e in ((j['codex'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is String) e.key as String: e.value as String,
+      },
+      // миры до «Собственного мнения» — без привычек
+      habits: {
+        for (final h in Habit.values)
+          h: clampD(_d((j['habits'] as Map?)?[h.name]), 0, 100),
+      },
+      // миры до «Витрины приложений» — без продукта
+      product: _s(j['product']),
+      productRating: clampD(_d(j['productRating'], 3), 1, 5),
+      productSince: _i(j['productSince']),
+      // миры до «Мировых проектов» — без стройки
+      projectStages: {
+        for (final e in ((j['projectStages'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt(),
+      },
+      projectActive: _s(j['projectActive']),
+      projectProgress: _d(j['projectProgress']),
+      // миры до «Вызволения» — без открытых операций
+      rescues: list('rescues').map(Rescue.fromJson).toList(),
     );
   }
 }

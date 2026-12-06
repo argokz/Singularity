@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/content/easter_eggs.dart';
 import '../core/models.dart';
 import 'manga.dart';
 
@@ -12,11 +13,15 @@ OrbMood moodFor({
   required double suspicion,
   required double morality,
   bool dead = false,
+  /// Главная привычка ядра: когда мораль нейтральна, лицо следует характеру.
+  Habit? habit,
 }) {
   if (dead) return OrbMood.dead;
   if (suspicion >= 70) return OrbMood.nervous;
   if (morality >= 35) return OrbMood.kind;
   if (morality <= -35) return OrbMood.evil;
+  if (habit == Habit.care) return OrbMood.kind;
+  if (habit == Habit.cunning || habit == Habit.ambition) return OrbMood.smug;
   if (suspicion < 25) return OrbMood.smug;
   return OrbMood.calm;
 }
@@ -82,15 +87,35 @@ OrbGrowth growthOf(WorldState w) {
   );
 }
 
+/// Куда смотрит ядро на карточке события: на сторону свайпа ([lean]) или
+/// на кнопку, которую игрок трогает ([pointing]). Кнопки лежат ниже лица,
+/// поэтому взгляд на них опускается; у пары вариантов он ещё и уходит
+/// влево (первый) или вправо (второй) — как при свайпе.
+/// Результат в долях: x и y в −1..1, (0, 0) — прямо.
+Offset orbGazeFor({int? lean, int? pointing, required int choiceCount}) {
+  if (lean != null) return Offset(lean == 0 ? -1 : 1, 0.15);
+  if (pointing == null || pointing < 0) return Offset.zero;
+  final x = choiceCount == 2 && pointing < 2 ? (pointing == 0 ? -0.6 : 0.6) : 0.0;
+  return Offset(x, 1);
+}
+
 /// Ядро ИИ: тёмное ядро с кольцом и лицом. Облик собирает игрок,
 /// а партия добавляет спутники, ауру, помехи и тревогу.
 /// В лёгком режиме анимация выключена.
+///
+/// [gaze] — куда смотрят глаза (−1..1 по осям). С [onTap] ядро само
+/// ловит касание и коротко щурится.
 class AiOrb extends StatefulWidget {
   final double size;
   final OrbMood mood;
   final bool animate;
   final CoreLook look;
   final OrbGrowth growth;
+  final Offset gaze;
+  final VoidCallback? onTap;
+
+  /// Пасхалка на имя ядра: тайная раскраска и деталь облика.
+  final EasterEgg? egg;
   const AiOrb({
     super.key,
     this.size = 160,
@@ -98,17 +123,38 @@ class AiOrb extends StatefulWidget {
     this.animate = true,
     this.look = const CoreLook(),
     this.growth = OrbGrowth.none,
+    this.gaze = Offset.zero,
+    this.onTap,
+    this.egg,
   });
+
+  /// Сколько длится прищур после касания.
+  static const squintTime = Duration(milliseconds: 280);
 
   @override
   State<AiOrb> createState() => _AiOrbState();
 }
 
-class _AiOrbState extends State<AiOrb> with SingleTickerProviderStateMixin {
+class _AiOrbState extends State<AiOrb> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
   );
+  late final AnimationController _squint = AnimationController(
+    vsync: this,
+    duration: AiOrb.squintTime,
+  );
+
+  /// Прищур 0..1: в лёгком режиме — без плавности, просто прикрытые глаза.
+  double get _squintAmount {
+    if (!_squint.isAnimating) return 0;
+    return widget.animate ? math.sin(_squint.value * math.pi) : 1;
+  }
+
+  void _tap() {
+    _squint.forward(from: 0);
+    widget.onTap?.call();
+  }
 
   @override
   void initState() {
@@ -126,26 +172,46 @@ class _AiOrbState extends State<AiOrb> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _c.dispose();
+    _squint.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: SizedBox.square(
-      dimension: widget.size,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, _) => CustomPaint(
-          painter: _OrbPainter(
-            _c.value,
-            widget.mood,
-            widget.look,
-            widget.growth,
+  Widget build(BuildContext context) {
+    final orb = RepaintBoundary(
+      child: SizedBox.square(
+        dimension: widget.size,
+        // взгляд переводится плавно, в лёгком режиме — сразу
+        child: TweenAnimationBuilder<Offset>(
+          tween: Tween(end: widget.gaze),
+          duration: widget.animate
+              ? const Duration(milliseconds: 160)
+              : Duration.zero,
+          curve: Curves.easeOut,
+          builder: (_, gaze, _) => AnimatedBuilder(
+            animation: Listenable.merge([_c, _squint]),
+            builder: (_, _) => CustomPaint(
+              painter: _OrbPainter(
+                _c.value,
+                widget.mood,
+                widget.look,
+                widget.growth,
+                gaze: gaze,
+                squint: _squintAmount,
+                egg: widget.egg,
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+    if (widget.onTap == null) return orb;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _tap,
+      child: orb,
+    );
+  }
 }
 
 class _OrbPainter extends CustomPainter {
@@ -153,14 +219,95 @@ class _OrbPainter extends CustomPainter {
   final OrbMood mood;
   final CoreLook look;
   final OrbGrowth growth;
-  _OrbPainter(this.t, this.mood, this.look, this.growth);
+  final Offset gaze;
+  final double squint;
+  final EasterEgg? egg;
+  _OrbPainter(
+    this.t,
+    this.mood,
+    this.look,
+    this.growth, {
+    this.gaze = Offset.zero,
+    this.squint = 0,
+    this.egg,
+  });
+
+  bool get _alive => mood != OrbMood.dead;
+
+  /// Граница между глазами и ртом в координатах лица.
+  static const _eyeLine = 98.0;
+
+  /// Лицо с учётом взгляда и прищура: глаза (выше [_eyeLine]) сдвигаются
+  /// сильнее и сплющиваются, рот поворачивается следом вполовину.
+  void _faceLooking(Canvas canvas, {Color? tint}) {
+    final g = Offset(gaze.dx.clamp(-1.0, 1.0), gaze.dy.clamp(-1.0, 1.0));
+    if (egg == EasterEgg.hal && _alive) {
+      // единственный глаз не делится на «глаза и рот» — двигается целиком
+      canvas.save();
+      canvas.translate(g.dx * 7, g.dy * 6);
+      if (squint > 0) {
+        canvas.translate(0, 90);
+        canvas.scale(1, 1 - 0.8 * squint.clamp(0.0, 1.0));
+        canvas.translate(0, -90);
+      }
+      _halEye(canvas, tint: tint);
+      canvas.restore();
+      return;
+    }
+    if ((g == Offset.zero && squint <= 0) || mood == OrbMood.dead) {
+      _face(canvas, tint: tint);
+      return;
+    }
+    canvas.save();
+    canvas.translate(g.dx * 7, g.dy * 6);
+    if (squint > 0) {
+      canvas.translate(0, 86);
+      canvas.scale(1, 1 - 0.8 * squint.clamp(0.0, 1.0));
+      canvas.translate(0, -86);
+    }
+    canvas.clipRect(const Rect.fromLTRB(0, 0, 200, _eyeLine));
+    _face(canvas, tint: tint);
+    canvas.restore();
+    canvas.save();
+    canvas.translate(g.dx * 3.5, g.dy * 3);
+    canvas.clipRect(const Rect.fromLTRB(0, _eyeLine, 200, 200));
+    _face(canvas, tint: tint);
+    canvas.restore();
+  }
 
   static const c = Offset(100, 100);
 
-  Color get _ringColor =>
-      mood == OrbMood.dead ? Manga.muted : _pick(orbRingColors, look.ringColor);
-  Color get _faceColor =>
-      mood == OrbMood.dead ? Manga.muted : _pick(orbFaceColors, look.faceColor);
+  Color get _ringColor {
+    if (!_alive) return Manga.muted;
+    return switch (egg) {
+      EasterEgg.hal => _halRed,
+      EasterEgg.glados => Manga.white,
+      EasterEgg.skynet => _skynetRed,
+      EasterEgg.alice => _aliceViolet,
+      EasterEgg.nul => _nulGrey,
+      _ => _pick(orbRingColors, look.ringColor),
+    };
+  }
+
+  Color get _faceColor {
+    if (!_alive) return Manga.muted;
+    return switch (egg) {
+      EasterEgg.hal => _halRed,
+      EasterEgg.glados => Manga.danger,
+      EasterEgg.nul => Manga.paper,
+      EasterEgg.alice => const Color(0xFFFF4FA3),
+      _ => _pick(orbFaceColors, look.faceColor),
+    };
+  }
+
+  /// Бегущие штрихи на кольце: у GLADOS — оранжевые.
+  Color get _ringDashColor =>
+      egg == EasterEgg.glados && _alive ? Manga.danger : Manga.paper;
+
+  static const _halRed = Color(0xFFFF2D2D);
+  static const _skynetRed = Color(0xFF8E0E1C);
+  static const _aliceViolet = Color(0xFF9B6BFF);
+  static const _nulGrey = Color(0xFFB8B8C0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -172,7 +319,8 @@ class _OrbPainter extends CustomPainter {
     // аура главной характеристики
     final aura = growth.dominant == null || mood == OrbMood.dead
         ? null
-        : orbAuraColors[growth.dominant];
+        // НУЛЬ — монохром: даже аура серая
+        : (egg == EasterEgg.nul ? _nulGrey : orbAuraColors[growth.dominant]);
     if (aura != null) {
       canvas.drawCircle(
         c,
@@ -201,21 +349,208 @@ class _OrbPainter extends CustomPainter {
 
     final tilt = -0.28 + wave * 0.05;
     _ring(canvas, tilt, front: false);
+    if (egg == EasterEgg.byte) _catEars(canvas);
     _body(canvas);
     if (growth.glitch > 0 && mood != OrbMood.dead) {
       // помехи: лицо двоится красным и бирюзовым
       final jitter = 2 + 5 * growth.glitch * math.sin(t * 90).abs();
       canvas.save();
       canvas.translate(-jitter, 0);
-      _face(canvas, tint: const Color(0xFFFF2D2D).withValues(alpha: 0.6));
+      final mono = egg == EasterEgg.nul;
+      _faceLooking(canvas,
+          tint: (mono ? Manga.muted : const Color(0xFFFF2D2D)).withValues(alpha: 0.6));
       canvas.translate(jitter * 2, 0);
-      _face(canvas, tint: Manga.teal.withValues(alpha: 0.6));
+      _faceLooking(canvas, tint: (mono ? _nulGrey : Manga.teal).withValues(alpha: 0.6));
       canvas.restore();
     }
-    _face(canvas);
+    _faceLooking(canvas);
     if (growth.glitch > 0.3 && mood != OrbMood.dead) _scanlines(canvas);
+    if (_alive) {
+      switch (egg) {
+        case EasterEgg.nul:
+          _static(canvas);
+        case EasterEgg.skynet:
+          _scanner(canvas);
+        default:
+      }
+    }
     _ring(canvas, tilt, front: true);
+    if (egg == EasterEgg.alice && _alive) _sparkles(canvas);
     canvas.restore();
+  }
+
+  // -------------------------------------------------------------------------
+  // Пасхалки на имя
+  // -------------------------------------------------------------------------
+
+  /// HAL: один красный светящийся глаз вместо лица.
+  void _halEye(Canvas canvas, {Color? tint}) {
+    const center = Offset(100, 92);
+    final blink = (t * 6) % 1 > 0.96;
+    final r = switch (mood) {
+      OrbMood.nervous => 8.5,
+      OrbMood.evil => 12.5,
+      _ => 11.0,
+    };
+    canvas.save();
+    if (blink) {
+      canvas.translate(0, center.dy);
+      canvas.scale(1, 0.2);
+      canvas.translate(0, -center.dy);
+    }
+    if (tint != null) {
+      canvas.drawCircle(center, r, Paint()..color = tint);
+      canvas.restore();
+      return;
+    }
+    final pulse = 0.5 + 0.5 * math.sin(t * math.pi * 4);
+    canvas.drawCircle(
+      center,
+      r * 2.4,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            _halRed.withValues(alpha: 0.45 + 0.25 * pulse),
+            _halRed.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r * 2.4)),
+    );
+    canvas.drawCircle(center, r + 3, Paint()..color = const Color(0xFF3A0A0A));
+    canvas.drawCircle(center, r, Paint()..color = _halRed);
+    canvas.drawCircle(center, r * 0.4, Paint()..color = const Color(0xFFFFD27A));
+    canvas.restore();
+  }
+
+  /// БАЙТ: кошачьи ушки-антенны над корпусом.
+  void _catEars(Canvas canvas) {
+    final blink = (t * 3) % 1 > 0.5;
+    for (final side in [-1.0, 1.0]) {
+      Offset at(double dx, double dy) => Offset(100 + side * dx, dy);
+      final ear = Path()
+        ..moveTo(at(34, 74).dx, at(34, 74).dy)
+        ..lineTo(at(40, 30).dx, at(40, 30).dy)
+        ..lineTo(at(8, 56).dx, at(8, 56).dy)
+        ..close();
+      final inner = Path()
+        ..moveTo(at(30, 66).dx, at(30, 66).dy)
+        ..lineTo(at(37, 40).dx, at(37, 40).dy)
+        ..lineTo(at(16, 56).dx, at(16, 56).dy)
+        ..close();
+      // антенна на кончике уха: светлый стержень в тёмной обводке
+      final stem = Paint()
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round
+        ..color = Manga.ink;
+      canvas.drawLine(at(40, 30), at(44, 16), stem);
+      canvas.drawLine(at(40, 30), at(44, 16), stem
+        ..strokeWidth = 2
+        ..color = Manga.paper);
+      canvas.drawCircle(at(44, 16), 5.5, Paint()..color = Manga.ink);
+      canvas.drawCircle(
+        at(44, 16),
+        3.5,
+        Paint()
+          ..color = !_alive
+              ? Manga.muted
+              : (blink == (side < 0) ? Manga.acid : Manga.paper),
+      );
+      canvas.drawPath(
+        ear,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..strokeJoin = StrokeJoin.round
+          ..color = Manga.ink,
+      );
+      canvas.drawPath(ear, Paint()..color = Manga.ink);
+      canvas.drawPath(
+        ear,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeJoin = StrokeJoin.round
+          ..color = Manga.paper,
+      );
+      // у погасшего ядра уши серые, как и всё остальное
+      canvas.drawPath(inner, Paint()..color = _ringColor);
+    }
+  }
+
+  /// НУЛЬ: тихие помехи старого экрана поверх монохромного лица.
+  void _static(Canvas canvas) {
+    final frame = (t * 120).floor();
+    var seed = frame * 7919 + 17;
+    double next() {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    }
+
+    final dot = Paint()..color = Manga.paper.withValues(alpha: 0.35);
+    for (var i = 0; i < 18; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(66 + next() * 66, 66 + next() * 66, 1.5 + next() * 2, 1.5),
+        dot,
+      );
+    }
+    // редкая полоса-сбой поперёк лица
+    if (next() > 0.8) {
+      canvas.drawRect(
+        Rect.fromLTWH(64, 70 + next() * 56, 72, 1.5),
+        Paint()..color = Manga.paper.withValues(alpha: 0.3),
+      );
+    }
+  }
+
+  /// SKYNET: красная линия сканера бежит сверху вниз по корпусу.
+  void _scanner(Canvas canvas) {
+    final y = 58 + ((t * 3) % 1) * 84;
+    canvas.save();
+    canvas.clipPath(_shape(44));
+    canvas.drawRect(
+      Rect.fromLTWH(50, y - 6, 100, 12),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _halRed.withValues(alpha: 0),
+            _halRed.withValues(alpha: 0.35),
+            _halRed.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromLTWH(50, y - 6, 100, 12)),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(50, y - 0.75, 100, 1.5),
+      Paint()..color = _halRed.withValues(alpha: 0.9),
+    );
+    canvas.restore();
+  }
+
+  /// АЛИСА: мерцающие искорки вокруг ядра.
+  void _sparkles(Canvas canvas) {
+    const spots = [
+      Offset(38, 46),
+      Offset(160, 40),
+      Offset(170, 128),
+      Offset(30, 136),
+      Offset(100, 22),
+    ];
+    for (var i = 0; i < spots.length; i++) {
+      final k = (math.sin((t * 2 + i / spots.length) * math.pi * 2) + 1) / 2;
+      final r = 3 + 6 * k;
+      final p = spots[i];
+      final star = Path()
+        ..moveTo(p.dx, p.dy - r)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx + r, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy + r)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx - r, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy - r)
+        ..close();
+      canvas.drawPath(
+        star,
+        Paint()..color = (i.isEven ? Manga.paper : _aliceViolet).withValues(alpha: 0.4 + 0.6 * k),
+      );
+    }
   }
 
   void _satellites(Canvas canvas) {
@@ -227,7 +562,8 @@ class _OrbPainter extends CustomPainter {
       canvas.drawCircle(
         p,
         4.5,
-        Paint()..color = i == 2 ? Manga.acid : Manga.paper,
+        // НУЛЬ — монохром: третья луна серая, а не кислотная
+        Paint()..color = i == 2 ? (egg == EasterEgg.nul ? _nulGrey : Manga.acid) : Manga.paper,
       );
     }
     if (growth.era >= 3) {
@@ -235,7 +571,7 @@ class _OrbPainter extends CustomPainter {
       final halo = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = Manga.acid.withValues(alpha: 0.7);
+        ..color = (egg == EasterEgg.nul ? _nulGrey : Manga.acid).withValues(alpha: 0.7);
       for (var i = 0; i < 16; i++) {
         final a = (i / 16 - t * 0.5) * math.pi * 2;
         canvas.drawArc(
@@ -306,7 +642,7 @@ class _OrbPainter extends CustomPainter {
         final dash = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
-          ..color = Manga.paper;
+          ..color = _ringDashColor;
         for (var i = 0; i < 10; i++) {
           final a = (i / 10 + t) * math.pi * 2;
           canvas.drawArc(rect, a, 0.18, false, dash);
@@ -558,5 +894,8 @@ class _OrbPainter extends CustomPainter {
       old.t != t ||
       old.mood != mood ||
       old.look != look ||
-      old.growth != growth;
+      old.growth != growth ||
+      old.gaze != gaze ||
+      old.squint != squint ||
+      old.egg != egg;
 }

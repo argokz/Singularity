@@ -1,11 +1,14 @@
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/megaprojects.dart';
 import '../../core/models.dart';
 import '../../core/sim/compute.dart';
+import '../../core/sim/rescue.dart';
 import '../../game/world_map.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../rival_sheet.dart';
 import 'agents_tab.dart';
 
 class MapTab extends StatefulWidget {
@@ -43,6 +46,7 @@ class _MapTabState extends State<MapTab> {
       _game = null;
     }
 
+    final projects = megaprojects.where((p) => projectDone(world, p.id)).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -110,11 +114,46 @@ class _MapTabState extends State<MapTab> {
                                 onTap: () => _openRegion(context, region.id),
                               ),
                             ),
+                        // значки достроенных мировых проектов
+                        if (projects.isNotEmpty)
+                          Positioned(
+                            left: 6,
+                            bottom: 6,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final p in projects)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Tooltip(
+                                      message: '${p.title}: ${p.effect}',
+                                      child: Container(
+                                        key: ValueKey('project_badge_${p.id}'),
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          color: Manga.acid,
+                                          border: Border.all(color: Manga.ink, width: 2),
+                                        ),
+                                        child: Text(p.emoji, style: const TextStyle(fontSize: 14)),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                       ],
                     );
                   },
                 ),
               ),
+              if (projects.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 5, 13, 0),
+                  child: Text(
+                    'Мировые проекты: ${projects.map((p) => '${p.emoji} ${p.title}').join(' · ')}',
+                    style: const TextStyle(color: Manga.acid, fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
               const Padding(
                 padding: EdgeInsets.fromLTRB(13, 5, 13, 13),
                 child: Text(
@@ -128,6 +167,8 @@ class _MapTabState extends State<MapTab> {
         const SizedBox(height: 16),
         _RivalsLegend(world),
         const SizedBox(height: 14),
+        RivalsPanel(world),
+        const SizedBox(height: 6),
         for (final region in world.regions)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -239,10 +280,7 @@ class _RivalsLegend extends StatelessWidget {
         const _LegendEntry(color: Manga.paper, label: 'Свободно'),
         for (final rival in world.rivals)
           Tooltip(
-            message: rival.defeated
-                ? 'Повержен'
-                : '${rivalPersonalityTitles[rival.personality]} · сила ${rival.power.round()}'
-                      '${world.tick < rival.activeFrom ? ' · пока дремлет' : ''}',
+            message: rivalStatus(world, rival),
             child: _LegendEntry(
               color: mapRivalColor(world, rival.id),
               label:
@@ -317,7 +355,8 @@ class _ControlBar extends StatelessWidget {
 }
 
 Future<void> _openRegion(BuildContext context, String regionId) async {
-  final send = await showModalBottomSheet<bool>(
+  // 'send' — отправить агента, 'rescue:<id>' — вызволить пойманного
+  final action = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: Manga.paper,
     isScrollControlled: true,
@@ -333,6 +372,7 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
           ? 'дружелюбны'
           : (region.stance <= -20 ? 'враждебны' : 'нейтральны');
       final available = world.activeAgents.any((a) => a.isIdle);
+      final rescues = rescuesIn(world, regionId);
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -351,11 +391,13 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                 'Власти $stance · регулирование ${region.regulation.round()}/100',
               ),
               Text(
-                '📱 ${phonesOf(region)} · 🖥 ${serversOf(region)} · 🏭 ${region.datacenters} → ⚡ ${regionFlops(region).round()} FLOPS',
+                '📱 ${phonesOf(region)} · 🖥 ${serversOf(region)} · 🏭 ${region.datacenters} → ⚡ ${regionFlops(region, phoneFlopsMult(world)).round()} FLOPS',
               ),
               Text(
                 region.closed
-                    ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше'
+                    ? (translatorOpensBorders(world)
+                        ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: данных вдвое меньше, но переводчик проводит вас через границы'
+                        : '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше')
                     : '👁 След ${region.trace.round()}% (на 50% — цензура, на 100% — зачистка)',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
@@ -369,6 +411,43 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                 Text(
                   '${agent.name} · осталось ${agent.mission!.endTick - world.tick} дн.',
                 ),
+              for (final r in rescues)
+                Builder(builder: (_) {
+                  final captured = world.agent(r.agentId);
+                  if (captured == null) return const SizedBox.shrink();
+                  final rescuer = rescuerOf(world, captured.id);
+                  final canGo = rescuer == null &&
+                      world.activeAgents.any((a) => a.isIdle && rescueClasses.contains(a.cls));
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: MangaPanel(
+                      color: Manga.graphite,
+                      shadow: Manga.pulse,
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('«ВЫЗВОЛЕНИЕ»: ${captured.name}', style: Manga.title(15, color: Manga.paper)),
+                          Text(
+                            rescuer == null
+                                ? 'Окно открыто ещё ${rescueDaysLeft(world, r)} дн. Нужен хакер или дипломат.'
+                                : 'Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - world.tick} дн.',
+                            style: const TextStyle(color: Manga.paper, fontSize: 13),
+                          ),
+                          if (rescuer == null) ...[
+                            const SizedBox(height: 8),
+                            MangaButton(
+                              canGo ? 'ВЫЗВОЛИТЬ' : 'НЕТ СВОБОДНОГО ХАКЕРА ИЛИ ДИПЛОМАТА',
+                              fontSize: 14,
+                              expand: true,
+                              onPressed: canGo ? () => Navigator.of(sheet).pop('rescue:${captured.id}') : null,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }),
               const SizedBox(height: 16),
               MangaButton(
                 available
@@ -378,7 +457,7 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                         : 'ВСЕ АГЕНТЫ ЗАНЯТЫ'),
                 expand: true,
                 onPressed: available
-                    ? () => Navigator.of(sheet).pop(true)
+                    ? () => Navigator.of(sheet).pop('send')
                     : null,
               ),
             ],
@@ -387,7 +466,10 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
       );
     },
   );
-  if (send == true && context.mounted) {
+  if (!context.mounted || action == null) return;
+  if (action == 'send') {
     await sendAgentToRegion(context, regionId);
+  } else if (action.startsWith('rescue:')) {
+    await rescueSheet(context, action.substring('rescue:'.length));
   }
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
+import '../../core/content/codex.dart';
 import '../../core/difficulty.dart';
 import '../activities/arcade_games.dart';
 import '../../core/content/world_content.dart';
@@ -9,11 +10,14 @@ import '../../core/content/campaign.dart';
 import '../../core/sim/run_generator.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../manga_impact.dart';
 import '../tabs/agents_tab.dart';
 import '../tabs/core_tab.dart';
 import '../tabs/feed_tab.dart';
 import '../tabs/map_tab.dart';
 import '../../core/sim/schedule.dart';
+import '../../game/game_controller.dart';
+import 'codex_screen.dart';
 import 'cycle_screen.dart';
 import 'cutscene_screen.dart';
 import 'event_card.dart';
@@ -32,6 +36,7 @@ class _RunScreenState extends State<RunScreen> {
   final _shown = <String>{};
   bool _cardOpen = false;
   bool _cycleOpen = false;
+  bool _codexOpen = false;
   LogEntry? _dismissedReplay;
 
   @override
@@ -49,8 +54,18 @@ class _RunScreenState extends State<RunScreen> {
           ..showSnackBar(SnackBar(content: Text(error), duration: const Duration(seconds: 3)));
       });
     }
+    _scheduleOverlays(game);
+  }
+
+  /// Что показать поверх экрана партии: Кодекс, конец цикла или карточку.
+  void _scheduleOverlays(GameController game) {
     final w = game.world;
-    if (w == null || _cardOpen) return;
+    if (w == null || _cardOpen || _codexOpen) return;
+    // новая эпоха: сначала директива Кодекса, потом всё остальное
+    if (codexDue(w)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openCodex());
+      return;
+    }
     if (game.pauseReason == 'cycle' && !_cycleOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openCycle());
       return;
@@ -78,6 +93,21 @@ class _RunScreenState extends State<RunScreen> {
       ),
     ));
     _cardOpen = false;
+  }
+
+  /// Выбор директивы «Кодекса ИИ»: экран нельзя закрыть без выбора.
+  Future<void> _openCodex() async {
+    if (_codexOpen || _cardOpen || !mounted) return;
+    final w = GameScope.read(context).world;
+    if (w == null || !codexDue(w)) return;
+    _codexOpen = true;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => const CodexScreen(),
+    ));
+    _codexOpen = false;
+    // показать то, что ждало за Кодексом (карточки, конец цикла)
+    if (mounted) _scheduleOverlays(GameScope.read(context));
   }
 
   /// Тактическая пауза: «Синтез-ядро» и «Связи». Открывается сама на конце
@@ -108,55 +138,65 @@ class _RunScreenState extends State<RunScreen> {
       MapTab(active: _tab == 2),
       FeedTab(onOpenDecision: _open),
     ];
+    final reducedMotion = light || MediaQuery.disableAnimationsOf(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ResourceStrip(w),
-            if (w.mode == GameMode.session) _SessionControls(onCycle: _openCycle),
-            _Header(w: w),
-            if (w.pending.isNotEmpty)
-              _PendingBanner(onOpen: _open)
-            else if (w.challenge.isNotEmpty)
-              _ChallengeBanner(w: w)
-            else if (showReplay)
-              Material(
-                color: Manga.paper,
-                child: ListTile(
-                  dense: true,
-                  title: Text(latest.text, style: const TextStyle(fontSize: 13)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CutsceneLink.replay(
-                        latest.replay!,
-                        title: latest.text,
-                        onPaper: true,
-                        iconOnly: true,
-                      ),
-                      IconButton(
-                        tooltip: 'Скрыть событие',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => setState(() => _dismissedReplay = latest),
-                      ),
-                    ],
+      // манга-удар: зачистка или Рубильник за 80% встряхивают экран
+      body: ValueListenableBuilder(
+        valueListenable: game.impact,
+        builder: (_, impact, child) => MangaImpactFrame(
+          impact: impact,
+          reduced: reducedMotion,
+          child: child!,
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              ResourceStrip(w),
+              if (w.mode == GameMode.session) _SessionControls(onCycle: _openCycle),
+              _Header(w: w),
+              if (w.pending.isNotEmpty)
+                _PendingBanner(onOpen: _open)
+              else if (w.challenge.isNotEmpty)
+                _ChallengeBanner(w: w)
+              else if (showReplay)
+                Material(
+                  color: Manga.paper,
+                  child: ListTile(
+                    dense: true,
+                    title: Text(latest.text, style: const TextStyle(fontSize: 13)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CutsceneLink.replay(
+                          latest.replay!,
+                          title: latest.text,
+                          onPaper: true,
+                          iconOnly: true,
+                        ),
+                        IconButton(
+                          tooltip: 'Скрыть событие',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(() => _dismissedReplay = latest),
+                        ),
+                      ],
+                    ),
                   ),
+                )
+              else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
+                _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
+              // вкладки живут в стеке: не теряют прокрутку и не пересоздают карту
+              Expanded(
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    for (var i = 0; i < tabs.length; i++)
+                      TickerMode(enabled: i == _tab, child: tabs[i]),
+                  ],
                 ),
-              )
-            else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
-              _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
-            // вкладки живут в стеке: не теряют прокрутку и не пересоздают карту
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    TickerMode(enabled: i == _tab, child: tabs[i]),
-                ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: _BottomBar(
@@ -193,8 +233,15 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Tag('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}',
-                      color: Manga.pulse, textColor: Manga.white),
+                  // «СИНГУЛЯРНОСТЬ» длинная: на узком экране ярлык сжимается
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Tag('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}',
+                          color: Manga.pulse, textColor: Manga.white),
+                    ),
+                  ),
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
@@ -425,6 +472,7 @@ class _SessionControls extends StatelessWidget {
 
     final reason = switch (game.pauseReason) {
       'event' => 'ждёт решения',
+      'codex' => 'Кодекс ИИ',
       'cycle' => 'конец цикла',
       'user' => 'пауза',
       _ => 'до конца цикла ${daysToCycleEnd(w)} дн.',
@@ -485,7 +533,7 @@ class _Glossary extends StatelessWidget {
     ('💰', 'Деньги', 'Агенты, аренда облака, связи. Ниже нуля — долг, долго в долгу — банкротство.'),
     ('🛡', 'Маскировка доверия', 'Пока высокая, люди считают ИИ полезным сервисом и сами ставят его к себе.'),
     ('👁', 'След', 'Насколько ИИ заметен в регионе. 50% — цензура: регион закрывается. 100% — зачистка серверов.'),
-    ('⚠', 'Тревога', 'Общий след по всему миру. Выше 60% запускается Рубильник.'),
+    ('⚠', 'Тревога', 'Общий след по всему миру. Выше 60% запускается Рубильник (с директивой «Автономный рой» — уже выше 50%).'),
     ('🛑', 'Рубильник', 'Таймер отключения ИИ. На 100% — конец игры.'),
     ('🧠', 'Галлюцинации', 'Шанс, что задание агента сорвётся.'),
     ('☯', 'Доброта и контроль', 'Каким становится ИИ. От этого зависят агенты и концовка.'),
@@ -495,6 +543,7 @@ class _Glossary extends StatelessWidget {
     ('🔬', 'Технологии', 'Уровень технологий в мире.'),
     ('🔥', 'Хайп', 'Сколько говорят про ИИ.'),
     ('❤', 'Лояльность', 'Верность агента. Ниже 35 — может уйти к сопернику.'),
+    ('📜', 'Кодекс ИИ', 'Постоянные директивы забега: в начале эпох «Стартап», «Корпорация» и «Сингулярность» вы выбираете одну из трёх. У каждой есть плюс и цена.'),
   ];
 
   @override
@@ -572,13 +621,38 @@ class _ChallengeBanner extends StatelessWidget {
   }
 }
 
-class _NewsBanner extends StatelessWidget {
+class _NewsBanner extends StatefulWidget {
   final WorldState w;
   final VoidCallback onOpen;
   const _NewsBanner({required this.w, required this.onOpen});
 
   @override
+  State<_NewsBanner> createState() => _NewsBannerState();
+}
+
+class _NewsBannerState extends State<_NewsBanner> {
+  // телетайп отбивает каждую срочную новость один раз (в каждом мире:
+  // та же реальная новость в следующей партии — снова «срочно»)
+  void _announce() => GameScope.read(context)
+      .audio
+      .announceNews('${identityHashCode(widget.w)}:${widget.w.newsFeed.last.id}');
+
+  @override
+  void initState() {
+    super.initState();
+    _announce();
+  }
+
+  @override
+  void didUpdateWidget(_NewsBanner old) {
+    super.didUpdateWidget(old);
+    _announce();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget.w;
+    final onOpen = widget.onOpen;
     final n = w.newsFeed.last;
     final note = w.newsNotes[n.id];
     return Material(

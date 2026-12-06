@@ -35,6 +35,9 @@ class CutsceneLink extends StatelessWidget {
     'campaign_episode_startup': 'startup',
     'campaign_episode_corporation': 'corporation',
     'campaign_episode_singularity': 'singularity',
+    // финалы партии
+    'finale_won': 'victory',
+    'finale_shutdown': 'shutdown',
   };
 
   @override

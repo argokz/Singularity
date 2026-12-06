@@ -1,10 +1,13 @@
 """Build the original Singularity Inc. soundtrack and cues with FFmpeg.
 
 Run from any directory with Python 3 and ffmpeg (libmp3lame) installed.
+Music themes are Lyria tracks (tool/gen_music.py) and are never overwritten;
+existing cue files are kept too unless the script is run with --force.
 """
 import math
 import random
 import subprocess
+import sys
 import wave
 from array import array
 from pathlib import Path
@@ -145,7 +148,131 @@ def save_mp3(samples, name, temp, bitrate, channels=1, gain_db=0):
     )
 
 
+# ---------------------------------------------------------------------------
+# Слой «пульс тревоги», голоса-писки героев и особые сигналы
+# ---------------------------------------------------------------------------
+
+def pressure_layer():
+    """Low «lub-dub» pulse; silent edges keep the MP3 loop seamless.
+
+    Phone speakers barely play below ~150 Hz, so the low body carries
+    upper harmonics and a soft knock: the pulse stays audible there too.
+    """
+    length = 1.6
+    beat = 0.36
+    sound = [0.0] * round(length * RATE)
+    for start, level in ((0.08, 0.55), (0.36, 0.38), (0.88, 0.50), (1.16, 0.34)):
+        base = round(start * RATE)
+        for i in range(round(beat * RATE)):
+            t = i / RATE
+            pitch = 55 + 20 * math.exp(-30 * t)
+            phase = TAU * pitch * t
+            sample = (0.62 * math.sin(phase) + 0.22 * math.sin(2 * phase)
+                      + 0.12 * math.sin(3 * phase) + 0.07 * math.sin(4 * phase))
+            sample += 0.12 * math.sin(TAU * 330 * t) * math.exp(-45 * t)
+            # мягкий хвост: без щелчка на обрыве удара
+            envelope = min(1, t / 0.012, (beat - t) / 0.06) * math.exp(-9 * t)
+            sound[base + i] += sample * level * envelope
+    return sound
+
+
+def blip(buffer, start, pitch, voice):
+    """One ≈40 ms syllable of a speaker's original «voice»."""
+    frequency = 440 * 2 ** ((pitch - 69) / 12)
+    length = {"investor": 0.034, "cat": 0.075, "core": 0.05, "core_glitch": 0.05}.get(voice, 0.042)
+    base = round(start * RATE)
+    for i in range(round(length * RATE)):
+        t = i / RATE
+        phase = TAU * frequency * t
+        if voice == "guide":  # тёплый альт
+            sample = 0.8 * math.sin(phase) + 0.2 * math.sin(2 * phase)
+        elif voice == "investor":  # короткий баритон, «квадратный»
+            sample = (0.7 * math.sin(phase) + 0.22 * math.sin(3 * phase)
+                      + 0.08 * math.sin(5 * phase))
+        elif voice == "journalist":  # яркий
+            sample = (0.55 * math.sin(phase) + 0.25 * math.sin(2 * phase)
+                      + 0.13 * math.sin(3 * phase) + 0.07 * math.sin(4 * phase))
+        elif voice == "cat":  # мурлыкающая трель
+            glide = TAU * frequency * (t - 1.6 * t * t)
+            sample = math.sin(glide) * (0.55 + 0.45 * math.sin(TAU * 34 * t))
+        elif voice == "core":  # чистый интервал: квинта
+            sample = 0.6 * math.sin(phase) + 0.4 * math.sin(phase * 1.5)
+        elif voice == "core_glitch":  # расстроенная квинта, «битый» звук
+            hold = math.floor(t * 5333) / 5333
+            raw = (0.6 * math.sin(TAU * frequency * hold)
+                   + 0.4 * math.sin(TAU * frequency * 1.47 * hold))
+            sample = round(raw * 4) / 4
+        else:  # нейтральный
+            sample = 0.85 * math.sin(phase) + 0.15 * math.sin(3 * phase)
+        envelope = min(1, t / 0.004, (length - t) / 0.012)
+        buffer[base + i] += sample * 0.32 * envelope
+
+
+# Speaker role → (base MIDI pitch, two melodic phrase variants).
+BLIP_VOICES = {
+    "guide": (64, ((0, 2, 4, 2), (0, 3, 2, -1))),
+    "investor": (48, ((0, -2, 0), (0, 3, -2))),
+    "journalist": (79, ((0, 2, 5, 4), (0, 4, 2, 7))),
+    "cat": (74, ((0, 3), (3, 0))),
+    "core": (72, ((0, 5, 7, 12), (0, 7, 5, 0))),
+    "core_glitch": (66, ((0, 6, 1, 6), (6, 0, 5, -1))),
+    "neutral": (67, ((0, 2, 0, -3), (0, -2, 2, 0))),
+}
+
+
+def blip_phrase(voice, steps):
+    base, _ = BLIP_VOICES[voice]
+    gap = 0.11 if voice == "cat" else 0.075
+    sound = [0.0] * round((gap * len(steps) + 0.09) * RATE)
+    for i, step in enumerate(steps):
+        blip(sound, i * gap, base + step, voice)
+    return sound
+
+
+def relay():
+    """Soft modem handshake that ends with a relay click."""
+    sound = [0.0] * round(0.95 * RATE)
+    for start, pitch, length in ((0.0, 79, 0.12), (0.14, 86, 0.10), (0.27, 79, 0.08),
+                                 (0.37, 84, 0.08), (0.47, 81, 0.12)):
+        note(sound, start, length, pitch, 0.10, "pad")
+    generator = random.Random(7)
+    for i in range(round(0.55 * RATE)):
+        t = i / RATE
+        sound[i] += generator.uniform(-1, 1) * 0.018 * (0.5 + 0.5 * math.sin(TAU * 9 * t))
+    click = round(0.66 * RATE)
+    for i in range(round(0.06 * RATE)):
+        t = i / RATE
+        sound[click + i] += (0.5 * math.sin(TAU * 1900 * t) + generator.uniform(-0.4, 0.4)) * 0.22 * math.exp(-90 * t)
+        sound[click + i] += math.sin(TAU * 140 * t) * 0.18 * math.exp(-40 * t)
+    return sound
+
+
+def shutdown():
+    """Heavy dull switch thud of the Rubilnik protocol."""
+    sound = [0.0] * round(0.9 * RATE)
+    generator = random.Random(11)
+    for i in range(len(sound)):
+        t = i / RATE
+        body = math.sin(TAU * (34 * t + 30 * (1 - math.exp(-18 * t)) / 18))
+        sound[i] += body * 0.5 * min(1, t / 0.003) * math.exp(-5.5 * t)
+        if t < 0.03:
+            sound[i] += generator.uniform(-1, 1) * 0.25 * math.exp(-120 * t)
+    return sound
+
+
+def teletype():
+    """Two-note news jingle over a teletype tick."""
+    sound = cue(0.42, [(0, 76, 0.14, 0.22), (0.12, 83, 0.26, 0.20)])
+    generator = random.Random(5)
+    for start in (0.0, 0.05, 0.10, 0.20, 0.25):
+        base = round(start * RATE)
+        for i in range(round(0.012 * RATE)):
+            sound[base + i] += generator.uniform(-1, 1) * 0.10 * math.exp(-300 * i / RATE)
+    return sound
+
+
 def main():
+    force = "--force" in sys.argv[1:]
     cues = {
         "event": (0.26, [(0, 64, 0.13, 0.25), (0.082, 71, 0.17, 0.20)]),
         "decision": (0.29, [(0, 62, 0.12, 0.24), (0.09, 69, 0.19, 0.22)]),
@@ -155,6 +282,11 @@ def main():
                            (0.20, 74, 0.31, 0.21), (0.20, 78, 0.31, 0.12)]),
         "failure": (0.38, [(0, 64, 0.15, 0.21), (0.11, 58, 0.26, 0.21)]),
     }
+    effects = {name: (lambda spec=spec: cue(*spec)) for name, spec in cues.items()}
+    effects.update({"relay": relay, "shutdown": shutdown, "teletype": teletype})
+    for voice, (_, variants) in BLIP_VOICES.items():
+        for index, steps in enumerate(variants):
+            effects[f"blip_{voice}_{index}"] = (lambda v=voice, s=steps: blip_phrase(v, s))
     DIST.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as scratch:
         temp = Path(scratch) / "audio.wav"
@@ -165,8 +297,11 @@ def main():
                 continue
             save_mp3(arrangement(theme), theme + ".mp3", temp, "96k",
                      channels=2, gain_db=MUSIC_GAIN_DB[theme])
-        for name, (length, sequence) in cues.items():
-            save_mp3(cue(length, sequence), name + ".mp3", temp, "48k")
+        if force or not (DIST / "pressure_layer.mp3").exists():
+            save_mp3(pressure_layer(), "pressure_layer.mp3", temp, "32k")
+        for name, build in effects.items():
+            if force or not (DIST / (name + ".mp3")).exists():
+                save_mp3(build(), name + ".mp3", temp, "32k" if name.startswith("blip_") else "48k")
 
 
 if __name__ == "__main__":

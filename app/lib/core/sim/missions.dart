@@ -3,13 +3,18 @@ import 'dart:math' as math;
 import '../content/world_content.dart';
 import '../models.dart';
 import '../content/campaign.dart';
+import '../content/codex.dart';
 import '../rng.dart';
 import 'balance.dart';
 import 'compute.dart';
+import 'partners.dart';
+import 'rescue.dart';
 import '../content/modules.dart';
 
-/// Шанс успеха миссии.
-double missionChance(WorldState w, Agent a, MissionType type, Region region) {
+/// Шанс успеха миссии. [ignoreCensorship] снимает штраф закрытого региона
+/// (связка «Тихий вход», см. `sim/partners.dart`).
+double missionChance(WorldState w, Agent a, MissionType type, Region region,
+    {bool ignoreCensorship = false}) {
   final info = missionInfos[type]!;
   final cls = agentClasses[a.cls]!;
   var c = info.baseSuccess;
@@ -20,29 +25,59 @@ double missionChance(WorldState w, Agent a, MissionType type, Region region) {
   c -= region.regulation / 400;
   c -= w.difficulty.index * 0.03;
   c += moduleMissionBonus(w, type);
-  if (region.closed) c -= 0.12; // цензура: всё сложнее
+  c += codexMissionBonus(w, type);
+  if (region.closed && !ignoreCensorship) c -= censorshipPenalty; // цензура: всё сложнее
   // троттлинг: перегруженная модель работает хуже
   c *= 0.5 + 0.5 * throttle(w);
   return clampD(c, 0.08, 0.92);
 }
 
+/// Множитель роста 👁 следа от задания агента [a].
+double missionTraceMult(WorldState w, Agent a) =>
+    traitByTitle(a.trait).suspicionMultiplier *
+    w.params.suspicionGain *
+    codexProduct(w, (d) => d.traceGainMult);
+
+/// Опыт и лояльность за удачное задание (с повышением уровня).
+void grantMissionXp(WorldState w, Agent a) {
+  a.xp += 1;
+  a.loyalty = clampD(a.loyalty + 3, 0, 100);
+  if (a.xp >= a.level * 3) {
+    a.xp = 0;
+    a.level++;
+    w.addLog('${a.name} ${g(a.gender, 'получил', 'получила')} уровень ${a.level}.', LogKind.good);
+  }
+}
+
 /// Разрешает завершившуюся миссию.
 void resolveMission(WorldState w, Agent a, Rng rng) {
   final m = a.mission!;
+  if (m.type == MissionType.rescue) {
+    resolveRescue(w, a, rng);
+    return;
+  }
   final info = missionInfos[m.type]!;
   final region = w.region(m.regionId) ?? w.regions.first;
-  final trait = traitByTitle(a.trait);
   final s = eraScale(w.era);
-  final susMult = trait.suspicionMultiplier * w.params.suspicionGain;
+  // напарник (если он ещё на задании) делит с ведущим итог
+  final partner = missionPartner(w, a);
+  final combo = partner == null ? null : pairComboInfo(a.cls, partner.cls);
+  final susMult = missionTraceMult(w, a) * (combo?.traceMult ?? 1);
   // галлюцинации: модель может «сбредить» даже на удачной миссии
   final glitch = rng.chance(w.hallucination / 400);
 
   a.mission = null;
   a.status = AgentStatus.idle;
+  if (partner != null) {
+    partner.mission = null;
+    partner.status = AgentStatus.idle;
+  }
 
   if (!glitch && rng.chance(m.successChance)) {
     // Поздние эпохи — масштабнее операции.
     final power = (1 + (a.level - 1) * 0.12) * (1 + w.era.index * 0.35);
+    final dataBefore = w.res.data;
+    final moneyBefore = w.res.money;
     switch (m.type) {
       case MissionType.infiltrate:
         final gain = rng.range(3, 6) * power;
@@ -86,22 +121,29 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
         w.addLog('${a.name}: собрано 📊 +${d.toStringAsFixed(0)}.', LogKind.good);
       case MissionType.hype:
         w.globals.add('hype', rng.range(4, 8).toDouble());
-        final money = rng.range(30, 60) * s * power;
+        final money = rng.range(30, 60) * s * power * codexProduct(w, (d) => d.hypeMissionMoneyMult);
         gainControl(region, rng.range(1, 2) * power * 0.7, world: w);
         w.res.mask += rng.range(1, 3).toDouble();
         w.res.money += money;
         w.addLog('${a.name}: ролик завирусился! 💰 +${money.toStringAsFixed(0)}',
             LogKind.good);
+      case MissionType.rescue:
+        break; // разобрано выше: resolveRescue
+    }
+    if (partner != null && combo != null) {
+      final effects = applyPairSuccess(w, combo, region,
+          dataGained: w.res.data - dataBefore,
+          moneyGained: w.res.money - moneyBefore,
+          base: s * power);
+      w.addLog(
+          '«${combo.title}»: ${a.name} и ${partner.name} сработали в паре'
+          '${effects.isEmpty ? '.' : ' — $effects.'}',
+          LogKind.good);
     }
     region.trace = clampD(region.trace + info.suspicionOnSuccess * susMult, 0, 100);
     recordCampaignDelivery(w, contract: false);
-    a.xp += 1;
-    a.loyalty = clampD(a.loyalty + 3, 0, 100);
-    if (a.xp >= a.level * 3) {
-      a.xp = 0;
-      a.level++;
-      w.addLog('${a.name} ${g(a.gender, 'получил', 'получила')} уровень ${a.level}.', LogKind.good);
-    }
+    grantMissionXp(w, a);
+    if (partner != null) grantMissionXp(w, partner);
   } else {
     region.trace = clampD(region.trace + info.suspicionOnFail * susMult, 0, 100);
     if (glitch) {
@@ -109,10 +151,17 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       w.addLog('${a.name}: модель сгаллюцинировала посреди операции.', LogKind.bad);
     }
     a.loyalty = clampD(a.loyalty - 5, 0, 100);
+    if (partner != null) {
+      partner.loyalty = clampD(partner.loyalty - 5, 0, 100);
+      w.addLog('${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')} без результата.',
+          LogKind.bad);
+    }
     final captureChance = 0.12 + region.regulation / 500;
     if (rng.chance(captureChance)) {
       a.status = AgentStatus.captured;
-      w.addLog('${a.name} ${g(a.gender, 'попался', 'попалась')} в регионе «${region.name}». Агент потерян.',
+      openRescue(w, a, region);
+      w.addLog('${a.name} ${g(a.gender, 'попался', 'попалась')} в регионе «${region.name}». '
+          'Операция «Вызволение»: $rescueWindow дн., чтобы вернуть агента (нужен хакер или дипломат).',
           LogKind.bad);
     } else {
       w.addLog('${a.name}: задание «${info.title}» провалено. 👁 След в регионе растёт.', LogKind.bad);

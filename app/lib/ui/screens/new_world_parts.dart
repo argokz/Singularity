@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/ai_lines.dart';
 import '../../core/content/countries.dart';
+import '../../core/content/easter_eggs.dart';
 import '../../core/content/world_content.dart';
 import '../../core/models.dart';
 import '../ai_orb.dart';
@@ -105,6 +106,9 @@ class CoreLookEditor extends StatelessWidget {
   final ValueChanged<CoreLook> onChanged;
   final bool animate;
 
+  /// Имя ядра: особые имена тайно меняют облик (пасхалки).
+  final String coreName;
+
   /// Послушать голос: false — озвучка сейчас недоступна.
   final Future<bool> Function(String voice)? onPreviewVoice;
   const CoreLookEditor({
@@ -112,11 +116,13 @@ class CoreLookEditor extends StatelessWidget {
     required this.look,
     required this.onChanged,
     this.animate = true,
+    this.coreName = '',
     this.onPreviewVoice,
   });
 
   @override
   Widget build(BuildContext context) {
+    final egg = easterEggFor(coreName);
     return MangaPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +131,7 @@ class CoreLookEditor extends StatelessWidget {
             children: [
               Container(
                 color: Manga.ink,
-                child: AiOrb(size: 120, look: look, animate: animate),
+                child: AiOrb(size: 120, look: look, animate: animate, egg: egg),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -137,6 +143,15 @@ class CoreLookEditor extends StatelessWidget {
                       'аура главной характеристики — и помехи, если он начнёт бредить.',
                       style: TextStyle(fontSize: 12),
                     ),
+                    if (egg != null) ...[
+                      const SizedBox(height: 6),
+                      Tag(
+                        'СЕКРЕТ: ${easterEggTitles[egg]!.toUpperCase()}',
+                        key: const Key('look-egg'),
+                        color: Manga.pulse,
+                        textColor: Manga.acid,
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     TextButton.icon(
                       onPressed: () {

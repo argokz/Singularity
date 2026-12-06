@@ -101,12 +101,15 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             maxLength: 24,
             textCapitalization: TextCapitalization.characters,
             style: Manga.title(20),
+            // превью облика следит за именем: у некоторых имён есть секрет
+            onChanged: (_) => setState(() {}),
           ),
           Text('ОБЛИК ЯДРА', style: Manga.label),
           const SizedBox(height: 6),
           CoreLookEditor(
             look: _look ?? game.profile.lastLook,
             animate: !game.profile.lightAnimations && !MediaQuery.disableAnimationsOf(context),
+            coreName: _name.text,
             onChanged: (l) => setState(() => _look = l),
             onPreviewVoice: game.previewVoice,
           ),

@@ -1,5 +1,6 @@
 import '../models.dart';
 import '../content/campaign.dart';
+import '../content/codex.dart';
 import '../rng.dart';
 import 'actions.dart';
 import 'balance.dart';
@@ -36,12 +37,14 @@ double contractProgress(WorldState world, CampaignContract contract) => clampD(
   contract.target,
 );
 
-/// Одно предложение раз в 20 дней. Отдельный ГСЧ не влияет на события мира.
+/// Одно предложение раз в 20 дней (кроме «Сингулярности»). Отдельный ГСЧ не влияет на события мира.
 /// Захват региона не предлагается в «Гараже» (агентов ещё нет) и пока Марк
 /// ждёт любой выполненный контракт: обещание кампании должно быть выполнимым.
 CampaignContract? contractOffer(WorldState world) {
   final slot = world.tick ~/ _offerTicks;
   if (!world.isAlive ||
+      // в «Сингулярности» вместо контрактов — мировые проекты
+      world.era == Era.singularity ||
       world.contract != null ||
       world.lastContractSlot == slot) {
     return null;
@@ -99,7 +102,8 @@ ActionResult acceptContract(
 
 int contractSlot(WorldState world) => world.tick ~/ _offerTicks;
 
-double contractPenalty(WorldState world) => 4 * world.params.suspicionGain;
+double contractPenalty(WorldState world) =>
+    4 * world.params.suspicionGain * codexTraceMult(world);
 
 void updateContract(WorldState world) {
   final contract = world.contract;

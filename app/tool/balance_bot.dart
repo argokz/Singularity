@@ -1,15 +1,23 @@
 // ignore_for_file: avoid_print
-// Запуск: dart run tool/balance_bot.dart [забегов_на_сложность] [skill]
+// Запуск: dart run tool/balance_bot.dart [забегов_на_сложность] [skill] [-v]
+//         [--skip=codex,product,deals,absorb,cartel,projects,rescue]
+// --skip выключает новые рычаги бота, чтобы оценить вклад каждого.
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/bot.dart';
 import 'package:voskhod/core/sim/world_tick.dart';
 
 void main(List<String> args) {
-  final runs = args.isNotEmpty ? int.parse(args[0]) : 500;
-  final skill = args.length > 1 ? double.parse(args[1]) : 0.7;
+  final positional = args.where((a) => !a.startsWith('-')).toList();
+  final runs = positional.isNotEmpty ? int.parse(positional[0]) : 500;
+  final skill = positional.length > 1 ? double.parse(positional[1]) : 0.7;
   final verbose = args.contains('-v');
-  print('Забегов на сложность: $runs, мастерство бота: $skill\n');
+  final skipArg = args.where((a) => a.startsWith('--skip=')).firstOrNull;
+  final skip = skipArg == null
+      ? <String>{}
+      : skipArg.substring('--skip='.length).split(',').where((s) => s.isNotEmpty).toSet();
+  print('Забегов на сложность: $runs, мастерство бота: $skill'
+      '${skip.isEmpty ? '' : ', без рычагов: ${skip.join(', ')}'}\n');
   for (final d in Difficulty.values) {
     var wins = 0;
     var winTicks = 0;
@@ -21,7 +29,8 @@ void main(List<String> args) {
     suspicionDebug = {};
     var allTicks = 0;
     for (var i = 0; i < runs; i++) {
-      final r = simulateRun(1000 + i * 7919, runFactory(d, withCampaign: true), skill: skill);
+      final r = simulateRun(1000 + i * 7919, runFactory(d, withCampaign: true),
+          skill: skill, skip: skip);
       if (r.status == RunStatus.won) {
         wins++;
         winTicks += r.ticks;

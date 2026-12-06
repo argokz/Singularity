@@ -4,6 +4,7 @@ import '../content/world_content.dart';
 import '../content/countries.dart';
 import '../models.dart';
 import '../rng.dart';
+import 'flagship.dart';
 
 /// Какую карточку просить у рассказчика. Тип и главного героя выбирает игра,
 /// а не модель: иначе события сползают в один и тот же сюжет с одними лицами.
@@ -45,29 +46,38 @@ const _baseWeights = {
 /// Сколько последних карточек помнит рассказчик.
 const storyMemorySize = 10;
 
-/// Выбирает тип карточки и героя. Отдельный ГСЧ: мир от этого не меняется.
-StoryPlan planStory(WorldState w, {required List<({String id, String headline})> unusedNews}) {
-  final rng = Rng(w.seed ^ (w.tick * 0x45d9f3b) ^ ((w.storyMemory.length + 1) * 0x9e3779b9));
-  final rivals = w.rivals.where((r) => !r.defeated && r.activeFrom <= w.tick).toList();
-  final agents = w.activeAgents.toList();
-  final modules = w.activeModules.map(moduleById).whereType<NeuralModule>().toList();
+/// Веса типов карточек прямо сейчас: что доступно, что было недавно
+/// и к каким сюжетам тянет флагманский продукт.
+Map<String, double> storyWeights(WorldState w, {required List<({String id, String headline})> unusedNews}) {
+  final hasRivals = w.rivals.any((r) => !r.defeated && r.activeFrom <= w.tick);
+  final hasModules = w.activeModules.any((id) => moduleById(id) != null);
   final recent = w.storyMemory.reversed.take(3).map((m) => m.kind).toList();
 
   final weights = <String, double>{};
   _baseWeights.forEach((kind, base) {
     final available = switch (kind) {
-      'rival' => rivals.isNotEmpty,
-      'agent' => agents.isNotEmpty,
+      'rival' => hasRivals,
+      'agent' => w.activeAgents.isNotEmpty,
       'contact' => w.contacts.isNotEmpty,
-      'module' => modules.isNotEmpty,
+      'module' => hasModules,
       'news' => unusedNews.isNotEmpty,
       'campaign' => w.flags.containsKey('campaign_v1'),
       _ => true,
     };
     if (!available) return;
     if (recent.isNotEmpty && recent.first == kind) return; // не два раза подряд
-    weights[kind] = recent.contains(kind) ? base * 0.4 : base;
+    weights[kind] = (recent.contains(kind) ? base * 0.4 : base) * productStoryBias(w, kind);
   });
+  return weights;
+}
+
+/// Выбирает тип карточки и героя. Отдельный ГСЧ: мир от этого не меняется.
+StoryPlan planStory(WorldState w, {required List<({String id, String headline})> unusedNews}) {
+  final rng = Rng(w.seed ^ (w.tick * 0x45d9f3b) ^ ((w.storyMemory.length + 1) * 0x9e3779b9));
+  final rivals = w.rivals.where((r) => !r.defeated && r.activeFrom <= w.tick).toList();
+  final agents = w.activeAgents.toList();
+  final modules = w.activeModules.map(moduleById).whereType<NeuralModule>().toList();
+  final weights = storyWeights(w, unusedNews: unusedNews);
 
   final kind = _weighted(rng, weights);
   final focus = <String, Object?>{};

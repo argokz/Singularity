@@ -11,6 +11,7 @@ import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/main.dart';
 import 'package:voskhod/ui/manga.dart';
+import 'package:voskhod/ui/screens/event_card.dart';
 
 import 'app_smoke_test.dart' show waitFor;
 
@@ -26,6 +27,8 @@ void main() {
     );
     resolveDecision(w, w.pending.single.event.id, 0);
     w.era = Era.startup;
+    // директива Кодекса уже принята: экран выбора не заслоняет карточку
+    w.codex['startup'] = 'ghost';
     enqueueEvent(w, campaignEvent(w)!);
     SharedPreferences.setMockInitialValues({
       'voskhod_run_v1': jsonEncode(w.toJson()),
@@ -33,8 +36,16 @@ void main() {
 
     await t.pumpWidget(const SingularityApp(enableAudio: false));
     final open = find.text('ПОДОБРАТЬ ГОРОДСКИЕ ПИЛОТЫ');
-    await waitFor(t, open);
+    // над карточкой — строка ресурсов: кнопка задания может быть ниже экрана
+    await waitFor(t, find.byType(EventCardScreen));
     await t.pump(const Duration(milliseconds: 500));
+    await t.scrollUntilVisible(
+      open,
+      120,
+      scrollable: find
+          .descendant(of: find.byType(EventCardScreen), matching: find.byType(Scrollable))
+          .first,
+    );
     final game = GameScope.read(t.element(open));
     await Scrollable.ensureVisible(t.element(open), alignment: 0.5);
     await t.pump();

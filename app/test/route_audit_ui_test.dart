@@ -28,6 +28,8 @@ void main() {
       difficulty: Difficulty.intern,
       withCampaign: true,
     )..era = Era.corporation;
+    // директивы Кодекса уже приняты: экран выбора не заслоняет карточку
+    w.codex.addAll({'startup': 'ghost', 'corporation': 'evolution'});
     w.pending.clear();
     w.flags[PilotPackage.logistics.flag] = w.tick;
     enqueueEvent(w, campaignEvent(w)!);

@@ -16,7 +16,7 @@ import {
   TASK_RIVAL_MOVE,
   TASK_TURING,
 } from "./prompts.js";
-import { cleanForPrompt, normalizeText, sanitizeName } from "./safety.js";
+import { cleanForPrompt, findBanned, normalizeText, sanitizeName } from "./safety.js";
 import {
   AgentBioOutput,
   type AgentBioRequest,
@@ -182,6 +182,18 @@ export interface EventCard {
   default_choice: number;
   fingerprint: string;
   twist: boolean;
+  /** Реплика ядра под карточкой; поля нет, если модель её не написала. */
+  ai_comment?: string;
+}
+
+export const AI_COMMENT_MAX = 120;
+
+/** Реплика ядра: одна строка без управляющих символов и скобок, до 120 символов; мат — в пустую строку. */
+export function cleanAiComment(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const t = clip(raw.normalize("NFKC").replace(/[\p{Cc}\p{Cf}<>{}]/gu, " "), AI_COMMENT_MAX);
+  if (!t || findBanned(t)) return "";
+  return t;
 }
 
 export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise<ClaudeResult<EventCard>> {
@@ -205,6 +217,7 @@ export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise
     recent_titles: req.recent_titles,
     cast: req.cast,
     cast_names: req.cast_names,
+    ai_habit: req.ai_habit,
     twist,
   };
   const ask = (avoid?: string) =>
@@ -274,6 +287,8 @@ export function finishEvent(
       ? out.default_choice
       : worstChoiceIndex(choices.map((c) => c.effects));
 
+  const aiComment = cleanAiComment(out.ai_comment);
+
   return {
     ok: true,
     model: meta.model,
@@ -289,6 +304,7 @@ export function finishEvent(
       default_choice: defaultChoice,
       fingerprint,
       twist,
+      ...(aiComment ? { ai_comment: aiComment } : {}),
     },
   };
 }
@@ -352,6 +368,7 @@ export async function generateRivalMove(
       world: req.world,
       recent_events: req.recent_events,
       allowed_moves: req.allowed_moves,
+      ...(req.deal ? { deal: { kind: req.deal.kind, region: sanitizeName(req.deal.region, "") } } : {}),
     }),
     format: FORMATS.rival,
     effort: "low",

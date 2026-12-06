@@ -137,6 +137,22 @@ describe("другие эндпоинты", () => {
     expect(res.json()).toMatchObject({ fallback: false, move: "steal_users", intensity: 3 });
   });
 
+  it("rival-move: сделка игрока передаётся в модель, регион очищен", async () => {
+    const { app, calls } = makeApp(() => json({ move: "accept_deal", intensity: 1, headline: "Нейрон продал долю", line: "Забирай, пока я добрый!" }));
+    const res = await post(app, "/v1/rival-move", {
+      era: "corporation",
+      rival: { name: "Нейрон", personality: "aggressive", power: 30 },
+      allowed_moves: ["accept_deal", "playful_threat"],
+      deal: { kind: "buyout", region: "Европа<b>" },
+    });
+    expect(res.json()).toMatchObject({ fallback: false, move: "accept_deal", line: "Забирай, пока я добрый!" });
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain("buyout");
+    expect(user).not.toContain("<b>");
+    const bad = await post(app, "/v1/rival-move", { era: "corporation", rival: { name: "Нейрон", personality: "aggressive" }, deal: { kind: "merge" } });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it("turing: ровно 3 варианта, best_index — самый человечный", async () => {
     const { app } = makeApp(() =>
       json({

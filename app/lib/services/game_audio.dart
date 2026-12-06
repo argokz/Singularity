@@ -4,9 +4,23 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/content/countries.dart';
 import '../core/models.dart';
+import '../core/sim/compute.dart' show throttle;
 
-enum GameCue { event, decision, hit, miss, success, failure }
+/// Короткие звуки. [relay] — «модем» в начале нового мира, [shutdown] —
+/// глухой удар рубильника, [teletype] — джингл срочной новости.
+enum GameCue {
+  event,
+  decision,
+  hit,
+  miss,
+  success,
+  failure,
+  relay,
+  shutdown,
+  teletype,
+}
 
 enum MusicTheme {
   garage,
@@ -41,6 +55,144 @@ MusicTheme musicThemeFor(WorldState? world, MusicTheme previous) {
     Era.corporation => MusicTheme.corporation,
     Era.singularity => MusicTheme.singularity,
   };
+}
+
+/// Громкость слоя «пульс тревоги» поверх темы: тишина до тревоги 45,
+/// плавный рост (smoothstep) до 0.3 к тревоге 80.
+double pressureLayerVolume(double alarm) {
+  if (alarm <= 45) return 0;
+  if (alarm >= 80) return 0.3;
+  final t = (alarm - 45) / 35;
+  return 0.3 * t * t * (3 - 2 * t);
+}
+
+/// «Поплывший звук»: ядро задыхается от нехватки мощности или галлюцинирует.
+bool shouldWobble({required double throttle, required double hallucination}) =>
+    throttle < 0.7 || hallucination > 65;
+
+bool wobbleFor(WorldState w) =>
+    w.isAlive && shouldWobble(throttle: throttle(w), hallucination: w.hallucination);
+
+/// С какого значения рубильник впервые «щёлкает» предупреждением.
+const rubilnikWarnLevel = 75.0;
+
+/// Голоса-писки персонажей: у каждого свой тембр и высота.
+enum BlipVoice {
+  guide('guide'),
+  investor('investor'),
+  journalist('journalist'),
+  cat('cat'),
+  core('core'),
+  coreGlitch('core_glitch'),
+  neutral('neutral');
+
+  const BlipVoice(this.file);
+  final String file;
+
+  /// Сколько вариантов фразы сгенерировано (tool/generate_audio.py).
+  static const variants = 2;
+}
+
+/// Кто говорит → чей писк. Героев кампании узнаём по имени из страны
+/// партии ([castMemberBySpeaker]); ядро — по имени или слову «Ядро», и
+/// его голос портится, когда мораль уходит в минус.
+BlipVoice blipVoiceFor(
+  String speaker, {
+  required Cast cast,
+  String coreName = '',
+  double morality = 0,
+}) {
+  final s = speaker.trim();
+  final lower = s.toLowerCase();
+  final core = coreName.trim();
+  if ((core.isNotEmpty && s == core) ||
+      const {'ядро', 'ии', 'ии-ядро', 'ядро ии'}.contains(lower)) {
+    return morality >= 0 ? BlipVoice.core : BlipVoice.coreGlitch;
+  }
+  // кот — «Кот Байт» или просто «Байт» (но не соперник «Байтовед»)
+  if (lower == 'байт' || lower == 'кот' || lower.startsWith('кот ')) {
+    return BlipVoice.cat;
+  }
+  return switch (castMemberBySpeaker(cast, s)?.role) {
+    'guide' => BlipVoice.guide,
+    'investor' => BlipVoice.investor,
+    'journalist' => BlipVoice.journalist,
+    _ => BlipVoice.neutral,
+  };
+}
+
+/// Файл фразы-писка: вариант выбирается по тексту, чтобы одна и та же
+/// реплика всегда «звучала» одинаково.
+String blipAsset(BlipVoice voice, String text) {
+  var h = 0;
+  for (final c in text.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return 'audio/blip_${voice.file}_${h % BlipVoice.variants}.mp3';
+}
+
+/// Не даёт звуку звучать чаще, чем раз в [gap] (без «спама» писков).
+class CueGate {
+  CueGate(this.gap);
+  final Duration gap;
+  DateTime? _last;
+
+  bool allow(DateTime now) {
+    final last = _last;
+    if (last != null && now.difference(last) < gap) return false;
+    _last = now;
+    return true;
+  }
+}
+
+/// Можно ли дрожать телефоном на манга-ударе: настройка «Вибрация»,
+/// живое приложение на экране, не веб.
+bool impactHapticsAllowed({
+  required bool haptics,
+  required bool playback,
+  required bool foreground,
+  required bool disposed,
+  required bool web,
+}) => haptics && playback && foreground && !disposed && !web;
+
+/// Сигнал рубильника, который мир подал между двумя обновлениями.
+enum RubilnikSignal { warning, shutdown }
+
+/// Следит за миром между обновлениями и замечает моменты рубильника:
+/// запуск протокола (рубильник сдвинулся с нуля — как запись «Мир запустил
+/// Протокол Рубильник» в журнале), первое пересечение [rubilnikWarnLevel],
+/// «последнее предупреждение» и отключение (проигрыш по рубильнику).
+/// Загрузка или новый мир сигналов не дают.
+class RubilnikWatch {
+  WorldState? _world;
+  bool _alive = false;
+  bool _warningUsed = false;
+  bool _warned = false;
+  double _rubilnik = 0;
+
+  RubilnikSignal? update(WorldState? w) {
+    if (w == null) {
+      _world = null;
+      return null;
+    }
+    RubilnikSignal? signal;
+    if (!identical(w, _world)) {
+      _world = w;
+      _warned = w.rubilnik >= rubilnikWarnLevel || w.warningUsed;
+    } else if (_alive && !w.isAlive && w.lossReason == LossReason.shutdown) {
+      signal = RubilnikSignal.shutdown;
+    } else if (w.isAlive &&
+        ((!_warningUsed && w.warningUsed) ||
+            (_rubilnik <= 0 && w.rubilnik > 0) ||
+            (!_warned && w.rubilnik >= rubilnikWarnLevel))) {
+      signal = RubilnikSignal.warning;
+      _warned = _warned || w.rubilnik >= rubilnikWarnLevel || w.warningUsed;
+    }
+    _alive = w.isAlive;
+    _warningUsed = w.warningUsed;
+    _rubilnik = w.rubilnik;
+    return signal;
+  }
 }
 
 /// Two reusable players. Music and effects follow the app lifecycle,
@@ -86,6 +238,30 @@ class GameAudio {
   Future<void> _musicQueue = Future<void>.value();
   Future<void> _effectsQueue = Future<void>.value();
 
+  // Слой «пульс тревоги» поверх темы.
+  AudioPlayer? _layer;
+  bool _layerUnavailable = false;
+  bool _layerLoaded = false;
+  bool _layerPlaying = false;
+  double _layerVolume = 0;
+  double? _layerQueued;
+  double _alarm = 0;
+  Future<void> _layerQueue = Future<void>.value();
+
+  // Голоса-писки.
+  AudioPlayer? _blips;
+  bool _blipsUnavailable = false;
+  Timer? _blipTimer;
+  final _blipGate = CueGate(const Duration(milliseconds: 900));
+  Future<void> _blipsQueue = Future<void>.value();
+
+  // «Поплывший» звук и «оседание» музыки от рубильника.
+  bool _rateUnsupported = false;
+  Timer? _wobbleTimer;
+  int _sinks = 0;
+  final _sinkTimers = <Timer>{};
+  String? _lastNews;
+
   /// Wait for the first gesture, including on a browser that blocks autoplay.
   void activate() {
     if (!enablePlayback || _unlocked || _disposed) return;
@@ -124,7 +300,12 @@ class GameAudio {
     final before = currentTheme;
     _theme = musicThemeFor(world, _theme);
     _planningPause = planningPause;
-    if (before != currentTheme) _updateMusic();
+    _alarm = world != null && world.isAlive ? world.alarm : 0;
+    if (before != currentTheme) {
+      _updateMusic();
+    } else {
+      _updateLayer();
+    }
   }
 
   VoidCallback useTheme(MusicTheme theme) {
@@ -149,7 +330,16 @@ class GameAudio {
   }
 
   bool get _canPlayMusic => !_disposed && _foreground && _musicEnabled;
-  double get _targetVolume => _musicDucks > 0 && _scenes.isEmpty ? 0.12 : 0.29;
+  bool get _ducked => _musicDucks > 0 && _scenes.isEmpty;
+  double get _targetVolume => _sinks > 0 ? 0 : (_ducked ? 0.12 : 0.29);
+
+  /// Громкость слоя «пульс тревоги» сейчас: следует за тревогой, молчит
+  /// без музыки, в фоне и пока музыка «оседает»; под карточкой — тише.
+  double get pressureLayerTarget {
+    if (!_canPlayMusic || _musicUnavailable || _sinks > 0) return 0;
+    final volume = pressureLayerVolume(_alarm) * (_ducked ? 0.5 : 1);
+    return (volume * 100).roundToDouble() / 100;
+  }
 
   void play(GameCue cue, {bool tactile = false}) {
     if (_disposed || !_foreground || !_unlocked) return;
@@ -181,9 +371,39 @@ class GameAudio {
     });
   }
 
+  /// Манга-удар: два средних толчка подряд. Только с включённой
+  /// вибрацией и пока приложение на экране.
+  void impact() {
+    if (!impactHapticsAllowed(
+      haptics: _hapticsEnabled,
+      playback: enablePlayback,
+      foreground: _foreground,
+      disposed: _disposed,
+      web: kIsWeb,
+    )) {
+      return;
+    }
+    unawaited(_doubleThump());
+  }
+
+  Future<void> _doubleThump() async {
+    try {
+      await HapticFeedback.mediumImpact();
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      if (_disposed || !_hapticsEnabled) return;
+      await HapticFeedback.mediumImpact();
+    } on PlatformException {
+      // Haptics are optional on this device.
+    } on MissingPluginException {
+      // Haptics are optional on this platform.
+    }
+  }
+
   Future<void> _vibrate(GameCue cue) async {
     try {
-      if (cue == GameCue.success || cue == GameCue.failure) {
+      if (cue == GameCue.shutdown) {
+        await HapticFeedback.heavyImpact();
+      } else if (cue == GameCue.success || cue == GameCue.failure) {
         await HapticFeedback.lightImpact();
       } else {
         await HapticFeedback.selectionClick();
@@ -196,6 +416,7 @@ class GameAudio {
   }
 
   void _updateMusic() {
+    _updateLayer();
     if (!_unlocked || _disposed || _musicUnavailable) return;
     _musicQueue = _musicQueue.then((_) async {
       if (_disposed || _musicUnavailable) return;
@@ -265,22 +486,184 @@ class GameAudio {
   Future<void> _fadeMusic(AudioPlayer player, double target) async {
     final start = _musicVolume;
     if (start == target) return;
-    const steps = 5;
+    // рубильник: музыка медленно «оседает» вниз
+    final slow = _sinks > 0 && target == 0;
+    final steps = slow ? 14 : 5;
+    final pause = Duration(milliseconds: slow ? 90 : 34);
     for (var i = 1; i <= steps && _canPlayMusic; i++) {
       final volume = start + (target - start) * i / steps;
       await player.setVolume(volume);
       _musicVolume = volume;
-      if (i < steps) {
-        await Future<void>.delayed(const Duration(milliseconds: 34));
-      }
+      if (i < steps) await Future<void>.delayed(pause);
     }
+  }
+
+  void _updateLayer() {
+    if (!_unlocked || _disposed || _layerUnavailable) return;
+    final target = pressureLayerTarget;
+    if (target == _layerQueued) return;
+    _layerQueued = target;
+    _layerQueue = _layerQueue.then((_) async {
+      if (_disposed || _layerUnavailable) return;
+      final goal = pressureLayerTarget;
+      try {
+        if (goal == 0) {
+          final player = _layer;
+          if (player == null || !_layerPlaying) return;
+          await _fadeLayer(player, 0);
+          if (pressureLayerTarget == 0 || _disposed) {
+            await player.pause();
+            _layerPlaying = false;
+          }
+          return;
+        }
+        final player = _layer ??= AudioPlayer();
+        if (!_layerLoaded) {
+          await player.setReleaseMode(ReleaseMode.loop);
+          await player.play(
+            AssetSource('audio/pressure_layer.mp3'),
+            volume: 0,
+            ctx: _audioContext,
+          );
+          _layerLoaded = true;
+          _layerVolume = 0;
+        } else if (!_layerPlaying) {
+          await player.resume();
+        }
+        _layerPlaying = true;
+        await _fadeLayer(player, goal);
+      } catch (error) {
+        _layerUnavailable = true;
+        debugPrint('Singularity pressure layer unavailable: $error');
+      }
+    });
+  }
+
+  Future<void> _fadeLayer(AudioPlayer player, double target) async {
+    final start = _layerVolume;
+    if (start == target) return;
+    final steps = _sinks > 0 ? 12 : 6;
+    for (var i = 1; i <= steps && !_disposed; i++) {
+      final volume = start + (target - start) * i / steps;
+      await player.setVolume(volume);
+      _layerVolume = volume;
+      if (i < steps) await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+  }
+
+  /// «Поплывший звук»: на [length] музыка замедляется до 0.95.
+  /// Где плеер не умеет менять скорость, ничего не происходит.
+  void wobble({Duration length = const Duration(seconds: 2)}) {
+    if (!_unlocked || _disposed || _rateUnsupported || !_canPlayMusic) return;
+    _wobbleTimer?.cancel();
+    _setRate(0.95);
+    _wobbleTimer = Timer(length, () {
+      _wobbleTimer = null;
+      if (_sinks == 0) _setRate(1);
+    });
+  }
+
+  void _setRate(double rate) {
+    if (_disposed || _rateUnsupported) return;
+    _musicQueue = _musicQueue.then((_) async {
+      final player = _music;
+      if (_disposed || _rateUnsupported || player == null) return;
+      // на части платформ смена скорости будит остановленный плеер
+      if (rate != 1 && !_musicPlaying) return;
+      try {
+        await player.setPlaybackRate(rate);
+      } catch (error) {
+        _rateUnsupported = true;
+        debugPrint('Singularity playback rate unsupported: $error');
+      }
+    });
+  }
+
+  /// Рубильник: глухой удар и музыка «оседает» вниз; после отключения —
+  /// надолго, после предупреждения — на пару секунд.
+  void rubilnik(RubilnikSignal signal) {
+    play(GameCue.shutdown, tactile: true);
+    sinkMusic(
+      signal == RubilnikSignal.shutdown
+          ? const Duration(seconds: 5)
+          : const Duration(milliseconds: 1800),
+    );
+  }
+
+  /// Музыка замедляется и медленно затухает, через [hold] возвращается.
+  void sinkMusic(Duration hold) {
+    if (!_unlocked || _disposed) return;
+    _sinks++;
+    _setRate(0.9);
+    _updateMusic();
+    late final Timer timer;
+    timer = Timer(hold, () {
+      _sinkTimers.remove(timer);
+      _sinks--;
+      if (_sinks == 0) _setRate(_wobbleTimer == null ? 1 : 0.95);
+      _updateMusic();
+    });
+    _sinkTimers.add(timer);
+  }
+
+  /// Джингл телетайпа — один раз на каждую срочную новость.
+  void announceNews(String id) {
+    if (id == _lastNews) return;
+    _lastNews = id;
+    play(GameCue.teletype);
+  }
+
+  /// Фраза-писк персонажа: звучит при включённых звуках, не чаще раза
+  /// в 0.9 с; новая фраза сменяет недоигранную.
+  void blip(BlipVoice voice, String text, {Duration delay = Duration.zero}) {
+    if (!_unlocked ||
+        _disposed ||
+        !_foreground ||
+        !_effectsEnabled ||
+        _blipsUnavailable) {
+      return;
+    }
+    if (!_blipGate.allow(DateTime.now())) return;
+    _blipTimer?.cancel();
+    final asset = blipAsset(voice, text);
+    if (delay <= Duration.zero) {
+      _playBlip(asset);
+    } else {
+      _blipTimer = Timer(delay, () => _playBlip(asset));
+    }
+  }
+
+  void _playBlip(String asset) {
+    _blipTimer = null;
+    _blipsQueue = _blipsQueue.then((_) async {
+      if (_disposed || !_foreground || !_effectsEnabled || _blipsUnavailable) {
+        return;
+      }
+      try {
+        final player = _blips ??= AudioPlayer();
+        await player.stop();
+        await player.play(AssetSource(asset), volume: 0.5, ctx: _audioContext);
+      } catch (error) {
+        _blipsUnavailable = true;
+        debugPrint('Singularity voice blips unavailable: $error');
+      }
+    });
   }
 
   void _stopEffects() {
     ++_effectsRevision;
+    _blipTimer?.cancel();
+    _blipTimer = null;
     _effectsQueue = _effectsQueue.then((_) async {
       try {
         await _effects?.stop();
+      } catch (_) {
+        // The audio platform may already have gone away.
+      }
+    });
+    _blipsQueue = _blipsQueue.then((_) async {
+      try {
+        await _blips?.stop();
       } catch (_) {
         // The audio platform may already have gone away.
       }
@@ -302,10 +685,18 @@ class GameAudio {
 
   void dispose() {
     _disposed = true;
+    _blipTimer?.cancel();
+    _wobbleTimer?.cancel();
+    for (final timer in _sinkTimers) {
+      timer.cancel();
+    }
+    _sinkTimers.clear();
     unawaited(_disposePlayer(_voice));
     ++_effectsRevision;
     unawaited(_musicQueue.then((_) => _disposePlayer(_music)));
     unawaited(_effectsQueue.then((_) => _disposePlayer(_effects)));
+    unawaited(_layerQueue.then((_) => _disposePlayer(_layer)));
+    unawaited(_blipsQueue.then((_) => _disposePlayer(_blips)));
   }
 
   Future<void> _disposePlayer(AudioPlayer? player) async {
