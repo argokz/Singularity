@@ -144,7 +144,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen> {
                 MangaButton('ЗАБРАТЬ РЕЗУЛЬТАТ',
                     expand: true, onPressed: () => Navigator.of(context).pop(quality)),
               ] else
-                const Text('Тапай светящиеся нейроны. Промахи снижают качество.',
+                const Text('Нажимайте на светящиеся нейроны. Промахи снижают качество.',
                     style: TextStyle(color: Manga.paper)),
             ],
           ),

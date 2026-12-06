@@ -2,6 +2,7 @@ import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/sim/compute.dart';
 import '../../game/world_map.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -129,10 +130,24 @@ class _MapTabState extends State<MapTab> {
                   left: BorderSide(color: Manga.pulse, width: 3),
                   bottom: BorderSide(color: Manga.ink, width: 1),
                 ),
+                dense: true,
                 title: Text(region.name, style: Manga.title(16)),
                 subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: _ControlBar(world: world, region: region),
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _ControlBar(world: world, region: region),
+                    const SizedBox(height: 3),
+                    Text(
+                      region.closed
+                          ? '👁 след ${region.trace.round()}% · ЦЕНЗУРА'
+                          : '👁 след ${region.trace.round()}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: region.trace >= 50 ? Manga.danger : Manga.muted,
+                      ),
+                    ),
+                  ]),
                 ),
                 trailing: Text(
                   '${region.control.round()}%',
@@ -327,16 +342,32 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               Text(
                 'Власти $stance · регулирование ${region.regulation.round()}/100',
               ),
+              Text(
+                '📱 ${phonesOf(region)} · 🖥 ${serversOf(region)} · 🏭 ${region.datacenters} → ⚡ ${regionFlops(region).round()} FLOPS',
+              ),
+              Text(
+                region.closed
+                    ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше'
+                    : '👁 След ${region.trace.round()}% (на 50% — цензура, на 100% — зачистка)',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: region.trace >= 50 ? Manga.danger : Manga.ink,
+                ),
+              ),
               if (region.id == world.regions.first.id)
                 Text('Штаб: ${world.startCity}'),
               const SizedBox(height: 8),
               for (final agent in missions)
                 Text(
-                  '${agent.name} · осталось ${agent.mission!.endTick - world.tick} тик.',
+                  '${agent.name} · осталось ${agent.mission!.endTick - world.tick} дн.',
                 ),
               const SizedBox(height: 16),
               MangaButton(
-                available ? 'ОТПРАВИТЬ АГЕНТА' : 'НЕТ СВОБОДНЫХ АГЕНТОВ',
+                available
+                    ? 'ОТПРАВИТЬ АГЕНТА'
+                    : (world.activeAgents.isEmpty
+                        ? 'СНАЧАЛА НАЙМИТЕ АГЕНТА'
+                        : 'ВСЕ АГЕНТЫ ЗАНЯТЫ'),
                 expand: true,
                 onPressed: available
                     ? () => Navigator.of(sheet).pop(true)

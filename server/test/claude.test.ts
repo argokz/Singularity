@@ -34,6 +34,33 @@ describe("Claude.structured: параметры запроса", () => {
   });
 });
 
+describe("Claude: модели по видам запросов", () => {
+  it("вид запроса выбирает свою модель, остальные — модель по умолчанию", async () => {
+    const { claude, calls } = fakeClaude(() => json(good), "claude-opus-5-5", { agent_bio: "claude-sonnet-5-5" });
+    await claude.structured({ ...req, kind: "agent_bio" });
+    await claude.structured({ ...req, kind: "event" });
+    expect(calls[0]!.params.model).toBe("claude-sonnet-5-5");
+    expect(calls[1]!.params.model).toBe("claude-opus-5-5");
+  });
+
+  it("Haiku: без серверного fallback (параметр не поддерживается)", async () => {
+    const { claude, calls } = fakeClaude(() => json(good), "claude-opus-5-5", { turing: "claude-haiku-5-5" });
+    const res = await claude.structured({ ...req, kind: "turing" });
+    expect(res.ok).toBe(true);
+    expect(calls[0]!.params.model).toBe("claude-haiku-5-5");
+    expect("fallbacks" in calls[0]!.params).toBe(false);
+    expect("betas" in calls[0]!.params).toBe(false);
+  });
+
+  it("учёт токенов вызывается с видом и моделью", async () => {
+    const seen: unknown[] = [];
+    const { claude } = fakeClaude(() => json(good), "claude-opus-5-5", {}, (u) => seen.push(u));
+    await claude.structured({ ...req, kind: "contact" });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ kind: "contact" });
+  });
+});
+
 describe("Claude.structured: отказы и ошибки → fallback", () => {
   it("stop_reason refusal → reason refusal", async () => {
     const { claude } = fakeClaude(() => message([], "refusal"));
@@ -106,5 +133,17 @@ describe("серверный fallback", () => {
     expect(res.ok).toBe(true);
     expect(calls).toHaveLength(2);
     expect(calls[1]!.params.messages.at(-1)!.role).toBe("assistant");
+  });
+});
+
+describe("classifyError: редкие коды API", () => {
+  it("408 → timeout, 409 → перегрузка, 413/422 → ошибка конфигурации", async () => {
+    const { classifyError } = await import("../src/claude.js");
+    const Anthropic = (await import("@anthropic-ai/sdk")).default;
+    const mk = (status: number) => Anthropic.APIError.generate(status, { error: { message: "x" } }, "x", new Headers());
+    expect(classifyError(mk(408)).reason).toBe("timeout");
+    expect(classifyError(mk(409))).toMatchObject({ reason: "upstream_overloaded", status: 503 });
+    expect(classifyError(mk(413))).toMatchObject({ reason: "upstream_error", status: 502 });
+    expect(classifyError(mk(422))).toMatchObject({ reason: "upstream_error", status: 502 });
   });
 });

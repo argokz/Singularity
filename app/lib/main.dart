@@ -4,6 +4,8 @@ import 'core/models.dart';
 import 'game/game_controller.dart';
 import 'ui/manga.dart';
 import 'ui/screens/finale_screen.dart';
+import 'ui/screens/daily_screen.dart';
+import 'ui/screens/hub_screen.dart';
 import 'ui/screens/menu_screen.dart';
 import 'ui/screens/run_screen.dart';
 
@@ -95,7 +97,10 @@ class _Root extends StatelessWidget {
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
     final w = game.world;
-    if (w == null) return const MenuScreen();
+    if (w == null) {
+      if (game.dailyOpen) return const DailyScreen();
+      return game.hub != null ? const HubScreen() : const MenuScreen();
+    }
     if (w.status != RunStatus.alive) return const FinaleScreen();
     return const RunScreen();
   }

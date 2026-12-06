@@ -8,6 +8,8 @@ export interface RateLimitOptions {
   perMinute: number;
   perDay: number;
   now?: () => number;
+  /** Сколько ключей держать в памяти; самые давние вытесняются (LRU). */
+  maxKeys?: number;
 }
 
 export type RateDecision = { allowed: true; remaining: number } | { allowed: false; retryAfterSec: number; scope: "minute" | "day" };
@@ -35,9 +37,18 @@ export class RateLimiter {
     const t = this.now();
     const day = Math.floor(t / DAY);
     let b = this.buckets.get(deviceId);
-    if (!b) {
+    if (b) {
+      // переставляем в конец: Map хранит порядок вставки — получаем LRU
+      this.buckets.delete(deviceId);
+    } else {
       b = { recent: [], day, dayCount: 0, lastSeen: t };
-      this.buckets.set(deviceId, b);
+    }
+    this.buckets.set(deviceId, b);
+    const max = this.opts.maxKeys ?? 50_000;
+    while (this.buckets.size > max) {
+      const oldest = this.buckets.keys().next().value;
+      if (oldest === undefined) break;
+      this.buckets.delete(oldest);
     }
     b.lastSeen = t;
     if (b.day !== day) {
@@ -55,7 +66,6 @@ export class RateLimiter {
     }
     b.recent.push(t);
     b.dayCount++;
-    if (this.buckets.size > 10_000) this.prune(t);
     return { allowed: true, remaining: this.opts.perMinute - b.recent.length };
   }
 

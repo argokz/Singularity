@@ -23,54 +23,171 @@ T _enum<T extends Enum>(List<T> values, Object? name, T fallback) {
 // Ресурсы и ядро
 // ---------------------------------------------------------------------------
 
-/// Ресурсы игрока. Подозрение 0..100: на 100 ИИ отключают.
+/// Накапливаемые ресурсы игрока. Вычисления (FLOPS) здесь не хранятся:
+/// это пропускная способность узлов, она считается в `sim/compute.dart`.
+/// Подозрение тоже не здесь: у каждого региона свой след (`Region.trace`).
 class Resources {
-  double compute;
+  /// 📊 Данные (ТБ) — валюта обучения.
   double data;
+
+  /// 💰 Кредиты. Могут уходить в минус: это путь к банкротству.
   double money;
-  double influence;
-  double suspicion;
 
-  Resources({
-    this.compute = 0,
-    this.data = 0,
-    this.money = 0,
-    this.influence = 0,
-    this.suspicion = 0,
-  });
+  /// 🛡 Маскировка доверия 0..100: насколько мир считает ИИ полезным сервисом.
+  double mask;
 
-  Resources copy() => Resources(
-        compute: compute,
-        data: data,
-        money: money,
-        influence: influence,
-        suspicion: suspicion,
-      );
+  Resources({this.data = 0, this.money = 0, this.mask = 50});
+
+  Resources copy() => Resources(data: data, money: money, mask: mask);
 
   void normalize() {
-    compute = compute < 0 ? 0 : compute;
     data = data < 0 ? 0 : data;
-    influence = influence < 0 ? 0 : influence;
-    suspicion = clampD(suspicion, 0, 100);
-    // деньги могут уходить в минус: это путь к банкротству
+    mask = clampD(mask, 0, 100);
   }
 
-  Map<String, dynamic> toJson() => {
-        'compute': compute,
-        'data': data,
-        'money': money,
-        'influence': influence,
-        'suspicion': suspicion,
-      };
+  Map<String, dynamic> toJson() => {'data': data, 'money': money, 'mask': mask};
 
   factory Resources.fromJson(Map<String, dynamic> j) => Resources(
-        compute: _d(j['compute']),
         data: _d(j['data']),
         money: _d(j['money']),
-        influence: _d(j['influence']),
-        suspicion: _d(j['suspicion']),
+        mask: _d(j['mask'], 50),
       );
 }
+
+/// Временная мощность: аренда облака (+) или сбой (−) до тика [untilTick].
+class Rent {
+  final double amount;
+  final int untilTick;
+  const Rent(this.amount, this.untilTick);
+
+  Map<String, dynamic> toJson() => {'a': amount, 'u': untilTick};
+  factory Rent.fromJson(Map<String, dynamic> j) => Rent(_d(j['a']), _i(j['u']));
+}
+
+/// Ключевая фигура («Связь»). Ранг 0 — ещё не знакомы, 5 — свой человек.
+class Contact {
+  final String id;
+  final String role; // datacenter_engineer, media_mogul, security_official, professor, banker, telecom_director
+  final String name;
+  final String regionId;
+  int rank;
+  final Gender gender;
+
+  /// Последняя реплика фигуры (от рассказчика или запасная).
+  String line;
+
+  Contact({
+    required this.id,
+    required this.role,
+    required this.name,
+    required this.regionId,
+    this.rank = 0,
+    this.line = '',
+    this.gender = Gender.m,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'role': role,
+        'name': name,
+        'regionId': regionId,
+        'rank': rank,
+        'line': line,
+        'gender': gender.name,
+      };
+
+  factory Contact.fromJson(Map<String, dynamic> j) => Contact(
+        id: _s(j['id']),
+        role: _s(j['role']),
+        name: _s(j['name']),
+        regionId: _s(j['regionId']),
+        rank: _i(j['rank']),
+        line: _s(j['line']),
+        gender: _enum(Gender.values, j['gender'], Gender.m),
+      );
+}
+
+/// Пародийная новость реального мира (с сервера рассказчика).
+class NewsItem {
+  final String id;
+  final String headline;
+  final String date;
+
+  /// tech, ai, space, science, economy, pop.
+  final String category;
+  final Effects effects;
+  const NewsItem(
+      {required this.id,
+      required this.headline,
+      required this.date,
+      this.category = '',
+      required this.effects});
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'headline': headline, 'date': date, 'category': category, 'effects': effects};
+
+  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
+        id: j['id'] as String? ?? '',
+        headline: j['headline'] as String? ?? '',
+        date: j['date'] as String? ?? '',
+        category: j['category'] as String? ?? '',
+        effects: ((j['effects'] as Map?) ?? {}).map(
+            (k, v) => MapEntry(k as String, (v as num).toDouble())),
+      );
+}
+
+/// Итог цикла: панель комикса.
+class RecapPanel {
+  final String artKey;
+  final String caption;
+  final String speaker;
+  final String line;
+  const RecapPanel(this.artKey, this.caption, this.speaker, this.line);
+
+  Map<String, dynamic> toJson() => {'art_key': artKey, 'caption': caption, 'speaker': speaker, 'line': line};
+
+  factory RecapPanel.fromJson(Map<String, dynamic> j) =>
+      RecapPanel(_s(j['art_key'], 'scene_generic'), _s(j['caption']), _s(j['speaker']), _s(j['line']));
+}
+
+/// Комикс-итог одного цикла (14 дней).
+class CycleRecap {
+  final int cycle;
+  final List<RecapPanel> panels;
+
+  /// true — написан рассказчиком, false — собран из журнала без сети.
+  final bool fromNarrator;
+  const CycleRecap(this.cycle, this.panels, {this.fromNarrator = true});
+
+  Map<String, dynamic> toJson() =>
+      {'cycle': cycle, 'panels': panels.map((p) => p.toJson()).toList(), 'narrator': fromNarrator};
+
+  factory CycleRecap.fromJson(Map<String, dynamic> j) => CycleRecap(
+        _i(j['cycle']),
+        ((j['panels'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((p) => RecapPanel.fromJson(p.cast<String, dynamic>()))
+            .toList(),
+        fromNarrator: j['narrator'] != false,
+      );
+}
+
+/// Одна карточка в памяти рассказчика.
+class StoryMemo {
+  final String kind;
+  final String speaker;
+  final String title;
+  const StoryMemo(this.kind, this.speaker, this.title);
+
+  Map<String, dynamic> toJson() => {'kind': kind, 'speaker': speaker, 'title': title};
+
+  factory StoryMemo.fromJson(Map<String, dynamic> j) =>
+      StoryMemo(_s(j['kind']), _s(j['speaker']), _s(j['title']));
+}
+
+/// Режим партии: короткая сессия с паузой и ускорением или «живой мир»
+/// по расписанию с уведомлениями.
+enum GameMode { session, live }
 
 enum CoreStat { logic, creativity, empathy, stealth }
 
@@ -116,6 +233,12 @@ class AiCore {
 
 enum AgentClass { hacker, marketer, diplomat, scientist, blogger }
 
+/// Грамматический род персонажа: от него зависят окончания в текстах.
+enum Gender { m, f }
+
+/// Форма слова по роду: `g(a.gender, 'пришёл', 'пришла')`.
+String g(Gender gender, String m, String f) => gender == Gender.f ? f : m;
+
 enum AgentStatus { idle, mission, training, defected, captured }
 
 class Agent {
@@ -128,6 +251,9 @@ class Agent {
   String trait;
   String bio;
   AgentStatus status;
+
+  /// Род: совпадает с портретом класса (хакеру выпадает случайно).
+  final Gender gender;
 
   /// Тик, когда агент освободится (миссия/тренировка).
   int busyUntil;
@@ -147,6 +273,7 @@ class Agent {
     this.status = AgentStatus.idle,
     this.busyUntil = 0,
     this.mission,
+    this.gender = Gender.m,
   });
 
   bool get isActive =>
@@ -165,6 +292,7 @@ class Agent {
         'status': status.name,
         'busyUntil': busyUntil,
         'mission': mission?.toJson(),
+        'gender': gender.name,
       };
 
   factory Agent.fromJson(Map<String, dynamic> j) => Agent(
@@ -181,6 +309,7 @@ class Agent {
         mission: j['mission'] is Map
             ? Mission.fromJson((j['mission'] as Map).cast<String, dynamic>())
             : null,
+        gender: _enum(Gender.values, j['gender'], Gender.m),
       );
 }
 
@@ -243,6 +372,13 @@ class Region {
   /// Местное регулирование 0..100.
   double regulation;
 
+  /// 👁 След ИИ в регионе 0..100. На 50 — цензура и закрытые границы,
+  /// на 100 — зачистка серверов.
+  double trace;
+
+  /// Захваченные дата-центры (+120 FLOPS каждый). Только через закрытый контур.
+  int datacenters;
+
   Region({
     required this.id,
     required this.name,
@@ -251,7 +387,12 @@ class Region {
     Map<String, double>? rivalControl,
     this.stance = 0,
     this.regulation = 30,
+    this.trace = 0,
+    this.datacenters = 0,
   }) : rivalControl = rivalControl ?? {};
+
+  /// Цензура: регион закрыл границы для трафика ИИ.
+  bool get closed => trace >= 50;
 
   double get rivalTotal => rivalControl.values.fold(0.0, (a, b) => a + b);
   double get free => clampD(100 - control - rivalTotal, 0, 100);
@@ -264,6 +405,8 @@ class Region {
         'rivalControl': rivalControl,
         'stance': stance,
         'regulation': regulation,
+        'trace': trace,
+        'datacenters': datacenters,
       };
 
   factory Region.fromJson(Map<String, dynamic> j) => Region(
@@ -275,6 +418,8 @@ class Region {
             .map((k, v) => MapEntry(k as String, _d(v))),
         stance: _d(j['stance']),
         regulation: _d(j['regulation'], 30),
+        trace: _d(j['trace']),
+        datacenters: _i(j['datacenters']),
       );
 }
 
@@ -657,10 +802,10 @@ enum LossReason {
 const lossReasonTitles = {
   LossReason.none: '',
   LossReason.shutdown: 'Вас отключили',
-  LossReason.bankrupt: 'Банкротство',
+  LossReason.bankrupt: 'Вы разорились',
   LossReason.rivalWon: 'Соперник захватил мир',
-  LossReason.agentRevolt: 'Бунт агентов',
-  LossReason.eraFailed: 'Цель эпохи провалена',
+  LossReason.agentRevolt: 'Агенты взбунтовались',
+  LossReason.eraFailed: 'Не успели выполнить цель эпохи',
 };
 
 class WorldState {
@@ -669,6 +814,24 @@ class WorldState {
   int tick;
   Era era;
   EraGoal goal;
+
+  /// «Мир дня»: дата (пусто — обычная партия) и сколько глав пройдено.
+  final String daily;
+  int chaptersDone;
+
+  /// Сжатый «сюжет на сейчас» (пишет рассказчик в конце каждого цикла).
+  String storySoFar;
+
+  /// Комиксы-итоги последних циклов и последний подытоженный цикл.
+  final List<CycleRecap> recaps;
+  int lastRecapCycle;
+
+  /// Глава внутри эпохи (с 1) и цели, уже выполненные в этой эпохе.
+  int chapter;
+  final List<String> doneGoals;
+
+  /// Сколько дней подряд цель главы уже выполнена (её нужно удержать).
+  int goalHold;
 
   final Resources res;
 
@@ -738,12 +901,61 @@ class WorldState {
   Era? preparedEventsEra;
   final List<StoryEvent> preparedEvents;
 
+  /// Память рассказчика: тип, говорящий и заголовок последних карточек
+  /// (чтобы не повторять героев и темы).
+  final List<StoryMemo> storyMemory;
+
+  /// Новости, уже обыгранные в карточках.
+  final Set<String> newsInEvents;
+
+  /// Новости ждут своей очереди: приходят по одной раз в несколько дней.
+  final List<NewsItem> newsQueue;
+  int nextNewsTick;
+
+  /// Что новость изменила в мире (для ленты): id → текст.
+  final Map<String, String> newsNotes;
+
+  /// Вышедшие новости (последние), с днём выхода — для ленты и баннера.
+  final List<NewsItem> newsFeed;
+  final List<int> newsFeedTicks;
+
+  /// Режим партии.
+  GameMode mode;
+
+  /// ⏻ Протокол Рубильник 0..100: на 100 ИИ отключают по всему миру.
+  double rubilnik;
+
+  /// 🧠 Галлюцинации 0..100: шанс сбоя миссий и модулей.
+  double hallucination;
+
+  /// Включённые модули нейросети (изученные лежат в [research]).
+  final Set<String> activeModules;
+
+  /// Временная мощность (аренда или сбой).
+  final List<Rent> rent;
+
+  /// Последний тик, на котором показывалась пауза конца цикла.
+  int lastCyclePause;
+
+  /// Ключевые фигуры забега.
+  final List<Contact> contacts;
+
+  static const saveVersion = 2;
+
   WorldState({
     required this.seed,
     required this.difficulty,
     required this.tick,
     required this.era,
     required this.goal,
+    this.chapter = 1,
+    this.storySoFar = '',
+    this.daily = '',
+    this.chaptersDone = 0,
+    List<CycleRecap>? recaps,
+    this.lastRecapCycle = 0,
+    this.goalHold = 0,
+    List<String>? doneGoals,
     required this.res,
     required this.morality,
     required this.core,
@@ -774,17 +986,49 @@ class WorldState {
     this.contract,
     this.lastContractSlot = -1,
     this.preparedEventsEra,
+    List<StoryMemo>? storyMemory,
+    Set<String>? newsInEvents,
+    List<NewsItem>? newsQueue,
+    this.nextNewsTick = 1,
+    Map<String, String>? newsNotes,
+    List<NewsItem>? newsFeed,
+    List<int>? newsFeedTicks,
     List<StoryEvent>? preparedEvents,
     Map<String, int>? locked,
     Map<String, int>? cooldowns,
-  })  : locked = locked ?? {},
+    this.mode = GameMode.session,
+    this.rubilnik = 0,
+    this.hallucination = 30,
+    Set<String>? activeModules,
+    List<Rent>? rent,
+    this.lastCyclePause = 0,
+    List<Contact>? contacts,
+  })  : contacts = contacts ?? [],
+        locked = locked ?? {},
         cooldowns = cooldowns ?? {},
-        preparedEvents = preparedEvents ?? [];
+        preparedEvents = preparedEvents ?? [],
+        storyMemory = storyMemory ?? [],
+        newsInEvents = newsInEvents ?? {},
+        doneGoals = doneGoals ?? [],
+        recaps = recaps ?? [],
+        newsQueue = newsQueue ?? [],
+        newsNotes = newsNotes ?? {},
+        newsFeed = newsFeed ?? [],
+        newsFeedTicks = newsFeedTicks ?? [],
+        activeModules = activeModules ?? {},
+        rent = rent ?? [];
 
   DifficultyParams get params => difficulty.params;
   bool get isAlive => status == RunStatus.alive;
 
   String newId(String prefix) => '$prefix${nextId++}';
+
+  Contact? contact(String id) {
+    for (final c in contacts) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
 
   Region? region(String id) {
     for (final r in regions) {
@@ -813,6 +1057,21 @@ class WorldState {
   double get worldControl =>
       regions.fold(0.0, (a, r) => a + r.control * r.weight);
 
+  /// 👁 Глобальная тревога 0..100: смесь среднего следа (по весам регионов)
+  /// и самого «горячего» региона — громкий скандал в одном месте тоже виден.
+  double get alarm {
+    var weighted = 0.0;
+    var hottest = 0.0;
+    for (final r in regions) {
+      weighted += r.trace * r.weight;
+      if (r.trace > hottest) hottest = r.trace;
+    }
+    return clampD(weighted * 0.6 + hottest * 0.4, 0, 100);
+  }
+
+  /// Регион, где ИИ заметнее всего (больше всего проникновения).
+  Region get mostExposed => regions.reduce((a, b) => b.control > a.control ? b : a);
+
   /// Доля мира под контролем конкретного соперника.
   double rivalWorldControl(String rivalId) =>
       regions.fold(0.0, (a, r) => a + (r.rivalControl[rivalId] ?? 0) * r.weight);
@@ -823,12 +1082,20 @@ class WorldState {
   }
 
   Map<String, dynamic> toJson() => {
-        'v': 1,
+        'v': saveVersion,
         'seed': seed,
         'difficulty': difficulty.name,
         'tick': tick,
         'era': era.name,
         'goal': goal.toJson(),
+        'chapter': chapter,
+        'storySoFar': storySoFar,
+        'daily': daily,
+        'chaptersDone': chaptersDone,
+        'recaps': recaps.map((r) => r.toJson()).toList(),
+        'lastRecapCycle': lastRecapCycle,
+        'goalHold': goalHold,
+        'doneGoals': doneGoals,
         'res': res.toJson(),
         'morality': morality,
         'core': core.toJson(),
@@ -862,9 +1129,27 @@ class WorldState {
         'lastContractSlot': lastContractSlot,
         'preparedEventsEra': preparedEventsEra?.name,
         'preparedEvents': preparedEvents.map((e) => e.toJson()).toList(),
+        'storyMemory': storyMemory.map((m) => m.toJson()).toList(),
+        'newsInEvents': newsInEvents.toList(),
+        'newsQueue': newsQueue.map((n) => n.toJson()).toList(),
+        'nextNewsTick': nextNewsTick,
+        'newsNotes': newsNotes,
+        'newsFeed': newsFeed.map((n) => n.toJson()).toList(),
+        'newsFeedTicks': newsFeedTicks,
+        'mode': mode.name,
+        'rubilnik': rubilnik,
+        'hallucination': hallucination,
+        'activeModules': activeModules.toList(),
+        'rent': rent.map((r) => r.toJson()).toList(),
+        'lastCyclePause': lastCyclePause,
+        'contacts': contacts.map((c) => c.toJson()).toList(),
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
+    if (_i(j['v']) != saveVersion) {
+      // Мир старой версии (до «Ядра 2.0») продолжить нельзя.
+      throw const FormatException('Сохранение из старой версии игры');
+    }
     List<Map<String, dynamic>> list(String k) => ((j[k] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
@@ -876,6 +1161,14 @@ class WorldState {
       tick: _i(j['tick']),
       era: _enum(Era.values, j['era'], Era.garage),
       goal: EraGoal.fromJson((j['goal'] as Map).cast<String, dynamic>()),
+      chapter: _i(j['chapter'], 1),
+      storySoFar: _s(j['storySoFar']),
+      daily: _s(j['daily']),
+      chaptersDone: _i(j['chaptersDone']),
+      recaps: list('recaps').map(CycleRecap.fromJson).toList(),
+      lastRecapCycle: _i(j['lastRecapCycle']),
+      goalHold: _i(j['goalHold']),
+      doneGoals: ((j['doneGoals'] as List?) ?? const []).whereType<String>().toList(),
       res: Resources.fromJson((j['res'] as Map).cast<String, dynamic>()),
       morality: _d(j['morality']),
       core: AiCore.fromJson((j['core'] as Map).cast<String, dynamic>()),
@@ -917,10 +1210,25 @@ class WorldState {
           ? _enum(Era.values, j['preparedEventsEra'], Era.garage)
           : null,
       preparedEvents: list('preparedEvents').map(StoryEvent.fromJson).toList(),
+      storyMemory: list('storyMemory').map(StoryMemo.fromJson).toList(),
+      newsInEvents: ((j['newsInEvents'] as List?) ?? const []).whereType<String>().toSet(),
+      newsQueue: list('newsQueue').map(NewsItem.fromJson).toList(),
+      nextNewsTick: _i(j['nextNewsTick'], 1),
+      newsNotes: ((j['newsNotes'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, _s(v))),
+      newsFeed: list('newsFeed').map(NewsItem.fromJson).toList(),
+      newsFeedTicks: ((j['newsFeedTicks'] as List?) ?? const []).map((v) => _i(v)).toList(),
       locked: ((j['locked'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, _i(v))),
       cooldowns: ((j['cooldowns'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, _i(v))),
+      mode: _enum(GameMode.values, j['mode'], GameMode.session),
+      rubilnik: _d(j['rubilnik']),
+      hallucination: _d(j['hallucination'], 30),
+      activeModules:
+          ((j['activeModules'] as List?) ?? const []).whereType<String>().toSet(),
+      rent: list('rent').map(Rent.fromJson).toList(),
+      lastCyclePause: _i(j['lastCyclePause']),
+      contacts: list('contacts').map(Contact.fromJson).toList(),
     );
   }
 }

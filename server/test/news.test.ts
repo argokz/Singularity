@@ -1,7 +1,8 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { NewsStore } from "../src/db.js";
 import { forbiddenTopic, newsId, prepareNews, realPersonName } from "../src/news/filter.js";
-import { refreshNews } from "../src/news/refresh.js";
+import { refreshNews, startNewsScheduler } from "../src/news/refresh.js";
 import { TASK_NEWS_PARODY, TASK_NEWS_RESEARCH } from "../src/prompts.js";
 import { fakeClaude, json, message } from "./helpers.js";
 
@@ -149,3 +150,44 @@ describe("refreshNews (SDK замокан)", () => {
     expect(store.latest().items.map((n) => n.id)).toEqual(["news-old"]);
   });
 });
+
+describe("планировщик новостей: повтор после сбоя", () => {
+  let store: NewsStore | undefined;
+  afterEach(() => store?.close());
+  const quiet = { info: () => {}, warn: () => {} };
+  const until = async (cond: () => boolean) => {
+    for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
+  };
+
+  it("сбой → повтор через паузу → лента обновлена", async () => {
+    store = new NewsStore(":memory:");
+    let researchCalls = 0;
+    const { claude } = fakeClaude((p) => {
+      if (p.tools?.length) {
+        researchCalls++;
+        if (researchCalls === 1) return message([], "refusal");
+        return message("2026-12-02 | ИИ | Компания показала новую модель.");
+      }
+      return json({ items: [item("МетаКнига научила ИИ шутить про понедельники", { category: "ai", effects: { ...fx, hype: 6 } })] });
+    });
+    const stop = startNewsScheduler({ claude, store, model: "m" }, quiet, { retryDelaysMs: [10, 10] });
+    await until(() => store!.latest().items.length > 0);
+    stop();
+    expect(researchCalls).toBe(2);
+    expect(store.latest().items).toHaveLength(1);
+  });
+
+  it("ошибка ключа не повторяется", async () => {
+    store = new NewsStore(":memory:");
+    let calls = 0;
+    const { claude } = fakeClaude(() => {
+      calls++;
+      throw new Anthropic.AuthenticationError(401, { error: { message: "bad key" } }, "bad key", new Headers());
+    });
+    const stop = startNewsScheduler({ claude, store, model: "m" }, quiet, { retryDelaysMs: [5, 5, 5] });
+    await new Promise((r) => setTimeout(r, 60));
+    stop();
+    expect(calls).toBe(1);
+  });
+});
+

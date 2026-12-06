@@ -4,9 +4,9 @@ const campaignFlag = 'campaign_v1';
 
 String campaignChapter(Era era) => switch (era) {
   Era.garage => 'Первый пользователь',
-  Era.startup => 'Цена роста',
-  Era.corporation => 'Право голоса',
-  Era.singularity => 'Кому принадлежит завтра',
+  Era.startup => 'Деньги и обещания',
+  Era.corporation => 'Ошибка в одной строке',
+  Era.singularity => 'Кто нажимает «Стоп»',
 };
 
 String _verdictFlag(Era era) => 'campaign_verdict_${era.name}';
@@ -19,20 +19,17 @@ String? campaignBrief(WorldState w) {
   if (!w.flags.containsKey(campaignFlag)) return null;
   if (!awaitingCampaignDecision(w)) {
     return switch (w.era) {
-      Era.garage => 'Первый пилот запущен. Его условия вспомнят на переговорах об инвестициях.',
-      Era.startup =>
-        'Договор подписан. Команда теперь отвечает за обещания перед городами.',
-      Era.corporation => 'Порядок пересмотра утверждён. Он станет частью последнего голосования.',
-      Era.singularity =>
-        'Хартия принята. Осталось выполнить стратегическую цель.',
+      Era.garage => 'Первый пилот запущен. Инвесторы ещё вспомнят его условия.',
+      Era.startup => 'Договор подписан. Теперь вы отвечаете за обещания городам.',
+      Era.corporation => 'Решено, кто проверяет ваши ошибки. Это всплывёт в финале.',
+      Era.singularity => 'Правила для городов приняты. Осталось выполнить цель эпохи.',
     };
   }
   return switch (w.era) {
-    Era.garage => 'Ирина Ланская предлагает первый городской пилот. Решите, что получите вы и что получит город.',
-    Era.startup => 'Фонд готов дать ресурсы на расширение. Ирина вернётся с условиями первого пилота.',
-    Era.corporation => 'Крупный город оспорил рекомендацию ИИ. Предстоит решить, кто сможет её пересмотреть.',
-    Era.singularity =>
-      'Города ждут хартию. Её текст зависит от всего, что вы обещали раньше.',
+    Era.garage => 'Ирина Ланская из автобусного кооператива зовёт в первый пилот. Что вы попросите взамен?',
+    Era.startup => 'Инвестор Марк Седов даёт деньги, но хочет условий.',
+    Era.corporation => 'Город не согласен с советом ИИ. Кто имеет право проверить ошибку?',
+    Era.singularity => 'Города просят общие правила. В них войдёт всё, что вы обещали раньше.',
   };
 }
 
@@ -68,13 +65,14 @@ StoryEvent? campaignEvent(WorldState w) {
       'Договор на салфетке',
       'Ирина Ланская',
       'scene_garage',
-      'Ирина приносит жалобы на автобусное расписание. Кооператив готов испытать твой прогноз. '
-          'Через четыре хода Ирине нужен результат первого задания агента.',
+      'Ирина из автобусного кооператива принесла жалобы: автобусы опаздывают. '
+          'Кооператив готов испытать твой прогноз маршрутов. '
+          'Через две недели Ирине нужен результат: любое успешное задание агента.',
       [
         decide(
           'Дать жителям право проверять пилот',
           'pilot_open',
-          {'compute': -6, 'data': 9, 'morality': 10, 'public_trust_ai': 4},
+          {'money': -4, 'data': 9, 'morality': 10, 'public_trust_ai': 4},
           echo: 'Первые исправления жителей попали в модель.',
           delayed: {'data': 5},
         ),
@@ -97,28 +95,29 @@ StoryEvent? campaignEvent(WorldState w) {
       'Марк Седов',
       'scene_office',
       '${w.flags.containsKey('campaign_pilot_open')
-              ? 'Ирина принесла отзывы жителей, которых ты допустил к проверке.'
+              ? 'Ирина принесла отзывы жителей, которые проверяли пилот.'
               : w.flags.containsKey('campaign_pilot_exclusive')
               ? 'Ирина напомнила, что соседнему району всё ещё нужен доступ к прогнозу.'
               : 'Ирина принесла результаты ограниченного испытания.'} '
-          'Инвестор Марк предлагает расширить сервис. Он просит либо ждать общего согласия городов, либо сразу подписать договор от имени всей сети. Через шесть ходов ему нужен выполненный контракт фракции.',
+          'Инвестор Марк хочет расширить сервис: договариваться с каждым городом отдельно или подписать один договор за всех сразу. '
+          'Через три недели ему нужен любой выполненный контракт из ленты.',
       [
         decide(
-          'Привлекать города по отдельным соглашениям',
+          'Договориться с каждым городом',
           'growth_cities',
-          {'compute': -5, 'influence': 8, 'morality': 10, 'public_trust_ai': 4},
+          {'money': -4, 'influence': 8, 'morality': 10, 'public_trust_ai': 4},
           echo: 'Города обменялись результатами первых запусков.',
           delayed: {'influence': 6},
         ),
         decide(
-          'Обменять централизованный договор на аванс',
+          'Один договор за всех — и аванс',
           'growth_fund',
           {'money': 15, 'influence': 6, 'morality': -10, 'suspicion': 5},
           echo: 'Фонд потребовал объяснить, кому обещан приоритет.',
           delayed: {'money': -7, 'suspicion': 3},
         ),
         decide(
-          'Заключить малую сделку и сохранить право отказа',
+          'Малая сделка с правом отказа',
           'growth_limited',
           {'money': 7, 'data': 5, 'suspicion': -2},
         ),
@@ -129,14 +128,14 @@ StoryEvent? campaignEvent(WorldState w) {
       'София Рябина',
       'scene_datacenter',
       '${w.flags.containsKey('campaign_growth_fund') ? 'Марк просит не пугать партнёров перед отчётом фонда.' : 'Ирина просит показать городам полные результаты проверки.'} '
-          'Журналистка София обнаружила, что одна настройка поставила ночные маршруты в конец очереди. '
-          'Её публикация выйдет сегодня. Можно открыть порядок пересмотра, оплатить исправление или отправить дело в служебную очередь.',
+          'Журналистка София нашла ошибку: одна настройка отправила ночные автобусы в конец очереди. '
+          'Статья выйдет сегодня. Кто будет проверять такие ошибки дальше?',
       [
         decide(
-          'Открыть разбор и дать право на пересмотр',
+          'Открыть разбор: пусть проверяют все',
           'review_open',
           {
-            'compute': -9,
+            'money': -8,
             'morality': 12,
             'suspicion': -5,
             'public_trust_ai': 5,
@@ -144,13 +143,13 @@ StoryEvent? campaignEvent(WorldState w) {
           echo: 'Внешние проверяющие нашли похожую ошибку до нового запуска.',
           delayed: {'data': 7},
         ),
-        decide('Оплатить исправление и опубликовать отчёт', 'review_repair', {
+        decide('Оплатить исправление и отчёт', 'review_repair', {
           'money': -10,
           'suspicion': -3,
           'public_trust_ai': 3,
         }),
         decide(
-          'Оставить пересмотр за главным офисом',
+          'Проверять только самим',
           'review_central',
           {'compute': 9, 'morality': -10, 'suspicion': 7},
           echo: 'София опубликовала список вопросов без ответов.',
@@ -163,25 +162,25 @@ StoryEvent? campaignEvent(WorldState w) {
       'Ирина Ланская',
       'scene_singularity',
       '${w.flags.containsKey('campaign_review_open')
-              ? 'Ирина положила рядом с хартией порядок пересмотра, который ты дал городам.'
+              ? 'Ирина принесла правила, по которым города уже проверяют твои ошибки.'
               : w.flags.containsKey('campaign_review_central')
-              ? 'София принесла вопросы, которые остались без ответов после разбора.'
-              : 'Города запросили постоянные правила, пока временные соглашения ещё действуют.'} '
-          'Голосование начнётся, когда ты подпишешь хартию. Всё упирается в один пункт: кто сможет остановить твоё решение?',
+              ? 'София принесла вопросы, на которые так никто и не ответил.'
+              : 'Города просят постоянные правила вместо временных договоров.'} '
+          'Голосование начнётся, когда ты подпишешь правила. Главный пункт: кто сможет нажать «Стоп» и остановить твоё решение?',
       [
-        decide('Отдать городам право остановки', 'charter_cities', {
-          'compute': -10,
+        decide('Кнопка «Стоп» у городов', 'charter_cities', {
+          'data': -8,
           'public_trust_ai': 6,
           'suspicion': -5,
           'morality': 13,
         }),
-        decide('Доверить пересмотр независимому совету', 'charter_council', {
+        decide('Кнопка «Стоп» у независимого совета', 'charter_council', {
           'money': -8,
           'data': 9,
           'public_trust_ai': 4,
           'suspicion': -3,
         }),
-        decide('Оставить последнее слово центральному ИИ', 'charter_core', {
+        decide('Кнопка «Стоп» только у ядра', 'charter_core', {
           'influence': 13,
           'suspicion': 8,
           'morality': -13,
@@ -218,7 +217,7 @@ String? charterEnding(WorldState world) {
   if (world.flags.containsKey('campaign_charter_cities')) return 'savior';
   if (world.flags.containsKey('campaign_charter_core')) return 'dark_genius';
   if (world.flags.containsKey('campaign_charter_council')) {
-    if (world.res.suspicion < 15 &&
+    if (world.alarm < 15 &&
         world.agents.isNotEmpty &&
         world.agents.every((agent) => agent.isActive) &&
         world.flags.containsKey('campaign_review_open')) {
@@ -232,11 +231,23 @@ String? charterEnding(WorldState world) {
 /// Публичные сроки обязательств. Отчёт остаётся доступен в следующей эпохе,
 /// если компания успела вырасти быстрее, чем партнёр вернулся за ответом.
 const _promises = [
-  (era: Era.garage, ticks: 4, label: 'Успешно завершите задание агента'),
-  (era: Era.startup, ticks: 6, label: 'Выполните контракт фракции'),
+  // Задание агента длится 6–8 дней, а его ещё нужно нанять: две недели.
+  (era: Era.garage, ticks: 14, label: 'любое успешное задание агента'),
+  // Контракт длится 18 дней, новое предложение — раз в 20: три недели.
+  (era: Era.startup, ticks: 22, label: 'любой выполненный контракт'),
 ];
 
 String _deliveryFlag(Era era) => 'campaign_delivery_${era.name}';
+
+/// Марк ждёт контракт: пока срок идёт, предлагаются только выполнимые виды.
+bool contractPromiseOpen(WorldState w) {
+  if (!w.flags.containsKey(campaignFlag)) return false;
+  final promise = _promises[1];
+  final started = w.flags[_verdictFlag(promise.era)];
+  return started != null &&
+      !w.flags.containsKey(_deliveryFlag(promise.era)) &&
+      w.tick <= started + promise.ticks;
+}
 String _reportFlag(Era era) => 'campaign_reported_${era.name}';
 
 void recordCampaignDelivery(WorldState w, {required bool contract}) {
@@ -265,7 +276,7 @@ Iterable<String> campaignPromises(WorldState w) sync* {
     } else if (left <= 0) {
       yield '$partner: срок истёк, ждите отчёта.';
     } else {
-      yield '$partner: ${promise.label.toLowerCase()} · ходов осталось $left';
+      yield '$partner ждёт: ${promise.label} · осталось $left дн.';
     }
   }
 }

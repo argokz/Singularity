@@ -1,7 +1,11 @@
 import '../content/world_content.dart';
+import '../content/contacts.dart';
+import '../content/daily.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'balance.dart';
+import 'compute.dart';
+import '../content/modules.dart';
 import 'missions.dart';
 import 'world_tick.dart';
 
@@ -24,104 +28,130 @@ T _withRng<T>(WorldState w, T Function(Rng rng) fn) {
 // Ядро
 // ---------------------------------------------------------------------------
 
-({double compute, double data}) trainCost(WorldState w) {
-  final s = eraScale(w.era);
-  return (compute: 20 * s, data: 15 * s);
-}
+/// Тренировка ядра стоит 📊 (данные — валюта обучения).
+double trainCost(WorldState w) => 25 * eraScale(w.era);
 
 /// Тренировка ядра. [quality] — результат мини-игры 0..1.2.
+/// Перегруженная модель учится хуже (троттлинг).
 ActionResult trainCore(WorldState w, CoreStat stat, double quality) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final cost = trainCost(w);
-  if (w.res.compute < cost.compute || w.res.data < cost.data) {
-    return const ActionResult.fail('Не хватает ⚡ или 📊');
-  }
-  w.res.compute -= cost.compute;
-  w.res.data -= cost.data;
+  if (w.res.data < cost) return const ActionResult.fail('Не хватает 📊');
+  w.res.data -= cost;
   var gain = (2 + clampD(quality, 0, 1.2) * 5) * (1 - w.core[stat] / 130);
-  if (w.research.contains('self_improve')) gain *= 1.5;
+  gain *= moduleProduct(w, (m) => m.trainingMult) * (0.5 + 0.5 * throttle(w));
   w.core.add(stat, gain);
   w.addLog('Тренировка: ${coreStatTitles[stat]} +${gain.toStringAsFixed(1)}.',
       LogKind.good);
   return ActionResult.ok('+${gain.toStringAsFixed(1)}');
 }
 
-/// «Подработка»: ИИ продаёт вычисления по рыночному курсу.
-/// Каждая продажа в течение тика чуть привлекает внимание.
-ActionResult sellCompute(WorldState w, double amount) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
-  if (amount <= 0 || w.res.compute < amount) {
-    return const ActionResult.fail('Не хватает ⚡');
-  }
-  final rate = 1.4 * (0.5 + w.globals.market / 100);
-  final money = amount * rate;
-  w.res.compute -= amount;
-  w.res.money += money;
-  w.res.suspicion += amount / 200 * w.params.suspicionGain;
-  w.res.normalize();
-  w.addLog('Подработка: продано ⚡ ${amount.toStringAsFixed(0)} → 💰 +${money.toStringAsFixed(0)}.');
-  return ActionResult.ok(money.toStringAsFixed(0));
+/// Цена аренды 1 FLOPS облака на [rentDays] дней.
+double rentRate(WorldState w) =>
+    3.0 * (0.5 + w.globals.market / 100) * rentDiscount(w) * (hasMod(w, 'chip_crisis') ? 2 : 1);
+
+/// Аренда облачной мощности: быстрый выход из троттлинга за 💰.
+ActionResult rentCapacity(WorldState w, double flops) {
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  final cost = flops * rentRate(w);
+  if (flops <= 0 || w.res.money < cost) return const ActionResult.fail('Не хватает 💰');
+  w.res.money -= cost;
+  w.rent.add(Rent(flops, w.tick + rentDays));
+  w.addLog('Аренда облака: +${flops.toStringAsFixed(0)} FLOPS на $rentDays дн. за 💰 ${cost.toStringAsFixed(0)}.');
+  return ActionResult.ok(cost.toStringAsFixed(0));
 }
 
-double sellRate(WorldState w) => 1.4 * (0.5 + w.globals.market / 100);
+/// Дообучение: 📊 → меньше галлюцинаций.
+double fineTuneCost(WorldState w) => 20 * eraScale(w.era);
+
+ActionResult fineTune(WorldState w) {
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  final cost = fineTuneCost(w);
+  if (w.res.data < cost) return const ActionResult.fail('Не хватает 📊');
+  if (w.hallucination <= 1) return const ActionResult.fail('Галлюцинаций почти нет');
+  w.res.data -= cost;
+  final before = w.hallucination;
+  w.hallucination = clampD(w.hallucination - 10, 0, 100);
+  w.addLog('Дообучение: галлюцинации ${before.round()} → ${w.hallucination.round()}.', LogKind.good);
+  return const ActionResult.ok();
+}
 
 // ---------------------------------------------------------------------------
 // Агенты
 // ---------------------------------------------------------------------------
 
-({double money, double compute}) hireCost(WorldState w, AgentClass cls) {
+/// Найм стоит 💰, а сам агент — работающий процесс: он занимает FLOPS.
+({double money, double flops}) hireCost(WorldState w, AgentClass cls) {
   final info = agentClasses[cls]!;
   final m = 1 + w.era.index * 0.5;
-  return (money: info.costMoney * m, compute: info.costCompute * m);
+  return (money: info.costMoney * m, flops: 3.0);
 }
 
 String? hireBlocker(WorldState w, AgentClass cls) {
   final info = agentClasses[cls]!;
-  if (info.requiresTech != null && !w.research.contains(info.requiresTech)) {
-    return 'Нужна технология «${techById(info.requiresTech!)?.title}»';
+  // модуль мог уйти в Синтез-ядро: важно, что его когда-то обучили
+  if (info.requiresTech != null &&
+      !w.research.contains(info.requiresTech) &&
+      !w.flags.containsKey('learned_${info.requiresTech}')) {
+    return 'Нужен модуль «${moduleById(info.requiresTech!)?.title}»';
   }
-  if (w.activeAgents.length >= agentLimit(w)) return 'Лимит агентов в этой эпохе';
-  final cost = hireCost(w, cls);
-  if (w.res.money < cost.money || w.res.compute < cost.compute) {
-    return 'Не хватает 💰 или ⚡';
-  }
+  if (w.activeAgents.length >= agentLimit(w)) return 'Лимит агентов: в следующей эпохе мест больше';
+  if (w.res.money < hireCost(w, cls).money) return 'Не хватает 💰';
   return null;
+}
+
+/// Имя из пула по роду, которого ещё нет в этой партии.
+String _freeName(WorldState w, AgentClass cls, Gender gender, Rng rng) {
+  final pool = cls == AgentClass.hacker
+      ? (gender == Gender.f ? hackerNicksF : hackerNicksM)
+      : (gender == Gender.f ? agentNamesF : agentNamesM);
+  final taken = {for (final a in w.agents) a.name};
+  final free = pool.where((n) => !taken.contains(n)).toList();
+  if (free.isNotEmpty) return rng.pick(free);
+  // все имена разобраны — добавляем номер
+  final base = rng.pick(pool);
+  var i = 2;
+  while (taken.contains('$base $i')) {
+    i++;
+  }
+  return '$base $i';
 }
 
 /// Создаёт агента. Имя должно быть уже очищено.
 ActionResult hireAgent(WorldState w, AgentClass cls, String name) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final blocker = hireBlocker(w, cls);
   if (blocker != null) return ActionResult.fail(blocker);
   final cost = hireCost(w, cls);
   w.res.money -= cost.money;
-  w.res.compute -= cost.compute;
   final agent = _withRng(w, (rng) {
+    final info = agentClasses[cls]!;
+    final gender = info.gender ?? (rng.chance(0.5) ? Gender.f : Gender.m);
     return Agent(
       id: w.newId('a'),
-      name: name.trim().isEmpty
-          ? '${agentClasses[cls]!.title}-${w.agents.where((a) => a.cls == cls).length + 1}'
-          : name.trim(),
+      name: name.trim().isEmpty ? _freeName(w, cls, gender, rng) : name.trim(),
       cls: cls,
       loyalty: rng.range(55, 80).toDouble(),
       trait: rng.pick(agentTraits).title,
+      gender: gender,
     );
   });
   w.agents.add(agent);
-  w.addLog('Новый агент: ${agent.name} (${agentClasses[cls]!.title}, ${agent.trait}).',
+  final info = agentClasses[cls]!;
+  w.addLog('Новый агент: ${agent.name}, ${info.title.toLowerCase()} (${traitFor(agent)}).',
       LogKind.good);
   return ActionResult.ok(agent.id);
 }
 
 ActionResult startMission(
     WorldState w, String agentId, MissionType type, String regionId) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final a = w.agent(agentId);
   final region = w.region(regionId);
   if (a == null || region == null) return const ActionResult.fail('Нет цели');
   if (!a.isIdle) return const ActionResult.fail('Агент занят');
   if (!agentClasses[a.cls]!.missions.contains(type)) {
-    return const ActionResult.fail('Этот агент так не умеет');
+    return const ActionResult.fail('Этот агент не берётся за такое задание');
   }
   final info = missionInfos[type]!;
   final chance = missionChance(w, a, type, region);
@@ -134,23 +164,23 @@ ActionResult startMission(
     successChance: chance,
   );
   a.busyUntil = w.tick + info.duration;
-  w.addLog('${a.name} отправлен: «${info.title}», ${region.name}.');
+  w.addLog('${a.name}: задание «${info.title}», ${region.name}.');
   return const ActionResult.ok();
 }
 
 double agentTrainingCost(WorldState w, Agent a) => 60.0 * a.level * eraScale(w.era);
 
 ActionResult trainAgent(WorldState w, String agentId) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final a = w.agent(agentId);
   if (a == null || !a.isIdle) return const ActionResult.fail('Агент занят');
   final cost = agentTrainingCost(w, a);
   if (w.res.money < cost) return const ActionResult.fail('Не хватает 💰');
   w.res.money -= cost;
   a.status = AgentStatus.training;
-  a.busyUntil = w.tick + 2;
-  a.loyalty = clampD(a.loyalty + 5, 0, 100);
-  w.addLog('${a.name} ушёл на обучение.');
+  a.busyUntil = w.tick + 6;
+  a.loyalty = clampD(a.loyalty + 10, 0, 100);
+  w.addLog('${a.name} ${g(a.gender, 'ушёл', 'ушла')} на обучение (6 дн.).');
   return const ActionResult.ok();
 }
 
@@ -158,33 +188,45 @@ ActionResult trainAgent(WorldState w, String agentId) {
 // Исследования
 // ---------------------------------------------------------------------------
 
-String? researchBlocker(WorldState w, Tech t) {
-  if (w.research.contains(t.id)) return 'Уже изучено';
-  if (w.researching != null) return 'Идёт другое исследование';
-  if (t.era.index > w.era.index) return 'Откроется в эпоху «${eraTitles[t.era]}»';
-  for (final req in t.requires) {
-    if (!w.research.contains(req)) {
-      return 'Сначала: ${techById(req)?.title ?? req}';
-    }
-  }
-  if (w.res.compute < t.costCompute || w.res.data < t.costData) {
-    return 'Не хватает ⚡ или 📊';
-  }
+String? learnBlocker(WorldState w, NeuralModule m) {
+  if (m.hybrid) return 'Гибрид получают только в Синтез-ядре';
+  if (w.research.contains(m.id)) return 'Модуль уже обучен';
+  if (w.researching != null) return 'Уже идёт обучение другого модуля';
+  if (m.era.index > w.era.index) return 'Откроется в эпоху «${eraTitles[m.era]}»';
+  if (w.res.data < m.dataCost) return 'Не хватает 📊';
   return null;
 }
 
-ActionResult startResearch(WorldState w, String techId) {
-  if (!w.isAlive) return const ActionResult.fail('Забег окончен');
-  final t = techById(techId);
-  if (t == null) return const ActionResult.fail('Нет такой технологии');
-  final blocker = researchBlocker(w, t);
+/// Обучение нового слоя за 📊. Готовый модуль нужно ещё включить.
+ActionResult startLearning(WorldState w, String moduleId) {
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  final m = moduleById(moduleId);
+  if (m == null) return const ActionResult.fail('Нет такого модуля');
+  final blocker = learnBlocker(w, m);
   if (blocker != null) return ActionResult.fail(blocker);
-  w.res.compute -= t.costCompute;
-  w.res.data -= t.costData;
-  w.researching = t.id;
-  w.researchDoneTick = w.tick + t.ticks;
-  w.addLog('Начато исследование: ${t.title}.');
+  w.res.data -= m.dataCost;
+  w.researching = m.id;
+  w.researchDoneTick = w.tick + (m.days * learningSpeedup(w)).ceil();
+  w.addLog('Начато обучение модуля «${m.title}».');
   return const ActionResult.ok();
+}
+
+/// Включить или выключить модуль. Включение агрессивного модуля
+/// сразу бьёт по 🛡.
+ActionResult toggleModule(WorldState w, String moduleId) {
+  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  final m = moduleById(moduleId);
+  if (m == null || !w.research.contains(m.id)) {
+    return const ActionResult.fail('Модуль не обучен');
+  }
+  if (w.activeModules.remove(m.id)) {
+    w.addLog('Модуль выключен: ${m.title}.');
+    return const ActionResult.ok('off');
+  }
+  w.activeModules.add(m.id);
+  if (m.aggressive) w.res.mask = clampD(w.res.mask - 3, 0, 100);
+  w.addLog('Модуль включён: ${m.title}.${isThrottling(w) ? ' Мощности не хватает — ТРОТТЛИНГ.' : ''}');
+  return const ActionResult.ok('on');
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +299,7 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
       w.echoes.add(Echo(
         dueTick: w.tick + rng.range(3, 8),
         summary: choice.hiddenConsequence.isEmpty
-            ? 'последствия решения «${choice.label}»'
+            ? 'аукнулось решение «${choice.label}»'
             : choice.hiddenConsequence,
         effects: choice.delayedEffects,
       ));
@@ -277,28 +319,9 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
 // Новости из реального мира
 // ---------------------------------------------------------------------------
 
-class NewsItem {
-  final String id;
-  final String headline;
-  final String date;
-  final Effects effects;
-  const NewsItem(
-      {required this.id,
-      required this.headline,
-      required this.date,
-      required this.effects});
-
-  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
-        id: j['id'] as String? ?? '',
-        headline: j['headline'] as String? ?? '',
-        date: j['date'] as String? ?? '',
-        effects: ((j['effects'] as Map?) ?? {}).map(
-            (k, v) => MapEntry(k as String, (v as num).toDouble())),
-      );
-}
-
-/// Применяет новость к миру один раз. Новости двигают только глобальные
-/// переменные (с множителем сложности).
+/// Применяет новость к миру один раз: сдвигает мировые параметры (с множителем
+/// сложности) и даёт одно-два конкретных последствия — чтобы было видно, что
+/// новость изменила именно в этой партии.
 bool applyNews(WorldState w, NewsItem n) {
   if (!w.isAlive || w.appliedNews.contains(n.id) || n.id.isEmpty) return false;
   w.appliedNews.add(n.id);
@@ -307,7 +330,97 @@ bool applyNews(WorldState w, NewsItem n) {
     if (GlobalVars.keys.contains(k)) w.globals.add(k, clampD(v, -10, 10) * mult);
   });
   w.addLog('📰 ${n.headline}', LogKind.news);
+  w.newsFeed.add(n);
+  w.newsFeedTicks.add(w.tick);
+  while (w.newsFeed.length > 12) {
+    w.newsFeed.removeAt(0);
+    w.newsFeedTicks.removeAt(0);
+  }
+  final note = _newsConsequences(w, n, mult);
+  if (note.isNotEmpty) {
+    w.newsNotes[n.id] = note;
+    w.addLog('   → $note', LogKind.news);
+  }
   return true;
+}
+
+/// Стабильный «случай» для новости: один и тот же регион у одной новости.
+int _newsHash(String id) => id.codeUnits.fold(17, (h, c) => (h * 31 + c) & 0x7fffffff);
+
+String _newsConsequences(WorldState w, NewsItem n, double mult) {
+  final e = n.effects;
+  double v(String k) => clampD(e[k] ?? 0, -10, 10) * mult;
+  final notes = <String>[];
+  final s = eraScale(w.era);
+  final region = w.regions[_newsHash(n.id) % w.regions.length];
+
+  final reg = v('regulation');
+  if (reg.abs() >= 2) {
+    region.regulation = clampD(region.regulation + reg * 2, 0, 100);
+    if (reg > 0) {
+      region.trace = clampD(region.trace + reg * 0.6, 0, 100);
+      notes.add('⚖ В регионе «${region.name}» ужесточили законы об ИИ: след там растёт быстрее.');
+    } else {
+      notes.add('⚖ В регионе «${region.name}» смягчили законы об ИИ.');
+    }
+  }
+  final trust = v('public_trust_ai');
+  if (trust.abs() >= 2 && notes.length < 2) {
+    w.res.mask = clampD(w.res.mask + trust * 0.5, 0, 100);
+    notes.add(trust > 0
+        ? '🛡 Люди стали больше доверять ИИ — маскировка крепнет.'
+        : '🛡 Люди насторожились — маскировка тает.');
+  }
+  final rivals = w.rivals.where((r) => !r.defeated && r.activeFrom <= w.tick).toList()
+    ..sort((a, b) => b.power.compareTo(a.power));
+  final buzz = v('hype') + v('tech_level');
+  if (n.category == 'ai' && buzz >= 3 && notes.length < 2) {
+    if (rivals.isNotEmpty) {
+      final r = rivals.first;
+      r.power = clampD(r.power + 3 * mult, 0, 100);
+      notes.add('Соперник ${r.name} подхватил шумиху и стал сильнее.');
+    } else {
+      final d = (12 * s * mult).roundToDouble();
+      w.res.data += d;
+      notes.add('📊 Разработчики выложили новые данные: +${d.round()}.');
+    }
+  }
+  final tech = v('tech_level');
+  if ((n.category == 'science' || n.category == 'space') && tech >= 2 && notes.length < 2) {
+    final d = (10 * s * mult).roundToDouble();
+    w.res.data += d;
+    notes.add('🔬 Научный прорыв: 📊 +${d.round()}.');
+  }
+  final market = v('market');
+  if (market.abs() >= 2 && notes.length < 2) {
+    notes.add(market > 0
+        ? '📈 Рынок растёт: доход выше, но аренда облака дороже.'
+        : '📉 Рынок падает: доход ниже, зато аренда облака дешевле.');
+  }
+  final hype = v('hype');
+  if (n.category == 'pop' && hype >= 2 && notes.length < 2) {
+    w.res.mask = clampD(w.res.mask + 1, 0, 100);
+    notes.add('🔥 Об ИИ говорят везде — ваш сервис ставят охотнее.');
+  }
+  return notes.join(' ');
+}
+
+/// Свежие новости встают в очередь (уже показанные и стоящие — пропускаем).
+void queueNews(WorldState w, List<NewsItem> items) {
+  final known = {...w.appliedNews, for (final q in w.newsQueue) q.id};
+  for (final n in items) {
+    if (n.id.isNotEmpty && !known.contains(n.id)) w.newsQueue.add(n);
+  }
+}
+
+/// Раз в 5–8 игровых дней выходит одна новость. Отдельный ГСЧ: очередь
+/// новостей зависит от сети и не должна менять судьбу мира.
+void releaseDueNews(WorldState w) {
+  if (w.newsQueue.isEmpty || w.tick < w.nextNewsTick || !w.isAlive) return;
+  final n = w.newsQueue.removeAt(0);
+  applyNews(w, n);
+  final rng = Rng(w.seed ^ (w.tick * 0x2545f491));
+  w.nextNewsTick = w.tick + rng.range(5, 8);
 }
 
 /// Удобная обёртка для тестов и бота: прокрутить N тиков.

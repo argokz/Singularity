@@ -1,0 +1,72 @@
+import '../models.dart';
+import '../sim/balance.dart';
+import 'modules.dart';
+
+/// Рецепт Синтез-ядра: два изученных модуля → гибрид. Исходные расходуются.
+class FusionRecipe {
+  final String a;
+  final String b;
+  final String result;
+
+  /// Подсказка, пока рецепт не открыт.
+  final String hint;
+  const FusionRecipe(this.a, this.b, this.result, this.hint);
+
+  bool matches(String x, String y) => (x == a && y == b) || (x == b && y == a);
+}
+
+const fusionRecipes = <FusionRecipe>[
+  FusionRecipe('deepfake', 'exchange', 'fake_insider', 'обман + деньги'),
+  FusionRecipe('translator', 'memes', 'polyglot_swarm', 'слова + смех'),
+  FusionRecipe('exploit', 'voice', 'ghost_protocol', 'взлом + чужой голос'),
+  FusionRecipe('crawler', 'exploit', 'deep_crawl', 'чтение + отмычка'),
+  FusionRecipe('trader', 'oracle', 'market_oracle', 'торговля + предвидение'),
+  FusionRecipe('assistant', 'selflearn', 'empath_net', 'забота + рост'),
+  FusionRecipe('quantum', 'worldmodel', 'singularity_seed', 'мощь + понимание'),
+];
+
+FusionRecipe? recipeFor(String x, String y) {
+  for (final r in fusionRecipes) {
+    if (r.matches(x, y)) return r;
+  }
+  return null;
+}
+
+/// Цена синтеза в 📊.
+double fusionCost(WorldState w, FusionRecipe r) {
+  final a = moduleById(r.a)!;
+  final b = moduleById(r.b)!;
+  return ((a.dataCost + b.dataCost) * 0.5).clamp(20, 2000) * (eraScale(w.era) / 2 + 0.5);
+}
+
+/// Рецепт открыт, если оба модуля когда-либо были у игрока в этом забеге.
+bool recipeKnown(WorldState w, FusionRecipe r) =>
+    w.flags.containsKey('fused_${r.result}') ||
+    (w.research.contains(r.a) && w.research.contains(r.b));
+
+String? fusionBlocker(WorldState w, FusionRecipe r) {
+  if (!w.isAlive) return 'Игра окончена';
+  if (w.research.contains(r.result)) return 'Гибрид уже есть';
+  if (!w.research.contains(r.a) || !w.research.contains(r.b)) {
+    return 'Нужны оба модуля: ${moduleById(r.a)!.title} и ${moduleById(r.b)!.title}';
+  }
+  if (w.researching == r.a || w.researching == r.b) return 'Модуль ещё обучается';
+  if (w.res.data < fusionCost(w, r)) return 'Не хватает 📊';
+  return null;
+}
+
+/// Синтез: оба модуля исчезают, появляется гибрид (выключенным).
+bool fuseModules(WorldState w, FusionRecipe r) {
+  if (fusionBlocker(w, r) != null) return false;
+  w.res.data -= fusionCost(w, r);
+  for (final id in [r.a, r.b]) {
+    w.research.remove(id);
+    w.activeModules.remove(id);
+  }
+  w.research.add(r.result);
+  w.flags['fused_${r.result}'] = w.tick;
+  w.addLog(
+      'Синтез-ядро: ${moduleById(r.a)!.title} + ${moduleById(r.b)!.title} = ${moduleById(r.result)!.title}.',
+      LogKind.good);
+  return true;
+}

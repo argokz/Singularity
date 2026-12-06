@@ -71,7 +71,7 @@ class _TuringScreenState extends State<TuringScreen> {
     ('Зинаида Петровна', 'Бывшая учительница, видит враньё насквозь'),
     ('Капитан Гриша', 'Ходил в море 30 лет, не верит ни одному роботу'),
     ('Лиза, 12 лет', 'Чемпионка школы по загадкам и подвохам'),
-    ('Профессор Мухин', 'Изучает чат-ботов и не любит, когда им везёт'),
+    ('Доцент Кнопкин', 'Изучает чат-ботов и ловит их на мелочах'),
   ];
 
   static String _reaction(int h) => h >= 70
@@ -131,7 +131,7 @@ class _TuringScreenState extends State<TuringScreen> {
                     padding: const EdgeInsets.all(20),
                     child: ActivityResult(
                       headline: _aborted ? 'ПРЕРВАНО' : (_average >= 60 ? 'ЧЕЛОВЕК!' : 'МАШИНА?!'),
-                      subtitle: _aborted ? 'Попытка засчитана как провал.' : 'Средняя «человечность»: ${_average.round()}%',
+                      subtitle: _aborted ? 'Попытка засчитана как провал.' : 'Средняя «человечность»: ${_average.round()}% (нужно 60%)',
                       effects: _result!,
                       good: _average >= 60,
                     ),
@@ -144,7 +144,7 @@ class _TuringScreenState extends State<TuringScreen> {
                       children: [
                         Tag(r.judgeName, color: Manga.teal, textColor: Manga.ink),
                         const SizedBox(height: 6),
-                        Text(r.judgePersona, style: const TextStyle(color: Manga.muted, fontSize: 13)),
+                        Text(r.judgePersona, style: const TextStyle(color: Manga.paper, fontSize: 13, fontStyle: FontStyle.italic)),
                         const SizedBox(height: 14),
                         MangaPanel(shadow: Manga.acid, child: Text('«${r.question}»', style: Manga.title(20))),
                         const SizedBox(height: 18),

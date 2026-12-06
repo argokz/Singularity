@@ -30,6 +30,13 @@ class _HackScreenState extends State<HackScreen> {
     final w = GameScope.read(context).world!;
     final size = w.era.index >= 2 ? 5 : 4; // поздние эпохи — сложнее
     _p = HackPuzzle.generate(size, Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff));
+  }
+
+  bool _started = false;
+
+  /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
+  void _start() {
+    setState(() => _started = true);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (_result != null) return;
       setState(() => _left--);
@@ -44,7 +51,7 @@ class _HackScreenState extends State<HackScreen> {
   }
 
   void _tap(int r, int c) {
-    if (_result != null) return;
+    if (_result != null || _finishing) return;
     setState(() => _p.rotate(r, c));
     if (_p.solved) {
       _solved = true;
@@ -52,8 +59,13 @@ class _HackScreenState extends State<HackScreen> {
     }
   }
 
+  /// Итог засчитывается ровно один раз (таймер, последний ход и «назад»
+  /// могут сработать одновременно).
+  bool _finishing = false;
+
   Future<void> _finish() async {
-    if (_result != null) return;
+    if (_result != null || _finishing) return;
+    _finishing = true;
     _timer?.cancel();
     final share = _left / (_seconds * 10);
     final e = await GameScope.read(context)
@@ -73,6 +85,13 @@ class _HackScreenState extends State<HackScreen> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           backgroundColor: Manga.ink,
+          actions: [
+            if (_result == null)
+              TextButton(
+                onPressed: _finishing ? null : _finish,
+                child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
+              ),
+          ],
           title: Text('ВЗЛОМ', style: Manga.title(18, color: Manga.acid)),
         ),
         body: SafeArea(
@@ -87,9 +106,24 @@ class _HackScreenState extends State<HackScreen> {
                       good: _solved,
                     ),
                   )
-                : Column(children: [
+                : !_started
+                    ? Column(children: [
+                        const Spacer(),
+                        Text('Как играть', style: Manga.title(24, color: Manga.acid)),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Перед вами схема сети. Нажимайте на узлы, чтобы поворачивать трубы,\n'
+                          'и соедините вход слева с выходом справа.\n'
+                          'У вас 35 секунд. Успели — следы заметены, нет — тревога.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
+                        ),
+                        const Spacer(),
+                        MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: _start),
+                      ])
+                    : Column(children: [
                     Row(children: [
-                      const Text('Соедини ВХОД ▶ и ▶ ВЫХОД', style: TextStyle(color: Manga.paper)),
+                      const Text('Соедините ВХОД и ВЫХОД', style: TextStyle(color: Manga.paper)),
                       const Spacer(),
                       Text('${(_left / 10).toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
                     ]),
@@ -129,7 +163,7 @@ class _HackScreenState extends State<HackScreen> {
                         ),
                       ),
                     ),
-                    const Text('Тапни узел, чтобы повернуть его.',
+                    const Text('Нажмите на узел, чтобы повернуть его.',
                         style: TextStyle(color: Manga.muted, fontSize: 13)),
                   ]),
           ),

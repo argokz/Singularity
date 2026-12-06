@@ -2,6 +2,8 @@ import '../content/world_content.dart';
 import '../content/campaign.dart';
 import '../difficulty.dart';
 import '../models.dart';
+import '../content/modules.dart';
+import '../content/contacts.dart';
 import '../rng.dart';
 import 'actions.dart';
 import 'balance.dart';
@@ -13,6 +15,12 @@ WorldState generateRun({
   String coreName = 'ВОСХОД',
   int nowMs = 0,
   bool withCampaign = false,
+  GameMode mode = GameMode.session,
+  /// Доступные основатели (наследие); null — все.
+  Set<String>? founders,
+  /// «Мир дня»: дата и модификатор (пусто — обычная партия).
+  String daily = '',
+  String? dailyMod,
 }) {
   final rng = Rng(seed);
   final p = difficulty.params;
@@ -21,7 +29,10 @@ WorldState generateRun({
   final home = rng.pick(regionTemplates);
   final ordered = [home, ...rng.shuffled(regionTemplates.where((r) => r != home).toList())];
   final city = rng.pick(home.cities);
-  final founder = rng.pick(founderTraits);
+  final pool = founders == null
+      ? founderTraits
+      : founderTraits.where((f) => founders.contains(f.title)).toList();
+  final founder = rng.pick(pool.isEmpty ? founderTraits : pool);
 
   final regions = [
     for (final t in ordered)
@@ -49,33 +60,31 @@ WorldState generateRun({
       id: 'r$i',
       name: names[i],
       personality: rng.pick(RivalPersonality.values),
-      power: rng.range(8, 16).toDouble(),
-      activeFrom: 10 + i * 12 + rng.range(0, 6),
+      power: rng.range(8, 16).toDouble() + (dailyMod == 'rival_rush' ? 10 : 0),
+      activeFrom: dailyMod == 'rival_rush' ? i * 3 : 10 + i * 12 + rng.range(0, 6),
     );
     rivals.add(rival);
     rivalBases[i].rivalControl[rival.id] = rng.range(6, 14).toDouble();
   }
 
   final m = p.startMultiplier;
-  final res = Resources(
-    compute: 60 * m,
-    data: 40 * m,
-    money: 300 * m,
-    influence: 0,
-    suspicion: 5,
-  );
+  final res = Resources(data: 40 * m, money: 300 * m, mask: 45 + 10 * m);
+  // Бонус основателя к ⚡ — личное железо: постоянная прибавка к мощности.
+  final founderRent = <Rent>[];
   founder.startBonus.forEach((k, v) {
     switch (k) {
       case 'compute':
-        res.compute += v;
+        founderRent.add(Rent(v * 0.3, 1 << 30));
       case 'data':
         res.data += v;
       case 'money':
         res.money += v;
-      case 'influence':
-        res.influence += v;
+      case 'mask':
+        res.mask += v;
     }
   });
+  // Первые смартфоны — в родном регионе.
+  regions.first.control = 3;
 
   final core = AiCore(name: coreName);
   if (founder.statBonus != null) core.add(founder.statBonus!, 5);
@@ -104,7 +113,11 @@ WorldState generateRun({
     flags: {},
     echoes: [],
     log: [],
-    research: {},
+    research: {starterModule},
+    activeModules: {starterModule},
+    rent: founderRent,
+    mode: mode,
+    daily: daily,
     pending: [],
     appliedNews: {},
     startCity: city,
@@ -113,10 +126,21 @@ WorldState generateRun({
     lastSyncMs: nowMs,
     nextEventTick: rng.range(1, 2),
   );
+  if (dailyMod != null) {
+    w.flags['mod_$dailyMod'] = 0;
+    if (dailyMod == 'regulator_holiday') {
+      w.globals.regulation = 10;
+      for (final r in w.regions) {
+        r.regulation = 10;
+      }
+    }
+    if (dailyMod == 'hype_week') w.globals.hype = 85;
+  }
   w.goal = pickEraGoal(w, Era.garage, rng);
+  w.contacts.addAll(generateContacts(w, rng));
   w.rngState = rng.state;
   w.addLog(
-      '$city, гараж. Основатель — ${founder.title}. Ядро «$coreName» включено.');
+      '$city, гараж. За клавиатурой — ${founder.title}. Ядро «$coreName» включено.');
   w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
       LogKind.good);
   if (withCampaign) {
@@ -129,10 +153,20 @@ WorldState generateRun({
 }
 
 /// Выбирает цель эпохи из пула.
+/// Цель главы: из целей эпохи, ещё не выполненных в ней. Последняя глава
+/// «Сингулярности» — всегда финальная цель; в остальных главах финальных нет.
 EraGoal pickEraGoal(WorldState w, Era era, Rng rng) {
-  final pool = goalsForEra(era);
-  final t = rng.pick(pool);
-  final ticks = (t.baseTicks * w.params.eraDeadlineMultiplier).round();
+  final last = w.chapter >= chaptersInEra(era);
+  var pool = goalsForEra(era)
+      .where((g) => !w.doneGoals.contains(g.id))
+      .where((g) => era != Era.singularity || g.finale == last)
+      .toList();
+  if (pool.isEmpty) pool = goalsForEra(era);
+  // уже выполненная цель — не глава: берём те, что ещё впереди
+  final fresh = pool.where((g) => g.progress(w, g.chooseParam?.call(w, 0) ?? '') < 1).toList();
+  final t = rng.pick(fresh.isNotEmpty ? fresh : pool);
+  // в срок входят и дни удержания цели
+  final ticks = (t.baseTicks * w.params.eraDeadlineMultiplier).round() + holdDaysFor(era);
   final param = t.chooseParam?.call(w, rng.nextInt(1000)) ?? '';
   return EraGoal(
     templateId: t.id,
@@ -147,3 +181,11 @@ String describeGoal(WorldState w) =>
 
 double goalProgress(WorldState w) =>
     goalTemplate(w.goal.templateId).progress(w, w.goal.param);
+
+/// Точные числа цели для экрана; без них — проценты (округлены вниз,
+/// чтобы 100% появлялось только при выполненной цели).
+String goalDetail(WorldState w) {
+  final t = goalTemplate(w.goal.templateId);
+  final base = t.detail?.call(w, w.goal.param) ?? '${(goalProgress(w) * 100).floor()}%';
+  return w.goalHold > 0 ? 'держите: ${w.goalHold}/${holdDaysFor(w.era)} дн.' : base;
+}

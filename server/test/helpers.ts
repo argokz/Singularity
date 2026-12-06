@@ -35,7 +35,12 @@ export interface FakeClaude {
   calls: { params: CreateParams; options: Anthropic.RequestOptions | undefined }[];
 }
 
-export function fakeClaude(responder: Responder, model = "claude-opus-5-5"): FakeClaude {
+export function fakeClaude(
+  responder: Responder,
+  model = "claude-opus-5-5",
+  overrides: ConstructorParameters<typeof Claude>[2] = {},
+  onUsage?: ConstructorParameters<typeof Claude>[3],
+): FakeClaude {
   const calls: FakeClaude["calls"] = [];
   const client: ClaudeClient = {
     beta: {
@@ -47,7 +52,7 @@ export function fakeClaude(responder: Responder, model = "claude-opus-5-5"): Fak
       },
     },
   };
-  return { claude: new Claude(client, model), calls };
+  return { claude: new Claude(client, model, overrides, onUsage), calls };
 }
 
 export const ZERO = {

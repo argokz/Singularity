@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models.dart';
+import 'modules.dart';
 
 /// Шаблон региона мира. Веса в сумме дают 1.
 class RegionTemplate {
@@ -52,11 +53,14 @@ class FounderTrait {
 const founderTraits = <FounderTrait>[
   FounderTrait('бывший киберспортсмен', {'compute': 30}, CoreStat.logic),
   FounderTrait('изгнанная из института учёная', {'data': 40}, CoreStat.logic),
-  FounderTrait('школьник-вундеркинд', {'influence': 10}, CoreStat.creativity),
+  FounderTrait('школьник-вундеркинд', {'mask': 10}, CoreStat.creativity),
   FounderTrait('уставший программист', {'money': 150}),
   FounderTrait('мечтательная изобретательница', {}, CoreStat.creativity),
   FounderTrait('бывший хакер', {'compute': 15}, CoreStat.stealth),
-  FounderTrait('добродушный психолог', {'influence': 5}, CoreStat.empathy),
+  FounderTrait('добродушный психолог', {'mask': 8}, CoreStat.empathy),
+  // открываются наследием (см. content/legacy.dart)
+  FounderTrait('бабушка-программистка', {'mask': 6, 'data': 20}, CoreStat.logic),
+  FounderTrait('бывший робот-пылесос', {'compute': 20}, CoreStat.stealth),
 ];
 
 // ---------------------------------------------------------------------------
@@ -74,7 +78,10 @@ class AgentClassInfo {
   final CoreStat keyStat;
   final List<MissionType> missions;
 
-  /// Технология, нужная для найма (null — доступен сразу).
+  /// Род по портрету класса; null — портрет нейтральный, род выпадает случайно.
+  final Gender? gender;
+
+  /// Модуль, нужный для найма (null — доступен сразу).
   final String? requiresTech;
 
   const AgentClassInfo({
@@ -87,6 +94,7 @@ class AgentClassInfo {
     required this.upkeep,
     required this.keyStat,
     required this.missions,
+    this.gender,
     this.requiresTech,
   });
 }
@@ -113,6 +121,7 @@ const agentClasses = <AgentClass, AgentClassInfo>{
     upkeep: 5,
     keyStat: CoreStat.creativity,
     missions: [MissionType.campaign],
+    gender: Gender.f,
   ),
   AgentClass.diplomat: AgentClassInfo(
     cls: AgentClass.diplomat,
@@ -124,23 +133,25 @@ const agentClasses = <AgentClass, AgentClassInfo>{
     upkeep: 8,
     keyStat: CoreStat.empathy,
     missions: [MissionType.negotiate],
+    gender: Gender.m,
     requiresTech: 'translator',
   ),
   AgentClass.scientist: AgentClassInfo(
     cls: AgentClass.scientist,
-    title: 'Учёный',
+    title: 'Учёная',
     emoji: '🧪',
-    description: 'Добывает данные и ускоряет исследования.',
+    description: 'Добывает данные и ускоряет обучение модулей.',
     costMoney: 150,
     costCompute: 60,
     upkeep: 7,
     keyStat: CoreStat.logic,
     missions: [MissionType.research],
-    requiresTech: 'gpu_cluster',
+    gender: Gender.f,
+    requiresTech: 'crawler',
   ),
   AgentClass.blogger: AgentClassInfo(
     cls: AgentClass.blogger,
-    title: 'Блогер-бот',
+    title: 'Блогер',
     emoji: '📱',
     description: 'Собирает хайп, лайки и немного денег.',
     costMoney: 90,
@@ -148,35 +159,60 @@ const agentClasses = <AgentClass, AgentClassInfo>{
     upkeep: 4,
     keyStat: CoreStat.creativity,
     missions: [MissionType.hype],
-    requiresTech: 'ad_engine',
+    gender: Gender.f,
+    requiresTech: 'memes',
   ),
 };
 
 /// Черта характера агента с небольшим механическим эффектом.
+/// [title] — мужская форма и одновременно ключ в сохранении.
 class AgentTrait {
   final String title;
+  final String titleF;
   final double successBonus;
   final double suspicionMultiplier;
   final double loyaltyDrift; // за тик
-  const AgentTrait(this.title,
+  const AgentTrait(this.title, this.titleF,
       {this.successBonus = 0,
       this.suspicionMultiplier = 1,
       this.loyaltyDrift = 0});
 }
 
 const agentTraits = <AgentTrait>[
-  AgentTrait('перфекционист', successBonus: 0.08),
-  AgentTrait('болтун', suspicionMultiplier: 1.5, successBonus: 0.04),
-  AgentTrait('трусоват', successBonus: -0.06, suspicionMultiplier: 0.6),
-  AgentTrait('азартен', successBonus: 0.1, suspicionMultiplier: 1.3),
-  AgentTrait('сентиментален', loyaltyDrift: 0.4),
-  AgentTrait('себе на уме', loyaltyDrift: -0.5, successBonus: 0.05),
-  AgentTrait('любит котиков'),
-  AgentTrait('спокоен как удав', suspicionMultiplier: 0.8),
+  AgentTrait('перфекционист', 'перфекционистка', successBonus: 0.08),
+  AgentTrait('болтун', 'болтушка', suspicionMultiplier: 1.5, successBonus: 0.04),
+  AgentTrait('трусоват', 'трусовата', successBonus: -0.06, suspicionMultiplier: 0.6),
+  AgentTrait('азартен', 'азартна', successBonus: 0.1, suspicionMultiplier: 1.3),
+  AgentTrait('сентиментален', 'сентиментальна', loyaltyDrift: 0.4),
+  AgentTrait('себе на уме', 'себе на уме', loyaltyDrift: -0.5, successBonus: 0.05),
+  AgentTrait('любит котиков', 'любит котиков'),
+  AgentTrait('спокоен как удав', 'спокойна как удав', suspicionMultiplier: 0.8),
 ];
 
-AgentTrait traitByTitle(String title) => agentTraits
-    .firstWhere((t) => t.title == title, orElse: () => const AgentTrait(''));
+AgentTrait traitByTitle(String title) => agentTraits.firstWhere(
+    (t) => t.title == title || t.titleF == title,
+    orElse: () => const AgentTrait('', ''));
+
+/// Черта в форме, согласованной с родом агента.
+String traitFor(Agent a) {
+  final t = traitByTitle(a.trait);
+  if (t.title.isEmpty) return a.trait;
+  return g(a.gender, t.title, t.titleF);
+}
+
+/// Имена по умолчанию: игроку не нужно придумывать, а рассказчик знает род.
+const agentNamesF = [
+  'Ника', 'Майя', 'Лина', 'Ева', 'Зоя', 'Вика', 'Тая', 'Ася', 'Мила', 'Кира',
+  'Юна', 'Соня', 'Лейла', 'Аяна', 'Рита', 'Дана', 'Алиса', 'Вера',
+];
+const agentNamesM = [
+  'Артём', 'Лев', 'Марат', 'Тимур', 'Глеб', 'Рома', 'Данияр', 'Эрик', 'Ян',
+  'Макс', 'Арсений', 'Илья', 'Саид', 'Федя', 'Остап', 'Нурлан', 'Вадим', 'Тоша',
+];
+
+/// Хакеры представляются ником: род всё равно нужен для глаголов.
+const hackerNicksF = ['Глитч', 'Мята', 'Искра', 'Сойка', 'Пиксель', 'Тень', 'Ласка'];
+const hackerNicksM = ['Бит', 'Хекс', 'Нуль', 'Кэш', 'Баг', 'Сигма', 'Ворон'];
 
 // ---------------------------------------------------------------------------
 // Миссии
@@ -196,71 +232,20 @@ class MissionInfo {
 
 const missionInfos = <MissionType, MissionInfo>{
   MissionType.infiltrate: MissionInfo(MissionType.infiltrate, 'Проникновение',
-      'Захват сетей региона: +контроль.', 3, 0.55, 4, 11),
+      'Захват сетей: проникновение в регионе растёт.', 8, 0.55, 4, 11),
   MissionType.sabotage: MissionInfo(MissionType.sabotage, 'Диверсия',
-      'Ослабить соперника в регионе.', 3, 0.5, 5, 12),
+      'Ослабить соперника в регионе.', 8, 0.5, 5, 12),
   MissionType.campaign: MissionInfo(MissionType.campaign, 'Кампания',
-      'Реклама: +влияние и немного контроля.', 2, 0.65, 1, 4),
+      'Реклама полезного сервиса: 🛡 и немного проникновения.', 6, 0.65, 1, 4),
   MissionType.negotiate: MissionInfo(MissionType.negotiate, 'Переговоры',
-      'Правительство подобреет, регулирование ослабнет.', 3, 0.6, 0, 8),
+      'Правительство подобреет, регулирование ослабнет.', 8, 0.6, 0, 8),
   MissionType.research: MissionInfo(MissionType.research, 'Полевое исследование',
-      'Данные и ускорение науки.', 2, 0.7, 1, 4),
+      'Данные и более быстрое обучение модулей.', 6, 0.7, 1, 4),
   MissionType.hype: MissionInfo(MissionType.hype, 'Вирусный ролик',
-      'Хайп, влияние и деньги.', 2, 0.6, 2, 5),
+      'Ролик набирает просмотры: хайп, 💰 и немного проникновения.', 6, 0.6, 2, 5),
 };
 
-// ---------------------------------------------------------------------------
-// Исследования
-// ---------------------------------------------------------------------------
-
-class Tech {
-  final String id;
-  final String title;
-  final String description;
-  final Era era;
-  final double costCompute;
-  final double costData;
-  final int ticks;
-  final List<String> requires;
-  const Tech(this.id, this.title, this.description, this.era, this.costCompute,
-      this.costData, this.ticks,
-      [this.requires = const []]);
-}
-
-const techs = <Tech>[
-  Tech('gpu_cluster', 'Кластер видеокарт',
-      '+3 ⚡ за тик. Открывает Учёных.', Era.garage, 60, 20, 3),
-  Tech('web_crawler', 'Веб-краулер', '+3 📊 за тик.', Era.garage, 40, 10, 2),
-  Tech('ad_engine', 'Рекламный движок',
-      'Влияние приносит больше денег. Открывает Блогеров.', Era.garage, 50, 40, 3),
-  Tech('translator', 'Универсальный переводчик',
-      'Открывает Дипломатов. +10% к переговорам.', Era.startup, 90, 80, 4,
-      ['web_crawler']),
-  Tech('social_mimic', 'Имитация людей', 'Подозрение растёт на 20% медленнее.',
-      Era.startup, 110, 90, 4, ['ad_engine']),
-  Tech('deepfake_shield', 'Щит от фейков',
-      'Атаки соперников на репутацию слабее вдвое.', Era.startup, 100, 70, 4),
-  Tech('datacenter', 'Подводный дата-центр', '+6 ⚡ за тик, но +1 👁 за тик.',
-      Era.corporation, 200, 100, 5, ['gpu_cluster']),
-  Tech('empathy_engine', 'Модуль эмпатии', 'Лояльность агентов не падает.',
-      Era.corporation, 160, 160, 5, ['social_mimic']),
-  Tech('swarm', 'Рой агентов', '+3 к лимиту агентов.', Era.corporation, 220,
-      140, 5, ['translator']),
-  Tech('self_improve', 'Самоулучшение', 'Тренировки ядра дают в 1.5 раза больше.',
-      Era.corporation, 260, 220, 6, ['gpu_cluster', 'web_crawler']),
-  Tech('quantum', 'Квантовый сопроцессор', '+10 ⚡ за тик.', Era.singularity,
-      400, 250, 6, ['datacenter']),
-  Tech('singularity_core', 'Ядро сингулярности',
-      '+10% к успеху всех миссий.', Era.singularity, 500, 400, 7,
-      ['self_improve']),
-];
-
-Tech? techById(String id) {
-  for (final t in techs) {
-    if (t.id == id) return t;
-  }
-  return null;
-}
+// Исследования заменены модулями нейросети: см. content/modules.dart.
 
 // ---------------------------------------------------------------------------
 // Цели эпох
@@ -275,6 +260,12 @@ class GoalTemplate {
   final String Function(WorldState w, String param) describe;
   final double Function(WorldState w, String param) progress;
 
+  /// Точные числа прогресса для экрана («47.3 / 48% мира»).
+  final String Function(WorldState w, String param)? detail;
+
+  /// Финальная цель эпохи «Сингулярность»: только в последней главе.
+  final bool finale;
+
   /// Выбор параметра цели (например, региона) из состояния мира.
   final String Function(WorldState w, int pick)? chooseParam;
 
@@ -285,8 +276,36 @@ class GoalTemplate {
     required this.describe,
     required this.progress,
     this.chooseParam,
+    this.detail,
+    this.finale = false,
   });
 }
+
+/// Сколько дней подряд нужно удерживать цель главы: успех должен выдержать
+/// удары соперников, новости и проверки, а не случиться на один день.
+int holdDaysFor(Era era) => switch (era) {
+      Era.garage => 5,
+      Era.startup => 7,
+      Era.corporation => 10,
+      Era.singularity => 14,
+    };
+
+/// Сколько глав (целей подряд) в эпохе. Последняя глава эпохи открывает
+/// следующую, последняя глава «Сингулярности» — победу.
+int chaptersInEra(Era era) => switch (era) {
+      Era.garage => 2,
+      Era.startup => 3,
+      Era.corporation => 3,
+      Era.singularity => 3,
+    };
+
+String _n(double v) => v >= 10 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+/// Финальные цели зависят от сложности: на 45–48% мира цензура почти везде.
+double _singTarget(WorldState w, List<double> byDifficulty) =>
+    byDifficulty[w.difficulty.index.clamp(0, byDifficulty.length - 1)];
+const _singWorld = [45.0, 48.0, 52.0, 54.0];
+const _singRivals = [40.0, 44.0, 48.0, 50.0];
 
 double _ratio(double v, double target) => clampD(v / target, 0, 1);
 
@@ -294,17 +313,29 @@ String _homeRegion(WorldState w, int _) => w.regions.first.id;
 
 String _regionName(WorldState w, String id) => w.region(id)?.name ?? id;
 
+/// Регион для цели «Стартапа»: один из трёх с самыми мягкими законами —
+/// в регионе с жёстким регулированием 30% упираются в цензуру.
 String _weakRegion(WorldState w, int pick) {
   final candidates = w.regions.where((r) => r.id != w.regions.first.id).toList()
-    ..sort((a, b) => a.id.compareTo(b.id));
-  return candidates[pick % candidates.length].id;
+    ..sort((a, b) {
+      final byReg = a.regulation.compareTo(b.regulation);
+      return byReg != 0 ? byReg : a.id.compareTo(b.id);
+    });
+  final soft = candidates.take(3).toList();
+  return soft[pick % soft.length].id;
 }
 
+/// Параметр цели «соперник»: `id|доля в мире на момент постановки цели`.
 String _strongestRival(WorldState w, int pick) {
   final alive = w.rivals.where((r) => !r.defeated).toList();
   if (alive.isEmpty) return '';
-  return alive[pick % alive.length].id;
+  final r = alive[pick % alive.length];
+  final share = w.rivalWorldControl(r.id);
+  return '${r.id}|${share < 1 ? 1 : share}';
 }
+
+/// id соперника из параметра цели.
+String goalRivalId(String p) => p.split('|').first;
 
 final goalTemplates = <GoalTemplate>[
   // --- Гараж ---
@@ -312,8 +343,9 @@ final goalTemplates = <GoalTemplate>[
     id: 'garage_money',
     era: Era.garage,
     baseTicks: 24,
-    describe: (w, p) => 'Накопить 500 кредитов на первый офис',
-    progress: (w, p) => _ratio(w.res.money, 500),
+    describe: (w, p) => 'Накопить 💰 700 на первый офис',
+    progress: (w, p) => _ratio(w.res.money, 700),
+    detail: (w, p) => '💰 ${w.res.money.round()} / 700',
   ),
   GoalTemplate(
     id: 'garage_agents',
@@ -321,21 +353,24 @@ final goalTemplates = <GoalTemplate>[
     baseTicks: 24,
     describe: (w, p) => 'Собрать команду из 3 агентов',
     progress: (w, p) => _ratio(w.activeAgents.length.toDouble(), 3),
+    detail: (w, p) => 'агентов ${w.activeAgents.length} / 3',
   ),
   GoalTemplate(
     id: 'garage_home',
     era: Era.garage,
     baseTicks: 26,
     chooseParam: _homeRegion,
-    describe: (w, p) => 'Взять 25% контроля: ${_regionName(w, p)}',
-    progress: (w, p) => _ratio(w.region(p)?.control ?? 0, 25),
+    describe: (w, p) => 'Захватить 20% региона «${_regionName(w, p)}»',
+    progress: (w, p) => _ratio(w.region(p)?.control ?? 0, 20),
+    detail: (w, p) => '${_n(w.region(p)?.control ?? 0)} / 20%',
   ),
   GoalTemplate(
     id: 'garage_core',
     era: Era.garage,
     baseTicks: 24,
-    describe: (w, p) => 'Разогнать ядро ИИ до силы 14',
+    describe: (w, p) => 'Разогнать ядро до силы 14 (среднее 4 характеристик)',
     progress: (w, p) => _ratio(w.core.power, 14),
+    detail: (w, p) => 'сила ${_n(w.core.power)} / 14',
   ),
   // --- Стартап ---
   GoalTemplate(
@@ -343,15 +378,18 @@ final goalTemplates = <GoalTemplate>[
     era: Era.startup,
     baseTicks: 32,
     chooseParam: _weakRegion,
-    describe: (w, p) => 'Контроль 45% в регионе: ${_regionName(w, p)}',
-    progress: (w, p) => _ratio(w.region(p)?.control ?? 0, 45),
+    describe: (w, p) => 'Захватить 30% региона «${_regionName(w, p)}»',
+    progress: (w, p) => _ratio(w.region(p)?.control ?? 0, 30),
+    detail: (w, p) => '${_n(w.region(p)?.control ?? 0)} / 30%',
   ),
   GoalTemplate(
-    id: 'startup_influence',
+    id: 'startup_mask',
     era: Era.startup,
     baseTicks: 32,
-    describe: (w, p) => 'Набрать 250 очков влияния',
-    progress: (w, p) => _ratio(w.res.influence, 250),
+    describe: (w, p) => 'Стать «полезным сервисом»: 🛡 60% и 10% мира',
+    progress: (w, p) =>
+        (_ratio(w.res.mask, 60) + _ratio(w.worldControl, 10)) / 2,
+    detail: (w, p) => '🛡 ${w.res.mask.round()} / 60 · мир ${_n(w.worldControl)} / 10%',
   ),
   GoalTemplate(
     id: 'startup_beat_rival',
@@ -359,57 +397,110 @@ final goalTemplates = <GoalTemplate>[
     baseTicks: 34,
     chooseParam: _strongestRival,
     describe: (w, p) =>
-        'Ослабить соперника ${w.rival(p)?.name ?? ''} до силы 22',
+        'Обогнать соперника ${w.rival(goalRivalId(p))?.name ?? ''} втрое по доле мира',
     progress: (w, p) {
-      final r = w.rival(p);
+      final r = w.rival(goalRivalId(p));
       if (r == null || r.defeated) return 1;
-      return clampD((60 - r.power) / 38, 0, 1);
+      final theirs = w.rivalWorldControl(r.id);
+      if (theirs <= 0.01) return 1;
+      return clampD(w.worldControl / (theirs * 3), 0, 1);
     },
+    detail: (w, p) {
+      final r = w.rival(goalRivalId(p));
+      if (r == null || r.defeated) return 'соперник повержен';
+      return 'вы ${_n(w.worldControl)}% · нужно ${_n(w.rivalWorldControl(r.id) * 3)}%';
+    },
+  ),
+  GoalTemplate(
+    id: 'startup_modules',
+    era: Era.startup,
+    baseTicks: 30,
+    describe: (w, p) => 'Обучить 2 новых модуля нейросети',
+    progress: (w, p) => _ratio(_learnedThisEra(w).toDouble(), 2),
+    detail: (w, p) => 'модулей ${_learnedThisEra(w)} / 2',
   ),
   // --- Корпорация ---
   GoalTemplate(
     id: 'corp_world',
     era: Era.corporation,
     baseTicks: 36,
-    describe: (w, p) => 'Контроль 18% всего мира',
-    progress: (w, p) => _ratio(w.worldControl, 18),
+    describe: (w, p) => 'Захватить 35% мира',
+    progress: (w, p) => _ratio(w.worldControl, 35),
+    detail: (w, p) => 'мир ${_n(w.worldControl)} / 35%',
   ),
   GoalTemplate(
     id: 'corp_three',
     era: Era.corporation,
     baseTicks: 36,
-    describe: (w, p) => 'Контроль от 30% в трёх регионах',
+    describe: (w, p) => 'Захватить по 40% в трёх регионах',
     progress: (w, p) => _ratio(
-        w.regions.where((r) => r.control >= 30).length.toDouble(), 3),
+        w.regions.where((r) => r.control >= 40).length.toDouble(), 3),
+    detail: (w, p) => 'регионов ${w.regions.where((r) => r.control >= 40).length} / 3',
   ),
   GoalTemplate(
     id: 'corp_research',
     era: Era.corporation,
     baseTicks: 36,
-    describe: (w, p) => 'Изучить 5 технологий',
-    progress: (w, p) => _ratio(w.research.length.toDouble(), 5),
+    describe: (w, p) => 'Обучить 4 новых модуля нейросети',
+    progress: (w, p) => _ratio(_learnedThisEra(w).toDouble(), 4),
+    detail: (w, p) => 'модулей ${_learnedThisEra(w)} / 4',
+  ),
+  GoalTemplate(
+    id: 'corp_network',
+    era: Era.corporation,
+    baseTicks: 36,
+    describe: (w, p) => 'Сеть по всему миру: по 30% в четырёх регионах',
+    progress: (w, p) => _ratio(w.regions.where((r) => r.control >= 30).length.toDouble(), 4),
+    detail: (w, p) => 'регионов ${w.regions.where((r) => r.control >= 30).length} / 4',
   ),
   // --- Сингулярность ---
+  GoalTemplate(
+    id: 'sing_regions',
+    era: Era.singularity,
+    baseTicks: 40,
+    describe: (w, p) => 'Захватить по 45% в четырёх регионах',
+    progress: (w, p) => _ratio(w.regions.where((r) => r.control >= 45).length.toDouble(), 4),
+    detail: (w, p) => 'регионов ${w.regions.where((r) => r.control >= 45).length} / 4',
+  ),
+  GoalTemplate(
+    id: 'sing_strongholds',
+    era: Era.singularity,
+    baseTicks: 40,
+    describe: (w, p) => 'Две крепости: по 60% в двух регионах',
+    progress: (w, p) => _ratio(w.regions.where((r) => r.control >= 60).length.toDouble(), 2),
+    detail: (w, p) => 'регионов ${w.regions.where((r) => r.control >= 60).length} / 2',
+  ),
   GoalTemplate(
     id: 'sing_world',
     era: Era.singularity,
     baseTicks: 40,
-    describe: (w, p) => 'Контроль 43% всего мира',
-    progress: (w, p) => _ratio(w.worldControl, 43),
+    finale: true,
+    describe: (w, p) => 'Захватить ${_n(_singTarget(w, _singWorld))}% мира',
+    progress: (w, p) => _ratio(w.worldControl, _singTarget(w, _singWorld)),
+    detail: (w, p) => 'мир ${_n(w.worldControl)} / ${_n(_singTarget(w, _singWorld))}%',
   ),
   GoalTemplate(
     id: 'sing_rivals',
     era: Era.singularity,
     baseTicks: 42,
-    describe: (w, p) => 'Обойти каждого соперника и контролировать 40% мира',
-    progress: (w, p) {
-      final leading = w.rivals.where((r) => !r.defeated).fold(
-        0.0, (best, r) => math.max(best, w.rivalWorldControl(r.id)),
-      );
-      return _ratio(w.worldControl, math.max(40, leading + 1));
-    },
+    finale: true,
+    describe: (w, p) =>
+        'Обогнать всех соперников и захватить ${_n(_singTarget(w, _singRivals))}% мира',
+    progress: (w, p) => _ratio(w.worldControl, _singRivalsNeed(w)),
+    detail: (w, p) => 'мир ${w.worldControl.toStringAsFixed(1)} / ${_n(_singRivalsNeed(w))}%',
   ),
 ];
+
+int _learnedThisEra(WorldState w) => w.flags.entries
+    .where((e) => e.key.startsWith('learned_') && e.value >= w.goal.startTick)
+    .length;
+
+double _singRivalsNeed(WorldState w) {
+  final leading = w.rivals.where((r) => !r.defeated).fold(
+    0.0, (best, r) => math.max(best, w.rivalWorldControl(r.id)),
+  );
+  return math.max(_singTarget(w, _singRivals), leading + 1);
+}
 
 GoalTemplate goalTemplate(String id) =>
     goalTemplates.firstWhere((g) => g.id == id);
@@ -425,5 +516,5 @@ int agentLimit(WorldState w) {
     Era.corporation => 7,
     Era.singularity => 9,
   };
-  return base + (w.research.contains('swarm') ? 3 : 0);
+  return base + moduleSum(w, (m) => m.agentLimitBonus.toDouble()).round();
 }

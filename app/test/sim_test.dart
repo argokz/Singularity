@@ -131,10 +131,11 @@ void main() {
       final w = generateRun(seed: 5, difficulty: Difficulty.engineer);
       final e = testEvent(w);
       enqueueEvent(w, e);
-      final before = w.res.suspicion;
+      w.mostExposed.trace = 20;
+      final before = w.mostExposed.trace;
       resolveDecision(w, e.id, 0);
       expect(w.pending, isEmpty);
-      expect(w.res.suspicion, lessThan(before));
+      expect(w.mostExposed.trace, lessThan(before));
       final again = resolveDecision(w, e.id, 1);
       expect(again, isEmpty);
     });
@@ -145,7 +146,7 @@ void main() {
       expect(defaultChoiceIndex(e), 1);
       enqueueEvent(w, e);
       resolveDecision(w, e.id, 0, timedOut: true);
-      expect(w.res.suspicion, greaterThan(5));
+      expect(w.mostExposed.trace, greaterThan(5));
     });
 
     test('зафиксированное решение переживает перезапуск игры', () {
@@ -193,9 +194,9 @@ void main() {
   });
 
   group('Проигрыш', () {
-    test('подозрение 100 — отключение', () {
+    test('Рубильник 100 — отключение', () {
       final w = generateRun(seed: 3, difficulty: Difficulty.engineer);
-      w.res.suspicion = 100;
+      w.rubilnik = 100;
       checkLossConditions(w);
       expect(w.status, RunStatus.lost);
       expect(w.lossReason, LossReason.shutdown);
@@ -203,22 +204,32 @@ void main() {
 
     test('Стажёр получает одно предупреждение, но только одно', () {
       final w = generateRun(seed: 3, difficulty: Difficulty.intern);
-      w.res.suspicion = 100;
+      w.rubilnik = 100;
       checkLossConditions(w);
       expect(w.isAlive, isTrue);
-      expect(w.res.suspicion, 80);
-      w.res.suspicion = 100;
+      expect(w.rubilnik, 70);
+      w.rubilnik = 100;
       checkLossConditions(w);
       expect(w.lossReason, LossReason.shutdown);
     });
 
     test('банкротство после льготных тиков', () {
       final w = generateRun(seed: 3, difficulty: Difficulty.architect);
-      for (var i = 0; i <= w.params.bankruptcyGraceTicks; i++) {
-        w.res.money = -100;
-        checkLossConditions(w);
+      for (var i = 0; i <= w.params.bankruptcyGraceTicks + 1 && w.isAlive; i++) {
+        w.res.money = -100000;
+        advanceTick(w);
       }
       expect(w.lossReason, LossReason.bankrupt);
+    });
+
+    test('решения в долгу не съедают льготные дни', () {
+      final w = generateRun(seed: 3, difficulty: Difficulty.singularity);
+      w.res.money = -100000;
+      for (var i = 0; i < 10; i++) {
+        checkLossConditions(w); // как десять решений за один день
+      }
+      expect(w.isAlive, isTrue);
+      expect(w.negativeMoneyTicks, 0);
     });
 
     test('провал цели эпохи по сроку', () {
@@ -230,7 +241,7 @@ void main() {
 
     test('после проигрыша действия не работают', () {
       final w = generateRun(seed: 3, difficulty: Difficulty.engineer);
-      w.res.suspicion = 100;
+      w.rubilnik = 100;
       checkLossConditions(w);
       expect(hireAgent(w, AgentClass.hacker, 'X').ok, isFalse);
       final tick = w.tick;

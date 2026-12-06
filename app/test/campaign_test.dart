@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voskhod/content/fallback_events.dart';
 import 'package:voskhod/core/content/campaign.dart';
+import 'package:voskhod/core/content/world_content.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
@@ -31,7 +33,7 @@ void main() {
       jsonDecode(jsonEncode(w.toJson())) as Map<String, dynamic>,
     )..era = Era.startup;
     final followup = campaignEvent(restored)!;
-    expect(followup.text, contains('которых ты допустил к проверке'));
+    expect(followup.text, contains('которые проверяли пилот'));
     expect(campaignEvent(w), isNull);
   });
 
@@ -43,7 +45,9 @@ void main() {
       startTick: 0,
       deadlineTick: 30,
     );
-    w.res.money = 600;
+    w.res.money = 700;
+    w.chapter = chaptersInEra(Era.garage); // последняя глава «Гаража»
+    w.goalHold = holdDaysFor(Era.garage) - 1; // цель уже удерживается
     advanceTick(w);
     expect(w.era, Era.garage);
     final event = campaignEvent(w)!;
@@ -62,7 +66,7 @@ void main() {
       withCampaign: true,
     );
     resolveDecision(w, w.pending.single.event.id, 0);
-    expect(campaignPromises(w).single, contains('ходов осталось 4'));
+    expect(campaignPromises(w).single, contains('осталось 14 дн.'));
     expect(hireAgent(w, AgentClass.marketer, 'Тест').ok, isTrue);
     final agent = w.agents.single;
     agent.mission = Mission(
@@ -76,7 +80,7 @@ void main() {
     resolveMission(w, agent, Rng(42));
     final restored = WorldState.fromJson(
       jsonDecode(jsonEncode(w.toJson())) as Map<String, dynamic>,
-    )..tick = 4;
+    )..tick = 14;
     expect(campaignReportDueThisTick(restored), isTrue);
     final report = campaignEvent(restored)!;
     expect(report.text, contains('довела задание до результата'));
@@ -94,7 +98,7 @@ void main() {
       withCampaign: true,
     );
     resolveDecision(w, w.pending.single.event.id, 0);
-    w.tick = 5;
+    w.tick = 15;
     recordCampaignDelivery(w, contract: false);
     expect(campaignEvent(w)!.text, contains('нет ни одного'));
   });
@@ -122,6 +126,7 @@ void main() {
     w.res.data += 10;
     w.tick = 16;
     updateContract(w);
+    w.tick = 32; // отчёт Марка — через 22 дня после решения
     expect(campaignEvent(w)!.text, contains('контракт выполнен'));
   });
 
@@ -143,4 +148,29 @@ void main() {
       expect(StoryApi.endingFor(w), expected);
     }
   });
+
+  test('обещание Ирины выполнимо: задание длится меньше срока', () {
+    final w = generateRun(seed: 21, difficulty: Difficulty.engineer, withCampaign: true);
+    resolveDecision(w, w.pending.single.event.id, 0);
+    final longest = missionInfos.values.map((m) => m.duration).reduce(max);
+    // нанять агента в тот же день и дождаться самого долгого задания
+    expect(longest + 1, lessThan(14));
+  });
+
+  test('пока Марк ждёт контракт, захват региона не предлагается', () {
+    final w = generateRun(seed: 22, difficulty: Difficulty.engineer, withCampaign: true);
+    w.pending.clear();
+    w.era = Era.startup;
+    w.tick = 10;
+    final deal = campaignEvent(w)!;
+    enqueueEvent(w, deal);
+    resolveDecision(w, deal.id, 0);
+    for (var slot = 0; slot < 2; slot++) {
+      w.tick = 20 + slot * 20;
+      w.lastContractSlot = -1;
+      final offer = contractOffer(w);
+      if (offer != null && w.tick <= 32) expect(offer.kind, isNot(ContractKind.foothold));
+    }
+  });
 }
+

@@ -30,9 +30,11 @@ class _DataSortScreenState extends State<DataSortScreen> {
   Effects? _result;
   String? _flash;
 
-  @override
-  void initState() {
-    super.initState();
+  bool _started = false;
+
+  /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
+  void _start() {
+    setState(() => _started = true);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (_result != null) return;
       setState(() => _left--);
@@ -47,7 +49,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
   }
 
   void _answer(bool keep) {
-    if (_result != null || _index >= _deck.length) return;
+    if (_result != null || _finishing || _index >= _deck.length) return;
     final card = _deck[_index];
     final right = card.useful == keep;
     setState(() {
@@ -59,8 +61,13 @@ class _DataSortScreenState extends State<DataSortScreen> {
     if (_index >= _deck.length) _finish();
   }
 
+  /// Итог засчитывается ровно один раз (таймер, последний ход и «назад»
+  /// могут сработать одновременно).
+  bool _finishing = false;
+
   Future<void> _finish() async {
-    if (_result != null) return;
+    if (_result != null || _finishing) return;
+    _finishing = true;
     _timer?.cancel();
     final e = await GameScope.read(context)
         .finishActivity((w) => finishDataSort(w, correct: _correct, wrong: _wrong));
@@ -79,6 +86,13 @@ class _DataSortScreenState extends State<DataSortScreen> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           backgroundColor: Manga.ink,
+          actions: [
+            if (_result == null)
+              TextButton(
+                onPressed: _finishing ? null : _finish,
+                child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
+              ),
+          ],
           title: Text('СОРТИРОВКА ДАННЫХ', style: Manga.title(18, color: Manga.acid)),
         ),
         body: SafeArea(
@@ -97,7 +111,9 @@ class _DataSortScreenState extends State<DataSortScreen> {
                       good: _wrong <= 2 && _correct + _wrong >= 6,
                     ),
                   )
-                : Column(children: [
+                : !_started
+                    ? _Rules(onStart: _start)
+                    : Column(children: [
                     Row(children: [
                       Text('✔ $_correct', style: Manga.title(20, color: Manga.teal)),
                       const SizedBox(width: 16),
@@ -160,7 +176,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
                       ),
                     ]),
                     const SizedBox(height: 8),
-                    const Text('Смахивай или жми кнопки. Фейки в обучении портят данные.',
+                    const Text('Смахивайте или жмите кнопки. Фейки в обучении портят данные.',
                         textAlign: TextAlign.center, style: TextStyle(color: Manga.muted, fontSize: 13)),
                   ]),
           ),
@@ -169,3 +185,25 @@ class _DataSortScreenState extends State<DataSortScreen> {
     );
   }
 }
+
+class _Rules extends StatelessWidget {
+  final VoidCallback onStart;
+  const _Rules({required this.onStart});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        const Spacer(),
+        Text('Как играть', style: Manga.title(24, color: Manga.acid)),
+        const SizedBox(height: 14),
+        const Text(
+          'На карточках — куски данных из интернета.\n'
+          'Полезное отправляйте в обучение (вправо), мусор и фейки — в корзину (влево).\n'
+          'У вас 25 секунд. Ошибки портят данные.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
+        ),
+        const Spacer(),
+        MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: onStart),
+      ]);
+}
+

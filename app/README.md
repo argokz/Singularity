@@ -12,13 +12,20 @@
 
 ## Плейтест на Android
 
-Сборка для ARM64. Файл появится в `build/app/outputs/flutter-apk/app-release.apk`.
+Отдельный APK под каждый тип процессора: каждый файл примерно втрое меньше общего (общий ~59 МБ).
+Файлы появятся в `build/app/outputs/flutter-apk/`:
+
+- `app-arm64-v8a-release.apk` — почти все телефоны последних лет, ставьте его;
+- `app-armeabi-v7a-release.apk` — старые и самые слабые 32-битные телефоны;
+- `app-x86_64-release.apk` — эмулятор Android на компьютере.
 
 ```sh
 flutter analyze
 flutter test
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --split-per-abi
 ```
+
+Для Google Play собирайте `flutter build appbundle --release`: магазин сам выдаст каждому телефону только его часть.
 
 Тестовый APK подписан отладочным ключом. Для прохождения первых экранов подойдёт забег на «Стажёре». В расписании задайте окно, которое начинается сейчас, и разрешите уведомления. В настройках Android можно отдельно разрешить точное время напоминаний.
 

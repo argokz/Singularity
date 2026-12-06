@@ -1,0 +1,148 @@
+import '../content/contacts.dart';
+import '../content/modules.dart';
+import '../content/world_content.dart';
+import '../models.dart';
+import '../rng.dart';
+
+/// Какую карточку просить у рассказчика. Тип и главного героя выбирает игра,
+/// а не модель: иначе события сползают в один и тот же сюжет с одними лицами.
+class StoryPlan {
+  final String kind;
+  final Map<String, Object?> focus;
+
+  /// Новость для типа `news` (одна, ещё не обыгранная).
+  final String? newsId;
+
+  /// Персонажи кампании — только для типа `campaign`.
+  final List<Map<String, String>> cast;
+
+  const StoryPlan(this.kind, this.focus, {this.newsId, this.cast = const []});
+}
+
+/// Постоянные персонажи кампании: в обычных карточках их нет.
+const campaignCast = [
+  {'name': 'Ирина Ланская', 'role': 'автобусный кооператив и городские пилоты', 'gender': 'f'},
+  {'name': 'Марк Седов', 'role': 'инвестор фонда', 'gender': 'm'},
+  {'name': 'София Рябина', 'role': 'журналистка и независимая проверка', 'gender': 'f'},
+];
+
+/// Базовые веса типов карточек.
+const _baseWeights = {
+  'rival': 14.0,
+  'region': 14.0,
+  'agent': 14.0,
+  'contact': 8.0,
+  'module': 9.0,
+  'news': 14.0,
+  'crisis': 7.0,
+  'opportunity': 9.0,
+  'humor': 10.0,
+  'campaign': 5.0,
+};
+
+/// Сколько последних карточек помнит рассказчик.
+const storyMemorySize = 10;
+
+/// Выбирает тип карточки и героя. Отдельный ГСЧ: мир от этого не меняется.
+StoryPlan planStory(WorldState w, {required List<({String id, String headline})> unusedNews}) {
+  final rng = Rng(w.seed ^ (w.tick * 0x45d9f3b) ^ ((w.storyMemory.length + 1) * 0x9e3779b9));
+  final rivals = w.rivals.where((r) => !r.defeated && r.activeFrom <= w.tick).toList();
+  final agents = w.activeAgents.toList();
+  final modules = w.activeModules.map(moduleById).whereType<NeuralModule>().toList();
+  final recent = w.storyMemory.reversed.take(3).map((m) => m.kind).toList();
+
+  final weights = <String, double>{};
+  _baseWeights.forEach((kind, base) {
+    final available = switch (kind) {
+      'rival' => rivals.isNotEmpty,
+      'agent' => agents.isNotEmpty,
+      'contact' => w.contacts.isNotEmpty,
+      'module' => modules.isNotEmpty,
+      'news' => unusedNews.isNotEmpty,
+      'campaign' => w.flags.containsKey('campaign_v1'),
+      _ => true,
+    };
+    if (!available) return;
+    if (recent.isNotEmpty && recent.first == kind) return; // не два раза подряд
+    weights[kind] = recent.contains(kind) ? base * 0.4 : base;
+  });
+
+  final kind = _weighted(rng, weights);
+  final focus = <String, Object?>{};
+  String? newsId;
+  var cast = const <Map<String, String>>[];
+  switch (kind) {
+    case 'rival':
+      final r = rng.pick(rivals);
+      focus.addAll({'name': r.name, 'personality': r.personality.name, 'power': r.power.round()});
+    case 'region' || 'crisis' || 'opportunity':
+      final r = rng.pick(w.regions);
+      focus.addAll({
+        'region': r.name,
+        'your_share': r.control.round(),
+        'trace': r.trace.round(),
+        'authorities': r.stance > 10 ? 'дружелюбны' : (r.stance < -10 ? 'враждебны' : 'нейтральны'),
+      });
+    case 'agent':
+      final a = rng.pick(agents);
+      focus.addAll({
+        'name': a.name,
+        'gender': a.gender.name,
+        'class': a.cls.name,
+        'trait': traitFor(a),
+        'level': a.level,
+        'loyalty': a.loyalty.round(),
+      });
+    case 'contact':
+      final c = rng.pick(w.contacts);
+      focus.addAll({
+        'name': c.name,
+        'gender': c.gender.name,
+        'role': roleTitle(c),
+        'rank': c.rank,
+        'region': w.region(c.regionId)?.name ?? '',
+      });
+    case 'module':
+      final m = rng.pick(modules);
+      focus.addAll({'module': m.title, 'about': m.description});
+    case 'news':
+      final n = rng.pick(unusedNews);
+      newsId = n.id;
+      focus.addAll({'news_id': n.id, 'headline': n.headline});
+    case 'campaign':
+      cast = [rng.pick(campaignCast)];
+      focus.addAll({'cast': cast.first['name']});
+  }
+  return StoryPlan(kind, focus, newsId: newsId, cast: cast);
+}
+
+String _weighted(Rng rng, Map<String, double> weights) {
+  if (weights.isEmpty) return 'humor';
+  final total = weights.values.fold(0.0, (a, b) => a + b);
+  var x = rng.nextDouble() * total;
+  for (final e in weights.entries) {
+    x -= e.value;
+    if (x <= 0) return e.key;
+  }
+  return weights.keys.last;
+}
+
+/// Запомнить показанную (или заготовленную) карточку.
+void rememberStory(WorldState w, String kind, StoryEvent e, {String? newsId}) {
+  w.storyMemory.add(StoryMemo(kind, e.speaker, e.title));
+  while (w.storyMemory.length > storyMemorySize) {
+    w.storyMemory.removeAt(0);
+  }
+  if (newsId != null) w.newsInEvents.add(newsId);
+}
+
+/// Кого и что рассказчик не должен повторять.
+List<String> recentSpeakers(WorldState w) => {
+      for (final m in w.storyMemory) m.speaker,
+      for (final p in w.pending) p.event.speaker,
+    }.where((s) => s.isNotEmpty).toList();
+
+List<String> recentTitles(WorldState w) => {
+      for (final m in w.storyMemory) m.title,
+      for (final p in w.pending) p.event.title,
+    }.where((s) => s.isNotEmpty).toList();

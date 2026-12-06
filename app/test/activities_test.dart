@@ -36,13 +36,14 @@ void main() {
 
   test('перезарядка и стоимость списываются при старте', () {
     final w = generateRun(seed: 1, difficulty: Difficulty.engineer);
-    final compute = w.res.compute;
+    final data = w.res.data;
     expect(beginActivity(w, Activity.dataSort), isTrue);
-    expect(w.res.compute, compute - activityCost(w, Activity.dataSort));
+    expect(w.res.data, data - activityCost(w, Activity.dataSort));
     expect(beginActivity(w, Activity.dataSort), isFalse);
     expect(activityBlocker(w, Activity.dataSort), contains('Перезарядка'));
-    advanceTick(w);
-    advanceTick(w);
+    for (var i = 0; i < activityInfos[Activity.dataSort]!.cooldownTicks; i++) {
+      advanceTick(w);
+    }
     expect(cooldownLeft(w, Activity.dataSort), 0);
   });
 
@@ -56,9 +57,9 @@ void main() {
     finishHack(w, solved: true, timeLeftShare: 0.5);
     expect(w.core[CoreStat.stealth], greaterThan(stealth));
 
-    final sus = w.res.suspicion;
+    final sus = w.mostExposed.trace;
     finishTuring(w, humanlike: 10);
-    expect(w.res.suspicion, greaterThan(sus));
+    expect(w.mostExposed.trace, greaterThan(sus));
     final emp = w.core[CoreStat.empathy];
     finishTuring(w, humanlike: 90);
     expect(w.core[CoreStat.empathy], greaterThan(emp));

@@ -7,8 +7,12 @@ function int(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+import { TASK_KINDS, type TaskKind } from "./claude.js";
+
 export interface Config {
   model: string;
+  /** Модели по видам запросов: CLAUDE_MODEL_EVENT, CLAUDE_MODEL_TURING и т. д. */
+  taskModels: Partial<Record<TaskKind, string>>;
   port: number;
   host: string;
   timeoutMs: number;
@@ -21,14 +25,33 @@ export interface Config {
 
 export function loadConfig(): Config {
   return {
-    model: process.env.CLAUDE_MODEL?.trim() || "claude-opus-5-5",
+    model: process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
+    taskModels: taskModels(),
     port: int("PORT", 8787),
     host: process.env.HOST?.trim() || "0.0.0.0",
-    timeoutMs: int("CLAUDE_TIMEOUT_MS", 12_000),
+    timeoutMs: int("CLAUDE_TIMEOUT_MS", 25_000),
     ratePerMinute: int("RATE_LIMIT_PER_MINUTE", 20),
     ratePerDay: int("RATE_LIMIT_PER_DAY", 400),
     dbPath: process.env.DB_PATH?.trim() || "./data/voskhod.sqlite",
     newsAutoRefresh: process.env.NEWS_AUTO_REFRESH !== "0",
     logLevel: process.env.LOG_LEVEL?.trim() || "info",
   };
+}
+
+/**
+ * Модели по умолчанию: все тексты пишет Sonnet 5.5 (CLAUDE_MODEL). Haiku 5.5
+ * в замерах (bench, 2026-12-05) была в 20–45 раз дешевле, но чаще повторялась
+ * и ошибалась в грамматике — решено держать единое качество на Sonnet.
+ * Отдельные виды можно переключить через CLAUDE_MODEL_<ВИД>.
+ */
+export const DEFAULT_TASK_MODELS: Partial<Record<TaskKind, string>> = {};
+
+/** CLAUDE_MODEL_<ВИД> → модель для вида запроса (например, CLAUDE_MODEL_AGENT_BIO). */
+function taskModels(): Partial<Record<TaskKind, string>> {
+  const out: Partial<Record<TaskKind, string>> = { ...DEFAULT_TASK_MODELS };
+  for (const kind of TASK_KINDS) {
+    const value = process.env[`CLAUDE_MODEL_${kind.toUpperCase()}`]?.trim();
+    if (value) out[kind] = value;
+  }
+  return out;
 }

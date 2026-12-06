@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Claude, ClaudeResult } from "./claude.js";
 import type { NewsStore } from "./db.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
-import { scanDeep } from "./safety.js";
+import { findBanned, sanitizeName, scanDeep } from "./safety.js";
 import {
   AgentBioRequest,
   ChronicleRequest,
@@ -12,6 +12,10 @@ import {
   EventRequest,
   RivalMoveRequest,
   TuringRequest,
+  ContactRequest,
+  DailyScoreRequest,
+  HubRequest,
+  RecapRequest,
 } from "./schemas.js";
 import {
   generateAgentBio,
@@ -20,6 +24,9 @@ import {
   generateEvent,
   generateRivalMove,
   generateTuring,
+  generateContact,
+  generateHub,
+  generateRecap,
   type StoryDeps,
 } from "./story.js";
 
@@ -27,6 +34,8 @@ export interface AppDeps {
   claude: Claude;
   store: NewsStore;
   limiter: RateLimiter;
+  /** Второй лимит — по IP: x-device-id клиент придумывает сам, его легко менять. */
+  ipLimiter?: RateLimiter;
   timeoutMs: number;
   model: string;
   random?: () => number;
@@ -49,7 +58,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (!deviceId || !DEVICE_ID_RE.test(deviceId)) {
       return reply.code(400).send({ fallback: true, reason: "bad_request", error: "Нужен заголовок x-device-id (8–64 символа: латиница, цифры, - и _)." });
     }
-    const decision = deps.limiter.hit(deviceId);
+    const byIp = deps.ipLimiter?.hit(request.ip);
+    const decision = byIp && !byIp.allowed ? byIp : deps.limiter.hit(deviceId);
     if (!decision.allowed) {
       return reply
         .code(429)
@@ -61,14 +71,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.setErrorHandler((err: { statusCode?: number; message?: string }, request, reply) => {
     const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
     if (status === 500) request.log.error(err, "unhandled error");
-    return reply.code(status).send({ fallback: true, reason: status === 500 ? "server_error" : "bad_request", error: err.message });
+    const reason =
+      status === 500 ? "server_error" : status === 413 ? "too_large" : status === 415 ? "unsupported_media_type" : "bad_request";
+    return reply.code(status).send({ fallback: true, reason, error: status === 500 ? "Внутренняя ошибка сервера" : err.message });
   });
 
   /** Общая схема эндпоинта: проверка → Claude → фильтр → ответ. */
   function route<Req, Out extends object>(
     path: string,
     schema: z.ZodType<Req, unknown>,
-    run: (body: Req) => Promise<ClaudeResult<Out>>,
+    run: (body: Req, signal: AbortSignal) => Promise<ClaudeResult<Out>>,
   ) {
     app.post(path, async (request, reply) => {
       const parsed = schema.safeParse(request.body ?? {});
@@ -79,8 +91,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join("."), message: i.message })),
         });
       }
-      const result = await run(parsed.data);
-      return send(reply, result, request.log);
+      // Игрок закрыл соединение до ответа — обрываем запрос к Claude, чтобы не платить за пустоту.
+      const abort = new AbortController();
+      const onClose = () => {
+        if (!reply.raw.writableFinished) abort.abort();
+      };
+      reply.raw.once("close", onClose);
+      try {
+        const result = await run(parsed.data, abort.signal);
+        if (abort.signal.aborted) return reply;
+        return send(reply, result, request.log);
+      } finally {
+        reply.raw.off("close", onClose);
+      }
     });
   }
 
@@ -102,12 +125,42 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(200).send({ fallback: false, ...result.data });
   }
 
-  route("/v1/event", EventRequest, (b) => generateEvent(story, b));
-  route("/v1/agent-bio", AgentBioRequest, (b) => generateAgentBio(story, b));
-  route("/v1/rival-move", RivalMoveRequest, (b) => generateRivalMove(story, b));
-  route("/v1/turing", TuringRequest, (b) => generateTuring(story, b));
-  route("/v1/chronicle", ChronicleRequest, (b) => generateChronicle(story, b));
-  route("/v1/ending", EndingRequest, (b) => generateEnding(story, b));
+  route("/v1/event", EventRequest, (b, signal) => generateEvent({ ...story, signal }, b));
+  route("/v1/agent-bio", AgentBioRequest, (b, signal) => generateAgentBio({ ...story, signal }, b));
+  route("/v1/rival-move", RivalMoveRequest, (b, signal) => generateRivalMove({ ...story, signal }, b));
+  route("/v1/turing", TuringRequest, (b, signal) => generateTuring({ ...story, signal }, b));
+  route("/v1/contact", ContactRequest, (b, signal) => generateContact({ ...story, signal }, b));
+  route("/v1/chronicle", ChronicleRequest, (b, signal) => generateChronicle({ ...story, signal }, b));
+  route("/v1/ending", EndingRequest, (b, signal) => generateEnding({ ...story, signal }, b));
+  route("/v1/recap", RecapRequest, (b, signal) => generateRecap({ ...story, signal }, b));
+  route("/v1/hub", HubRequest, (b, signal) => generateHub({ ...story, signal }, b));
+
+  // «Мир дня»: таблица лидеров без Claude.
+  const deviceOf = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? "";
+  const today = (now = new Date()) => now.toISOString().slice(0, 10);
+  const dateOk = (d: string) => {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    return Number.isFinite(t) && Math.abs(t - Date.parse(`${today()}T00:00:00Z`)) <= 86_400_000;
+  };
+
+  app.post("/v1/daily/score", async (request, reply) => {
+    const parsed = DailyScoreRequest.safeParse(request.body ?? {});
+    if (!parsed.success || !dateOk(parsed.data.date)) {
+      return reply.code(400).send({ fallback: true, reason: "bad_request" });
+    }
+    const b = parsed.data;
+    const name = sanitizeName(b.name, "Безымянный ИИ");
+    const device = deviceOf(request.headers["x-device-id"]);
+    deps.store.saveDailyScore(b.date, device, { name: findBanned(name) ? "Безымянный ИИ" : name, score: b.score, era: b.era, days: b.days });
+    return { date: b.date, me: deps.store.dailyRank(b.date, device), top: deps.store.dailyTop(b.date) };
+  });
+
+  app.get("/v1/daily/top", async (request) => {
+    const q = request.query as { date?: string };
+    const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : today();
+    const device = deviceOf(request.headers["x-device-id"]);
+    return { date, me: deps.store.dailyRank(date, device), top: deps.store.dailyTop(date) };
+  });
 
   app.get("/v1/news", async () => deps.store.latest());
 

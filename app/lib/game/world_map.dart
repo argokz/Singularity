@@ -344,11 +344,20 @@ void paintWorldMap(
     )!;
     outline.color = region.id == world.goal.param ? mapAccent : _coast;
     canvas.drawPath(shape, paint..color = fill);
+    if (region.trace > 5) _drawTrace(canvas, shape, region.trace);
+    if (region.closed) {
+      outline
+        ..color = mapDanger
+        ..strokeWidth = 3;
+    }
     canvas.drawPath(shape, outline);
+    outline.strokeWidth = 2;
     if (region.id == 'south') {
       canvas.drawPath(_australia, paint);
       canvas.drawPath(_australia, outline);
     }
+    final pin = mapPins[region.id];
+    if (region.closed && pin != null) _drawLock(canvas, pin);
   }
 
   if (world.regions.isNotEmpty) {
@@ -356,6 +365,37 @@ void paintWorldMap(
     if (home != null) _drawMissions(canvas, world, home, progress, paint);
   }
   canvas.restore();
+}
+
+/// Цвет тревоги на карте.
+const mapDanger = Color(0xFFFF4D2E);
+
+/// След: косая штриховка, тем гуще, чем выше след в регионе.
+void _drawTrace(Canvas canvas, Path shape, double trace) {
+  canvas.save();
+  canvas.clipPath(shape);
+  final bounds = shape.getBounds();
+  final p = Paint()
+    ..color = mapDanger.withValues(alpha: (0.15 + trace / 160).clamp(0.0, 0.75))
+    ..strokeWidth = 1.5 + trace / 50;
+  final gap = 14 - trace / 12; // 14 → 6
+  for (var x = bounds.left - bounds.height; x < bounds.right; x += gap) {
+    canvas.drawLine(Offset(x, bounds.bottom), Offset(x + bounds.height, bounds.top), p);
+  }
+  canvas.restore();
+}
+
+/// Замок на регионе с цензурой (след ≥ 50).
+void _drawLock(Canvas canvas, Offset at) {
+  final p = Paint()..color = mapDanger;
+  final body = RRect.fromRectAndRadius(Rect.fromCenter(center: at + const Offset(0, 4), width: 14, height: 10),
+      const Radius.circular(2));
+  canvas.drawRRect(body, p);
+  canvas.drawArc(Rect.fromCenter(center: at, width: 10, height: 12), 3.14, 3.14, false,
+      Paint()
+        ..color = mapDanger
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5);
 }
 
 void _drawMissions(

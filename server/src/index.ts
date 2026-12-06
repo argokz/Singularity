@@ -9,10 +9,12 @@ import { RateLimiter } from "./rateLimit.js";
 
 const config = loadConfig();
 const store = new NewsStore(config.dbPath);
-const claude = new Claude(new Anthropic(), config.model);
+const claude = new Claude(new Anthropic(), config.model, config.taskModels);
 const limiter = new RateLimiter({ perMinute: config.ratePerMinute, perDay: config.ratePerDay });
+// По IP втрое мягче: за одним роутером может играть вся семья.
+const ipLimiter = new RateLimiter({ perMinute: config.ratePerMinute * 3, perDay: config.ratePerDay * 3 });
 
-const app = buildApp({ claude, store, limiter, timeoutMs: config.timeoutMs, model: config.model, logLevel: config.logLevel });
+const app = buildApp({ claude, store, limiter, ipLimiter, timeoutMs: config.timeoutMs, model: config.model, logLevel: config.logLevel });
 
 const stopNews = config.newsAutoRefresh
   ? startNewsScheduler({ claude, store, model: config.model }, app.log)

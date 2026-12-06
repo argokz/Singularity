@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voskhod/main.dart';
-import 'package:voskhod/ui/tabs/map_tab.dart';
 
 Future<void> waitFor(WidgetTester t, Finder f, {int tries = 40}) async {
   for (var i = 0; i < tries; i++) {
@@ -30,11 +29,7 @@ void main() {
     expect(find.text('ИНЖЕНЕР'), findsOneWidget);
 
     final start = find.text('ВКЛЮЧИТЬ ЯДРО');
-    await t.scrollUntilVisible(
-      start,
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
+    // кнопка запуска закреплена внизу экрана — прокручивать не нужно
     await t.ensureVisible(start);
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(start);
@@ -49,15 +44,9 @@ void main() {
 
     await waitFor(t, find.text('ВОПРОС ЭПОХИ'));
     expect(find.text('Договор на салфетке'), findsWidgets);
-    final deadlinePreview = find.textContaining(
-      'Если срок истечёт: Обменять скидку',
-    );
-    await t.scrollUntilVisible(
-      deadlinePreview,
-      150,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(deadlinePreview, findsOneWidget);
+    // в «Сессии» время стоит: строки про истекающий срок нет, она бы путала
+    expect(find.textContaining('Если срок истечёт'), findsNothing);
+    expect(find.textContaining('Время стоит'), findsOneWidget);
     final selection = find.text('Дать жителям право проверять пилот');
     await t.scrollUntilVisible(
       selection,
@@ -82,11 +71,17 @@ void main() {
       await t.pump(const Duration(milliseconds: 100)); // шторка доезжает
     }
     await t.tap(find.text('Хакер'));
-    await waitFor(t, find.text('Хакер-1'));
+    final game = GameScope.read(t.element(find.text('Агенты')));
+    for (var i = 0; i < 20 && game.world!.agents.isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    // имя выбирается из пула по роду
+    final hacker = game.world!.agents.single;
+    expect(hacker.name, isNot(contains('Хакер')));
+    await waitFor(t, find.text(hacker.name));
 
     await t.tap(find.text('Карта'));
     await t.pump(const Duration(milliseconds: 100));
-    final game = GameScope.read(t.element(find.byType(MapTab)));
     final region = game.world!.regions.first;
     final pin = find.byTooltip('${region.name}: ${region.control.round()}%');
     await t.tap(pin);
@@ -100,8 +95,8 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await t.pump(const Duration(milliseconds: 100));
     }
-    await t.tap(find.text('Хакер-1'));
-    await waitFor(t, find.text('Хакер-1: ЗАДАНИЕ'));
+    await t.tap(find.text(hacker.name));
+    await waitFor(t, find.text('${hacker.name}: ЗАДАНИЕ'));
     for (var i = 0; i < 5; i++) {
       await t.pump(const Duration(milliseconds: 100));
     }

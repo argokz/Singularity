@@ -12,6 +12,7 @@ void main(List<String> args) {
   print('Забегов на сложность: $runs, мастерство бота: $skill\n');
   for (final d in Difficulty.values) {
     var wins = 0;
+    var winTicks = 0;
     var totalTicks = 0;
     final reasons = <LossReason, int>{};
     final eras = <Era, int>{};
@@ -21,7 +22,10 @@ void main(List<String> args) {
     var allTicks = 0;
     for (var i = 0; i < runs; i++) {
       final r = simulateRun(1000 + i * 7919, runFactory(d, withCampaign: true), skill: skill);
-      if (r.status == RunStatus.won) wins++;
+      if (r.status == RunStatus.won) {
+        wins++;
+        winTicks += r.ticks;
+      }
       if (r.status == RunStatus.lost) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
       eras[r.era] = (eras[r.era] ?? 0) + 1;
       r.suspicion.forEach((k, v) => sus[k] = (sus[k] ?? 0) + v / r.ticks);
@@ -32,7 +36,8 @@ void main(List<String> args) {
       allTicks += r.ticks;
     }
     final pct = (wins * 100 / runs).toStringAsFixed(1);
-    print('${d.params.title.padRight(14)} победы $pct%  средняя длина ${(totalTicks / runs).toStringAsFixed(0)} тиков');
+    print('${d.params.title.padRight(14)} победы $pct%  средняя длина ${(totalTicks / runs).toStringAsFixed(0)} дн.'
+        '${wins > 0 ? ', победа за ${(winTicks / wins).toStringAsFixed(0)} дн.' : ''}');
     print('   проигрыши: ${reasons.entries.map((e) => '${lossReasonTitles[e.key]} ${e.value}').join(', ')}');
     if (verbose) {
       print('   👁 в тике: ${suspicionDebug!.entries.map((e) => '${e.key} ${(e.value / allTicks).toStringAsFixed(2)}').join(', ')}');

@@ -8,7 +8,7 @@ import { refreshNews } from "./refresh.js";
 
 const config = loadConfig();
 const store = new NewsStore(config.dbPath);
-const claude = new Claude(new Anthropic(), config.model);
+const claude = new Claude(new Anthropic(), config.model, config.taskModels);
 
 try {
   const result = await refreshNews({ claude, store, model: config.model });

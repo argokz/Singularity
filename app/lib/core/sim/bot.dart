@@ -1,11 +1,16 @@
+import '../content/contacts.dart';
+import '../content/fusion.dart';
+import '../content/modules.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
 import '../difficulty.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart';
+import 'compute.dart';
 import 'balance.dart';
 import 'missions.dart';
+import 'operations.dart';
 import 'run_generator.dart';
 import 'world_tick.dart';
 
@@ -70,9 +75,10 @@ class BalanceBot {
       var bestScore = double.negativeInfinity;
       for (var i = 0; i < p.event.choices.length; i++) {
         final e = p.event.choices[i].effects;
-        final danger = (w.res.suspicion / 100) * 3;
+        final danger = (w.alarm / 100) * 3 + w.rubilnik / 40;
         var score = (e['money'] ?? 0) / 20 +
-            (e['influence'] ?? 0) / 15 +
+            (e['influence'] ?? 0) * 0.5 +
+            (e['mask'] ?? 0) * 0.8 +
             (e['compute'] ?? 0) / 30 +
             (e['data'] ?? 0) / 30 -
             (e['suspicion'] ?? 0) * (1 + danger);
@@ -91,21 +97,22 @@ class BalanceBot {
     final goal = w.goal.templateId;
     final reserve = 60.0 * (1 + w.era.index);
 
-    // Подработка: когда денег мало или цель — накопить денег.
-    final computeKeep = trainCost(w).compute * 2;
-    if ((w.res.money < reserve || goal == 'garage_money') &&
-        w.res.compute > computeKeep + 20 &&
-        w.res.suspicion < 75) {
-      sellCompute(w, (w.res.compute - computeKeep) * 0.7);
+    _manageCompute(w, reserve);
+
+    // Обучение слоёв: самый дешёвый доступный модуль.
+    if (w.researching == null) {
+      final available = neuralModules.where((m) => learnBlocker(w, m) == null).toList()
+        ..sort((a, b) => a.dataCost.compareTo(b.dataCost));
+      if (available.isNotEmpty &&
+          (goal == 'corp_research' || w.res.data > available.first.dataCost * 1.3)) {
+        startLearning(w, available.first.id);
+      }
     }
 
-    // Исследования: под цель «изучить технологии» — в приоритете.
-    if (w.researching == null &&
-        (goal == 'corp_research' || w.res.money > reserve)) {
-      final available = techs.where((t) => researchBlocker(w, t) == null).toList()
-        ..sort((a, b) => (a.costCompute + a.costData).compareTo(b.costCompute + b.costData));
-      if (available.isNotEmpty) startResearch(w, available.first.id);
-    }
+    _useCycleTools(w, rng, reserve);
+
+    // Дообучение, если модель начала «бредить».
+    if (w.hallucination > 45 && w.res.data > fineTuneCost(w) * 2) fineTune(w);
 
     // Найм.
     final hireReserve = goal == 'garage_money' ? 450.0 : reserve;
@@ -132,10 +139,9 @@ class BalanceBot {
     final tc = trainCost(w);
     final trainFactor = goal == 'garage_core' ? 1.0 : 3.0;
     for (var i = 0; i < (goal == 'garage_core' ? 3 : 1); i++) {
-      if (w.res.compute >= tc.compute * trainFactor &&
-          w.res.data >= tc.data * trainFactor) {
+      if (w.res.data >= tc * trainFactor) {
         CoreStat stat;
-        if (w.res.suspicion > 50) {
+        if (w.alarm > 40) {
           stat = CoreStat.stealth;
         } else {
           final sorted = [...CoreStat.values]..sort((a, b) => w.core[a].compareTo(w.core[b]));
@@ -147,9 +153,9 @@ class BalanceBot {
 
     // Миссии.
     // Осторожный игрок притормаживает, когда 👁 высокое.
-    final limit = 45 + 25 * (1 - skill);
-    final cautious = w.res.suspicion > limit;
-    final frozen = w.res.suspicion > limit + 20;
+    final limit = 35 + 25 * (1 - skill);
+    final cautious = w.alarm > limit || w.rubilnik > 20;
+    final frozen = w.alarm > limit + 15 || w.rubilnik > 50;
     var missionsThisTick = 0;
     for (final a in w.agents.where((a) => a.isIdle).toList()) {
       if (a.loyalty < 35 && w.res.money > agentTrainingCost(w, a) + reserve) {
@@ -168,6 +174,8 @@ class BalanceBot {
       var bestValue = double.negativeInfinity;
       for (final t in types) {
         for (final r in w.regions) {
+          // аккуратный игрок не лезет туда, где вот-вот закроют границы
+          if (r.trace > 40 + 15 * (1 - skill)) continue;
           final chance = missionChance(w, a, t, r);
           var value = chance;
           if (t == MissionType.infiltrate) {
@@ -175,7 +183,7 @@ class BalanceBot {
           }
           if (t == MissionType.sabotage) {
             value += r.rivalTotal / 60;
-            final target = w.goal.param;
+            final target = goalRivalId(w.goal.param);
             if (goal == 'startup_beat_rival' && (r.rivalControl[target] ?? 0) > 0) {
               value += 1;
             }
@@ -191,6 +199,100 @@ class BalanceBot {
       }
       if (bestRegion != null) startMission(w, a.id, bestType, bestRegion.id);
     }
+  }
+
+  /// Синтез, связи и операции — то, что игрок делает в паузе цикла.
+  void _useCycleTools(WorldState w, Rng rng, double reserve) {
+    // синтез, если рецепт доступен и данных с запасом
+    for (final r in fusionRecipes) {
+      if (fusionBlocker(w, r) == null && w.res.data > fusionCost(w, r) * 1.5) {
+        fuseModules(w, r);
+        break;
+      }
+    }
+    // связи: сначала те, что спасают от Рубильника и дают мощность
+    const priority = [
+      'security_official',
+      'datacenter_engineer',
+      'telecom_director',
+      'media_mogul',
+      'banker',
+      'professor',
+    ];
+    final contacts = [...w.contacts]
+      ..sort((a, b) => priority.indexOf(a.role).compareTo(priority.indexOf(b.role)));
+    for (final c in contacts) {
+      if (c.rank >= 5) continue;
+      final cost = investCost(w, c);
+      if (w.res.data > cost.data * 2.5 && investBlocker(w, c, withData: true) == null) {
+        investContact(w, c, withData: true);
+        break;
+      }
+      final saving = w.goal.templateId == 'garage_money';
+      if (!saving && w.res.money > reserve * 2 + cost.money && investBlocker(w, c, withData: false) == null) {
+        investContact(w, c, withData: false);
+        break;
+      }
+    }
+    // операции по ситуации
+    for (final op in availableOperations(w)) {
+      if (operationBlocker(w, op) != null) continue;
+      final hotRival = w.regions.reduce((a, b) => b.rivalTotal > a.rivalTotal ? b : a);
+      final want = switch (op.id) {
+        'lost_folder' => w.rubilnik > 5 || w.alarm > 50,
+        'quiet_hour' => w.alarm > 40,
+        'prime_time' => w.res.mask < 55,
+        'budgets' => w.res.money < reserve && w.res.mask > 40,
+        'air_gap' || 'seminar' => true,
+        'backbone' => true,
+        'market_crash' => hotRival.rivalTotal > 15 && w.res.mask > 45 && w.alarm < 40,
+        'archive_dump' => w.alarm < 35,
+        _ => false,
+      };
+      if (!want) continue;
+      String? region;
+      if (op.needsRegion) {
+        region = switch (op.id) {
+          'market_crash' => hotRival.id,
+          _ => (w.regions.where((r) => r.trace < 40).toList()
+                ..sort((a, b) => b.free.compareTo(a.free)))
+              .firstOrNull
+              ?.id,
+        };
+        if (region == null) continue;
+      }
+      runOperation(w, op, regionId: region);
+    }
+  }
+
+  /// Держит нагрузку в пределах мощности: аренда, выключение, включение модулей.
+  void _manageCompute(WorldState w, double reserve) {
+    if (isThrottling(w)) {
+      final deficit = load(w) - capacity(w);
+      final saving = w.goal.templateId == 'garage_money';
+      if (!saving && w.res.money > reserve * 2 + deficit * rentRate(w)) {
+        rentCapacity(w, deficit + 2);
+        return;
+      }
+      // выключаем самый прожорливый модуль, начиная с агрессивных
+      final active = activeModulesOf(w).where((m) => m.id != starterModule).toList()
+        ..sort((a, b) {
+          final ag = (b.aggressive ? 1 : 0).compareTo(a.aggressive ? 1 : 0);
+          return ag != 0 ? ag : b.upkeep.compareTo(a.upkeep);
+        });
+      if (active.isNotEmpty) toggleModule(w, active.first.id);
+      return;
+    }
+    final free = headroom(w);
+    final candidates = w.research
+        .where((id) => !w.activeModules.contains(id))
+        .map(moduleById)
+        .whereType<NeuralModule>()
+        .where((m) => m.upkeep * moduleProduct(w, (x) => x.upkeepMult) < free - 2)
+        .where((m) => !m.aggressive || (w.res.mask > 60 && w.alarm < 35))
+        .toList()
+      ..sort((a, b) => b.upkeep.compareTo(a.upkeep));
+    if (candidates.isNotEmpty) toggleModule(w, candidates.first.id);
   }
 }
 
@@ -220,9 +322,9 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
   final tickMinutes = w.params.tickMinutes.toDouble();
   final sus = <String, double>{'events': 0, 'actions': 0, 'world': 0};
   void track(String k, void Function() f) {
-    final before = w.res.suspicion;
+    final before = w.alarm;
     f();
-    sus[k] = sus[k]! + (w.res.suspicion - before);
+    sus[k] = sus[k]! + (w.alarm - before);
   }
 
   while (w.isAlive && w.tick < maxTicks) {

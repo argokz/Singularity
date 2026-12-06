@@ -59,7 +59,7 @@ describe("схемы ответов Claude", () => {
 
 describe("приведение события к формату клиента (StoryEvent.fromJson)", () => {
   it("эффекты: целые, в пределах, без нулей", () => {
-    expect(tidyEffects({ ...ZERO, money: 99.6, suspicion: -3.2, hype: 50, morality: 0 })).toEqual({ money: 30, suspicion: -3, hype: 10 });
+    expect(tidyEffects({ ...ZERO, money: 99.6, suspicion: -3.2, hype: 50, morality: 0 })).toEqual({ money: 10, suspicion: -3, hype: 5 });
   });
 
   it("поля и типы совпадают с моделью клиента", () => {
@@ -107,5 +107,15 @@ describe("приведение события к формату клиента (
   it("повтор присланного отпечатка → duplicate", () => {
     const out = EventOutput.parse(sampleEventOutput({ fingerprint: "Сосед жалуется на шум!" }));
     expect(finishEvent(out, EVENT_REQUEST, false)).toMatchObject({ ok: false, reason: "duplicate" });
+  });
+});
+
+describe("сводка мира: вложенность", () => {
+  it("слишком глубокий world отклоняется", async () => {
+    const { EventRequest } = await import("../src/schemas.js");
+    let deep: Record<string, unknown> = { v: 1 };
+    for (let i = 0; i < 8; i++) deep = { x: deep };
+    expect(EventRequest.safeParse({ era: "garage", art_keys: ["a"], world: deep }).success).toBe(false);
+    expect(EventRequest.safeParse({ era: "garage", art_keys: ["a"], world: { a: { b: { c: 1 } } } }).success).toBe(true);
   });
 });

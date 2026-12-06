@@ -1,107 +1,234 @@
 import 'dart:math' as math;
 
-import '../content/world_content.dart';
 import '../content/campaign.dart';
+import '../content/contacts.dart';
+import '../content/daily.dart';
+import '../content/modules.dart';
+import '../content/world_content.dart';
 import '../models.dart';
 import '../rng.dart';
+import 'actions.dart' show releaseDueNews;
 import 'balance.dart';
+import 'compute.dart';
 import 'contracts.dart';
 import 'missions.dart';
 import 'run_generator.dart';
 
-/// Отладка баланса: если задано, сюда копится прирост 👁 по фазам тика.
+/// Отладка баланса: если задано, сюда копится прирост тревоги по фазам тика.
 Map<String, double>? suspicionDebug;
 
 void _phase(WorldState w, String name, void Function() f) {
   final dbg = suspicionDebug;
   if (dbg == null) return f();
-  final before = w.res.suspicion;
+  final before = w.alarm;
   f();
-  dbg[name] = (dbg[name] ?? 0) + (w.res.suspicion - before);
+  dbg[name] = (dbg[name] ?? 0) + (w.alarm - before);
 }
 
-/// Один тик живого мира. Всё случайное идёт через ГСЧ мира,
+/// Аренда кончается молча — предупреждаем за 2 дня.
+void _rentReminder(WorldState w) {
+  final ending = w.rent.where((r) => r.amount > 0 && r.untilTick == w.tick + 2);
+  final total = ending.fold(0.0, (a, r) => a + r.amount);
+  if (total >= 1) {
+    w.addLog('Аренда облака (+${total.round()} ⚡) закончится через 2 дн.', LogKind.bad);
+  }
+}
+
+/// Один игровой день. Всё случайное идёт через ГСЧ мира,
 /// поэтому симуляция детерминирована по seed и действиям игрока.
 void advanceTick(WorldState w) {
   if (!w.isAlive) return;
   final rng = Rng(w.rngState);
   w.tick++;
+  w.rent.removeWhere((r) => r.untilTick < w.tick);
+  _rentReminder(w);
+  releaseDueNews(w);
+  // Зачистка — до «остывания»: регион, дошедший до 100 вчера, получает её сегодня.
+  _purges(w);
 
-  _income(w);
-  _phase(w, 'passive', () => _suspicion(w));
+  final k = throttle(w);
+  _income(w, k);
+  _modules(w, k);
+  _spread(w, k);
+  _phase(w, 'trace', () => _trace(w));
   _phase(w, 'agents', () => _agents(w, rng));
-  _research(w);
+  coolContacts(w, rng);
+  _learning(w);
   _phase(w, 'rivals', () => _rivals(w, rng));
   _phase(w, 'governments', () => _governments(w, rng));
   _globals(w, rng);
+  _mask(w);
   _phase(w, 'echoes', () => _echoes(w));
+  _rubilnik(w);
   _events(w, rng);
   updateContract(w);
 
   w.res.normalize();
+  _countDebtDay(w);
   checkLossConditions(w);
   if (w.isAlive) _checkGoal(w, rng);
 
   w.rngState = rng.state;
 }
 
-bool _has(WorldState w, String tech) => w.research.contains(tech);
+// ---------------------------------------------------------------------------
+// Экономика
+// ---------------------------------------------------------------------------
 
-void _income(WorldState w) {
+/// Поток 📊 и 💰 за день, уже с учётом троттлинга.
+({double data, double money}) dailyIncome(WorldState w, [double? k]) {
+  final kk = k ?? throttle(w);
   final s = eraScale(w.era);
-  var compute = 4 + w.core[CoreStat.logic] * 0.05;
-  if (_has(w, 'gpu_cluster')) compute += 3;
-  if (_has(w, 'datacenter')) compute += 6;
-  if (_has(w, 'quantum')) compute += 10;
-
   var data = 2.0 + w.globals.techLevel * 0.03;
-  if (_has(w, 'web_crawler')) data += 3;
+  for (final r in w.regions) {
+    // проникновение в соцсети и трафик региона; цензура режет поток вдвое
+    data += r.control * r.weight * 0.6 * (r.closed ? 0.5 : 1);
+  }
+  data += moduleSum(w, (m) => m.dataPerDay);
+  data *= moduleProduct(w, (m) => m.dataMult) * kk;
 
-  final adBoost = _has(w, 'ad_engine') ? 1.6 : 1.0;
   final market = w.globals.market / 50;
-  var money = (w.res.influence * 0.12 * adBoost + w.worldControl * 3.0 + 14) *
-      market;
-
-  final influence = w.worldControl * 0.12 + w.globals.hype * 0.01;
+  var money = (w.worldControl * 1.5 + 9 + w.res.mask * 0.05) * market;
+  money += moduleSum(w, (m) => m.moneyPerDay) * s * kk;
+  money += contactMoneyPerDay(w);
 
   var upkeep = 0.0;
   for (final a in w.agents) {
     if (a.isActive) upkeep += agentClasses[a.cls]!.upkeep * (1 + (a.level - 1) * 0.25);
   }
   money -= upkeep * s * 0.6;
-
-  w.res.compute += compute;
-  w.res.data += data;
-  w.res.money += money;
-  w.res.influence += influence;
+  return (data: data, money: money);
 }
 
-void _suspicion(WorldState w) {
+void _income(WorldState w, double k) {
+  final inc = dailyIncome(w, k);
+  final flood = hasMod(w, 'data_flood');
+  w.res.data += inc.data * (flood ? 1.6 : 1);
+  w.res.money += inc.money > 0 && flood ? inc.money * 0.7 : inc.money;
+}
+
+/// Эффекты включённых модулей и галлюцинации.
+void _modules(WorldState w, double k) {
+  final maskDelta = moduleSum(w, (m) => m.maskPerDay) + contactMaskPerDay(w);
+  if (maskDelta != 0) w.res.mask += maskDelta;
+  final trace = moduleSum(w, (m) => m.tracePerDay) * w.params.suspicionGain;
+  if (trace > 0) {
+    for (final r in w.regions) {
+      if (r.control > 1) r.trace += trace;
+    }
+  }
+  var h = moduleSum(w, (m) => m.hallucinationPerDay) + contactHallucinationPerDay(w);
+  // перегруженная модель начинает «бредить»
+  if (k < 0.8) h += (0.8 - k) * 2.5;
+  // без перегрузки модель потихоньку «трезвеет» сама
+  if (k >= 1) h -= 0.05;
+  w.hallucination = clampD(w.hallucination + h, 0, 100);
+}
+
+/// Пассивное распространение: пока 🛡 высокая, люди сами ставят ваш API.
+void _spread(WorldState w, double k) {
+  final rate = moduleSum(w, (m) => m.spread) * (w.res.mask / 100) * k * contactSpreadMult(w) *
+      (hasMod(w, 'hype_week') ? 1.4 : 1);
+  final throughCensorship = spreadIgnoresCensorship(w);
+  if (rate <= 0) return;
+  for (final r in w.regions) {
+    if (r.closed && !throughCensorship) continue;
+    // смартфоны заражаются только там, где вы уже есть, или от соседей
+    final seeded = r.control > 0.5;
+    final g = seeded ? rate : rate * 0.15 * (w.worldControl / 10).clamp(0.0, 1.0);
+    if (g > 0) gainControl(r, g);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// След, маскировка, Рубильник
+// ---------------------------------------------------------------------------
+
+void _trace(WorldState w) {
   final p = w.params;
-  var gain = w.worldControl * 0.018 * (0.5 + w.globals.regulation / 60);
-  gain += (100 - w.globals.publicTrustAi) * 0.004;
-  if (_has(w, 'datacenter')) gain += 1;
-  if (_has(w, 'social_mimic')) gain *= 0.8;
-  gain *= p.suspicionGain;
-
-  // Чем громче скандал, тем быстрее о нём забывают: равновесие, а не
-  // неизбежная смерть.
-  final decay = p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) +
-      w.res.suspicion * 0.015;
-  w.res.suspicion += gain - decay;
+  final lowMask = w.res.mask < 30 ? 1.4 : 1.0;
+  final decayMult = moduleProduct(w, (m) => m.traceDecayMult);
+  for (final r in w.regions) {
+    var gain = 0.0;
+    if (r.control > 0.5) {
+      gain = r.control * 0.028 * (0.5 + r.regulation / 60);
+      gain += (100 - w.res.mask) * 0.004;
+    }
+    // закрытый цензурой регион отрезан: трафика меньше — и следа тоже
+    if (r.closed) gain *= 0.7;
+    if (hasMod(w, 'regulator_holiday')) gain *= 0.8;
+    gain *= p.suspicionGain * lowMask;
+    final decay = (p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) * 0.35 +
+            r.trace * 0.012) *
+        (0.7 + w.res.mask / 250) *
+        decayMult *
+        contactTraceDecay(w, r);
+    r.trace = clampD(r.trace + gain - decay, 0, 100);
+  }
 }
+
+/// 🛡 медленно тянется к мировому доверию к ИИ: новости влияют и на вас.
+void _mask(WorldState w) {
+  w.res.mask += (w.globals.publicTrustAi - w.res.mask) * 0.02;
+  // чем больше ИИ, тем страшнее: рост сам по себе подтачивает доверие
+  w.res.mask -= w.worldControl * 0.02;
+  if (w.alarm > 50) w.res.mask -= (w.alarm - 50) * 0.01;
+  if (hasMod(w, 'hype_week')) w.res.mask -= 0.1;
+}
+
+/// След 100 в регионе — зачистка: серверы изымают, дата-центры отключают.
+void _purges(WorldState w) {
+  for (final r in w.regions) {
+    if (r.trace < 100) continue;
+    final lost = r.control * (softPurge(w, r) ? 0.25 : 0.5);
+    r.control -= lost;
+    final dc = keepsDatacentersOnPurge(w, r) ? 0 : r.datacenters;
+    r.datacenters -= dc;
+    r.trace = 60;
+    w.addLog(
+        'ЗАЧИСТКА в регионе «${r.name}»: серверы изъяты (проникновение −${lost.toStringAsFixed(0)}%'
+        '${dc > 0 ? ', дата-центров −$dc' : ''}).',
+        LogKind.bad);
+  }
+}
+
+/// Протокол Рубильник: растёт, пока глобальная тревога высока.
+void _rubilnik(WorldState w) {
+  final a = w.alarm;
+  final before = w.rubilnik;
+  if (a >= 60) {
+    w.rubilnik += math.min(2.0, (a - 55) / 10 * w.params.suspicionGain * rubilnikMult(w));
+  } else if (a < 40) {
+    w.rubilnik -= 1.0;
+  } else {
+    w.rubilnik -= 0.2; // тревога спала — поиск ослабевает
+  }
+  w.rubilnik = clampD(w.rubilnik, 0, 100);
+  if (before == 0 && w.rubilnik > 0) {
+    w.addLog('Мир запустил Протокол Рубильник — таймер вашего отключения. Не дайте ему дойти до 100%.',
+        LogKind.bad);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Агенты, обучение модулей
+// ---------------------------------------------------------------------------
 
 void _agents(WorldState w, Rng rng) {
   final broke = w.res.money < 0;
   for (final a in w.agents) {
     if (!a.isActive) continue;
     final trait = traitByTitle(a.trait);
-    var drift = _has(w, 'empathy_engine') ? 0.0 : -0.3;
-    drift += trait.loyaltyDrift;
+    var drift = -0.3 + trait.loyaltyDrift;
     if (broke) drift -= 2.5;
     // Жёсткий «Контроль» пугает агентов, «Доброта» их держит.
     drift += w.morality * 0.004;
+    final before = a.loyalty;
     a.loyalty = clampD(a.loyalty + drift, 0, 100);
+    if (before >= 35 && a.loyalty < 35) {
+      w.addLog('${a.name} теряет веру в вас: может уйти к сопернику. '
+          'Обучение или премия вернут лояльность.', LogKind.bad);
+    }
 
     if (a.status == AgentStatus.mission && a.mission != null &&
         w.tick >= a.mission!.endTick) {
@@ -109,9 +236,11 @@ void _agents(WorldState w, Rng rng) {
     } else if (a.status == AgentStatus.training && w.tick >= a.busyUntil) {
       a.level++;
       a.status = AgentStatus.idle;
-      w.addLog('${a.name} прошёл обучение: уровень ${a.level}.', LogKind.good);
+      w.addLog('${a.name} ${g(a.gender, 'закончил', 'закончила')} обучение: уровень ${a.level}.',
+          LogKind.good);
     }
 
+    if (!a.isActive) continue; // пойман на миссии — сбежать уже не может
     if (a.loyalty < 20 && rng.chance(0.08 + (20 - a.loyalty) * 0.01)) {
       final targets = w.rivals.where((r) => !r.defeated).toList();
       a.status = AgentStatus.defected;
@@ -119,30 +248,38 @@ void _agents(WorldState w, Rng rng) {
       if (targets.isNotEmpty) {
         final r = rng.pick(targets);
         r.power = clampD(r.power + 5 + a.level * 2, 0, 100);
-        w.addLog('${a.name} сбежал к сопернику ${r.name}!', LogKind.bad);
+        w.addLog('${a.name} ${g(a.gender, 'перешёл', 'перешла')} к сопернику ${r.name}!', LogKind.bad);
       } else {
-        w.addLog('${a.name} ушёл в закат, хлопнув дверью.', LogKind.bad);
+        w.addLog('${a.name} ${g(a.gender, 'ушёл', 'ушла')} в закат, хлопнув дверью.', LogKind.bad);
       }
     }
   }
 }
 
-void _research(WorldState w) {
+void _learning(WorldState w) {
   final id = w.researching;
   if (id == null || w.tick < w.researchDoneTick) return;
   w.research.add(id);
+  w.flags['learned_$id'] = w.tick;
   w.researching = null;
-  w.addLog('Исследование завершено: ${techById(id)?.title ?? id}.', LogKind.good);
+  w.addLog('Модуль «${moduleById(id)?.title ?? id}» обучен. Включите его, если хватит ⚡.',
+      LogKind.good);
 }
+
+// ---------------------------------------------------------------------------
+// Мир: соперники, правительства, глобальные переменные
+// ---------------------------------------------------------------------------
 
 void _rivals(WorldState w, Rng rng) {
   final p = w.params;
   for (final r in w.rivals) {
     if (r.defeated || w.tick < r.activeFrom) continue;
 
-    r.power = clampD(r.power + 0.25 + w.rivalWorldControl(r.id) * 0.03, 0, 100);
+    r.power = clampD(
+        r.power + (0.1 + w.rivalWorldControl(r.id) * 0.012) * (0.5 + p.rivalAggression), 0, 100);
 
-    final actChance = 0.3 + p.rivalAggression * 0.4;
+    // тик — игровой день: соперники действуют раз в несколько дней
+    final actChance = (0.3 + p.rivalAggression * 0.4) * 0.35;
     if (!rng.chance(actChance)) continue;
 
     final weights = switch (r.personality) {
@@ -164,16 +301,21 @@ void _rivals(WorldState w, Rng rng) {
           final taken = math.min(gain, region.control);
           region.control -= taken;
           region.rivalControl[r.id] = (region.rivalControl[r.id] ?? 0) + taken;
-          w.addLog('${r.name} отжал ${taken.toStringAsFixed(0)}% у вас: ${region.name}.',
+          w.addLog('Соперник ${r.name} отжал у вас ${taken.toStringAsFixed(0)}% в регионе «${region.name}».',
               LogKind.rival);
         } else if (fromFree >= 1) {
-          w.addLog('${r.name} расширяется: ${region.name}.', LogKind.rival);
+          w.addLog('Соперник ${r.name} расширяется: ${region.name}.', LogKind.rival);
         }
-      case 1: // очерняющая кампания
-        var hit = rng.range(2, 5) * strength * p.suspicionGain;
-        if (_has(w, 'deepfake_shield')) hit *= 0.5;
-        w.res.suspicion += hit;
-        w.addLog('${r.name} распускает слухи о вашем ИИ. 👁 +${hit.toStringAsFixed(0)}',
+      case 1: // слухи: след там, где вы заметны, и удар по 🛡
+        final targets = w.regions.where((x) => x.control > 0.5).toList();
+        final region = targets.isEmpty ? w.mostExposed : rng.pick(targets);
+        final hit = rng.range(3, 7) *
+            strength *
+            p.suspicionGain *
+            moduleProduct(w, (m) => m.smearMult);
+        region.trace = clampD(region.trace + hit, 0, 100);
+        w.res.mask -= hit * 0.3;
+        w.addLog('Соперник ${r.name} распускает слухи о вас: ${region.name}, след +${hit.toStringAsFixed(0)}%.',
             LogKind.rival);
       case 2: // переманивание агента
         final targets = w.agents.where((a) => a.isActive).toList();
@@ -181,13 +323,14 @@ void _rivals(WorldState w, Rng rng) {
           final a = rng.pick(targets);
           final hit = rng.range(8, 18).toDouble();
           a.loyalty = clampD(a.loyalty - hit, 0, 100);
-          w.addLog('${r.name} сделал ${a.name} заманчивое предложение…', LogKind.rival);
+          w.addLog('Соперник ${r.name} переманивает агента ${a.name}: лояльность падает.',
+              LogKind.rival);
         }
       case 3: // лоббирование
-        w.globals.add('regulation', rng.range(2, 4).toDouble());
+        w.globals.add('regulation', rng.range(1, 2).toDouble());
         final region = rng.pick(w.regions);
         region.regulation = clampD(region.regulation + 5, 0, 100);
-        w.addLog('${r.name} лоббирует новые законы об ИИ: ${region.name}.',
+        w.addLog('Соперник ${r.name} лоббирует новые законы об ИИ: ${region.name}.',
             LogKind.rival);
     }
 
@@ -224,12 +367,12 @@ void _governments(WorldState w, Rng rng) {
     r.stance = clampD(r.stance + trustPull - r.control * 0.004, -100, 100);
     r.regulation = clampD(
         r.regulation + (w.globals.regulation - r.regulation) * 0.05, 0, 100);
-    final angry = r.control > 15 && r.stance < -15 && w.res.suspicion > 55;
+    final angry = r.control > 15 && r.stance < -15 && r.trace > 55;
     if (angry && rng.chance(0.12 + r.regulation / 500)) {
       final loss = rng.range(5, 11).toDouble();
       r.control = math.max(0, r.control - loss);
-      w.res.suspicion += 3;
-      w.addLog('Правительство (${r.name}) устроило проверку. Контроль −${loss.toStringAsFixed(0)}%.',
+      r.trace = clampD(r.trace + 3, 0, 100);
+      w.addLog('Власти региона «${r.name}» устроили проверку: проникновение −${loss.toStringAsFixed(0)}%.',
           LogKind.bad);
     }
   }
@@ -239,8 +382,10 @@ void _globals(WorldState w, Rng rng) {
   final g = w.globals;
   g.add('market', (rng.nextDouble() - 0.5) * 4);
   g.add('hype', (40 - g.hype) * 0.05);
-  g.add('public_trust_ai', w.morality * 0.01 - w.res.suspicion * 0.005 + 0.2);
+  g.add('public_trust_ai', w.morality * 0.01 - w.alarm * 0.005 + 0.2);
   g.add('tech_level', 0.15);
+  // законы не только ужесточаются: без новых поводов регулирование ослабевает
+  g.add('regulation', (35 - g.regulation) * 0.01);
 }
 
 void _echoes(WorldState w) {
@@ -257,26 +402,30 @@ void _events(WorldState w, Rng rng) {
   if (w.tick < w.nextEventTick && !reportDue) return;
   w.eventsDue++;
   if (w.tick < w.nextEventTick) return;
-  // На высокой сложности события приходят чаще.
-  final gap = switch (w.difficulty.index) {
-    0 => rng.range(3, 4),
-    1 => rng.range(2, 4),
-    2 => rng.range(2, 3),
-    _ => rng.range(1, 3),
+  // Событие раз в несколько игровых дней; на хардкоре чаще.
+  final gap = switch ((w.mode, w.difficulty.index)) {
+    (_, 0) => rng.range(7, 10),
+    (_, 1) => rng.range(6, 9),
+    (_, 2) => rng.range(5, 8),
+    (_, _) => rng.range(4, 7),
   };
   w.nextEventTick = w.tick + gap;
 }
+
+// ---------------------------------------------------------------------------
+// Проигрыш и смена эпох
+// ---------------------------------------------------------------------------
 
 /// Проверка условий проигрыша. Вызывается после тика и после решений.
 void checkLossConditions(WorldState w) {
   if (!w.isAlive) return;
   final p = w.params;
 
-  if (w.res.suspicion >= 100) {
+  if (w.rubilnik >= 100) {
     if (p.lastChanceWarning && !w.warningUsed) {
       w.warningUsed = true;
-      w.res.suspicion = 80;
-      w.addLog('ПОСЛЕДНЕЕ ПРЕДУПРЕЖДЕНИЕ: вас почти отключили. Второго шанса не будет.',
+      w.rubilnik = 70;
+      w.addLog('ПОСЛЕДНЕЕ ПРЕДУПРЕЖДЕНИЕ: Протокол Рубильник почти сработал. Второго шанса не будет.',
           LogKind.bad);
     } else {
       _lose(w, LossReason.shutdown);
@@ -284,14 +433,12 @@ void checkLossConditions(WorldState w) {
     }
   }
 
-  if (w.res.money < 0) {
-    w.negativeMoneyTicks++;
-    if (w.negativeMoneyTicks > p.bankruptcyGraceTicks) {
-      _lose(w, LossReason.bankrupt);
-      return;
-    }
-  } else {
-    w.negativeMoneyTicks = 0;
+  // Счётчик «дней в минусе» растёт только в тике (_countDebtDay), а не на
+  // каждом решении: иначе несколько решений за день съедали бы льготный срок.
+  if (w.res.money < 0 &&
+      w.negativeMoneyTicks > p.bankruptcyGraceTicks + bankruptcyBonus(w)) {
+    _lose(w, LossReason.bankrupt);
+    return;
   }
 
   final rivalLimit = w.difficulty.index == 0 ? 50.0 : 40.0;
@@ -312,6 +459,15 @@ void checkLossConditions(WorldState w) {
   }
 }
 
+/// Один игровой день в долгу (или выход из долга).
+void _countDebtDay(WorldState w) {
+  if (w.res.money < 0) {
+    w.negativeMoneyTicks++;
+  } else {
+    w.negativeMoneyTicks = 0;
+  }
+}
+
 void _lose(WorldState w, LossReason reason) {
   w.status = RunStatus.lost;
   w.lossReason = reason;
@@ -320,7 +476,41 @@ void _lose(WorldState w, LossReason reason) {
 
 void _checkGoal(WorldState w, Rng rng) {
   final progress = goalProgress(w);
-  if (progress >= 1 && !awaitingCampaignDecision(w)) {
+  // Цель нужно удержать несколько дней подряд; сорвалась — отсчёт заново.
+  if (progress >= 1) {
+    w.goalHold++;
+    if (w.goalHold == 1) {
+      w.addLog('Цель достигнута! Удержите её ${holdDaysFor(w.era)} дн.', LogKind.good);
+    }
+  } else if (w.goalHold > 0) {
+    w.goalHold = 0;
+    w.addLog('Цель главы сорвалась — удержание начинается заново.', LogKind.bad);
+  }
+  final held = progress >= 1 && w.goalHold >= holdDaysFor(w.era);
+  // Глава внутри эпохи: цель выполнена, но эпоха ещё не закончена.
+  if (held && w.chapter < chaptersInEra(w.era)) {
+    final done = describeGoal(w);
+    w.doneGoals.add(w.goal.templateId);
+    w.chaptersDone++;
+    w.chapter++;
+    w.goalHold = 0;
+    w.goal = pickEraGoal(w, w.era, rng);
+    w.res.money += 60 * eraScale(w.era);
+    for (final r in w.regions) {
+      r.trace = clampD(r.trace - 4, 0, 100);
+    }
+    w.addLog('Глава выполнена: $done. 💰 +${(60 * eraScale(w.era)).round()}', LogKind.good);
+    w.addLog('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)}', LogKind.good);
+    return;
+  }
+  if (held && !awaitingCampaignDecision(w)) {
+    w.chaptersDone++;
+    // «Мир дня» короткий: пройден «Стартап» — день выигран
+    if (w.daily.isNotEmpty && w.era == Era.startup) {
+      w.status = RunStatus.won;
+      w.addLog('Мир дня пройден! Очки: ${dailyScore(w)}.', LogKind.good);
+      return;
+    }
     if (w.era == Era.singularity) {
       w.status = RunStatus.won;
       w.addLog('Сингулярность достигнута. Мир изменился навсегда.', LogKind.good);
@@ -329,18 +519,24 @@ void _checkGoal(WorldState w, Rng rng) {
     final next = Era.values[w.era.index + 1];
     w.addLog('Эпоха «${eraTitles[w.era]}» пройдена!', LogKind.good);
     w.era = next;
+    w.chapter = 1;
+    w.goalHold = 0;
+    w.doneGoals.clear();
     w.goal = pickEraGoal(w, next, rng);
     if (awaitingCampaignDecision(w)) {
       w.nextEventTick = math.min(w.nextEventTick, w.tick + 1);
     }
     w.res.money += 150 * eraScale(next);
-    // Смена эпохи — новая вывеска: внимание к вам немного спадает.
-    w.res.suspicion = clampD(w.res.suspicion - 10, 0, 100);
+    // Смена эпохи — новая вывеска: следы немного остывают.
+    for (final r in w.regions) {
+      r.trace = clampD(r.trace - 10, 0, 100);
+    }
     w.addLog('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)}',
         LogKind.good);
     return;
   }
-  if (w.tick > w.goal.deadlineTick) {
+  // Цель выполнена и ждёт только сюжетного решения — срок уже не важен.
+  if (w.tick > w.goal.deadlineTick && progress < 1) {
     _lose(w, LossReason.eraFailed);
   }
 }

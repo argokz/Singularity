@@ -1,5 +1,7 @@
-// Хранилище мировой ленты на встроенном node:sqlite.
-// О забегах игроков сервер ничего не хранит: здесь только новости.
+// Хранилище на встроенном node:sqlite: мировая лента и таблица «Мира дня».
+// О партиях игроков хранится только результат дня: имя ИИ, очки и
+// обезличенный хеш устройства (сам id устройства не сохраняется).
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +12,13 @@ export interface StoredNews {
   date: string;
   category: string;
   effects: Record<string, number>;
+}
+
+export interface DailyEntry {
+  name: string;
+  score: number;
+  era: string;
+  days: number;
 }
 
 export interface NewsFeed {
@@ -43,6 +52,17 @@ export class NewsStore {
         effects TEXT NOT NULL,
         PRIMARY KEY (batch_id, id)
       );
+      CREATE TABLE IF NOT EXISTS daily_scores (
+        date TEXT NOT NULL,
+        player TEXT NOT NULL,
+        name TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        era TEXT NOT NULL,
+        days INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (date, player)
+      );
+      CREATE INDEX IF NOT EXISTS daily_scores_rank ON daily_scores (date, score DESC);
     `);
   }
 
@@ -99,7 +119,46 @@ export class NewsStore {
     return row ? new Date(row.fetched_at) : null;
   }
 
+  /** Лучший результат игрока за день (повторная отправка не ухудшает). */
+  saveDailyScore(date: string, deviceId: string, entry: DailyEntry, now = new Date()): void {
+    this.db
+      .prepare(
+        `INSERT INTO daily_scores (date, player, name, score, era, days, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(date, player) DO UPDATE SET
+           name = excluded.name, score = excluded.score, era = excluded.era, days = excluded.days, updated_at = excluded.updated_at
+         WHERE excluded.score > daily_scores.score`,
+      )
+      .run(date, playerKey(deviceId), entry.name, entry.score, entry.era, entry.days, now.toISOString());
+    // старые дни не нужны: храним две недели
+    const cutoff = new Date(now.getTime() - 14 * 86_400_000).toISOString().slice(0, 10);
+    this.db.prepare("DELETE FROM daily_scores WHERE date < ?").run(cutoff);
+  }
+
+  dailyTop(date: string, limit = 20): DailyEntry[] {
+    return this.db
+      .prepare("SELECT name, score, era, days FROM daily_scores WHERE date = ? ORDER BY score DESC, updated_at ASC LIMIT ?")
+      .all(date, limit) as unknown as DailyEntry[];
+  }
+
+  /** Место игрока за день (1 — первое) или null, если результата нет. */
+  dailyRank(date: string, deviceId: string): { rank: number; score: number } | null {
+    const mine = this.db
+      .prepare("SELECT score FROM daily_scores WHERE date = ? AND player = ?")
+      .get(date, playerKey(deviceId)) as { score: number } | undefined;
+    if (!mine) return null;
+    const above = this.db
+      .prepare("SELECT COUNT(*) AS n FROM daily_scores WHERE date = ? AND score > ?")
+      .get(date, mine.score) as { n: number };
+    return { rank: Number(above.n) + 1, score: mine.score };
+  }
+
   close(): void {
     this.db.close();
   }
 }
+
+/** Обезличенный ключ игрока: хеш id устройства. */
+function playerKey(deviceId: string): string {
+  return createHash("sha256").update(`daily:${deviceId}`).digest("hex").slice(0, 24);
+}
+

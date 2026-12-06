@@ -227,3 +227,56 @@ SyncReport syncWorld(
   }
   return SyncReport(ticks, timedOut);
 }
+
+// ---------------------------------------------------------------------------
+// Режим «Сессия»: один игровой день за раз
+// ---------------------------------------------------------------------------
+
+/// Длина игрового дня в режиме «Сессия» на скорости 1x.
+const sessionSecondsPerDay = 10.0;
+
+/// Длина цикла: на его стыке игра предлагает тактическую паузу.
+const cycleDays = 14;
+
+/// Один игровой день в режиме «Сессия». Дедлайны решений идут только если
+/// [deadlinesRun] (на «Сингулярности» мир не ждёт игрока). Возвращает число
+/// решений, принятых «по умолчанию».
+int stepSessionDay(
+  WorldState w, {
+  void Function(WorldState w)? onEventDue,
+  bool deadlinesRun = false,
+}) {
+  if (!w.isAlive) return 0;
+  var timedOut = 0;
+  if (deadlinesRun) {
+    final step = w.params.tickMinutes.toDouble();
+    for (final p in w.pending) {
+      p.minutesLeft -= step;
+    }
+    final expired = w.pending.where((p) => p.minutesLeft <= 1e-9).toList();
+    for (final p in expired) {
+      if (!w.isAlive) break;
+      resolveDecision(w, p.event.id, 0, timedOut: true);
+      timedOut++;
+    }
+  }
+  advanceTick(w);
+  if (onEventDue != null) {
+    var guard = 0;
+    while (w.eventsDue > 0 && w.isAlive && guard++ < 4) {
+      final before = w.eventsDue;
+      onEventDue(w);
+      if (w.eventsDue >= before) break;
+    }
+  }
+  return timedOut;
+}
+
+/// Наступил конец цикла, и паузу на нём ещё не показывали.
+/// Наступил конец цикла, и паузу этого цикла ещё не показывали
+/// (даже если в сам день стыка игра стояла на событии).
+bool cycleEndDue(WorldState w) =>
+    w.tick >= cycleDays && w.tick ~/ cycleDays > w.lastCyclePause ~/ cycleDays;
+
+int cycleNumber(WorldState w) => w.tick ~/ cycleDays + 1;
+int daysToCycleEnd(WorldState w) => cycleDays - w.tick % cycleDays;

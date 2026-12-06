@@ -143,14 +143,24 @@ class _EventCardScreenState extends State<EventCardScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    _Countdown(left: left, total: total),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Если срок истечёт: ${e.choices[defaultChoiceIndex(e)].label}. '
-                      'Принятое решение окончательно.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Manga.paper, fontSize: 12),
-                    ),
+                    if (w.mode == GameMode.session && w.difficulty != Difficulty.singularity)
+                      Text('⏸ Время стоит, пока вы решаете.',
+                          textAlign: TextAlign.center, style: Manga.title(15, color: Manga.paper))
+                    else if (w.mode == GameMode.session)
+                      Text('Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
+                          textAlign: TextAlign.center, style: Manga.title(15, color: Manga.danger))
+                    else
+                      _Countdown(left: left, total: total),
+                    // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
+                    if (!(w.mode == GameMode.session && w.difficulty != Difficulty.singularity)) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Если срок истечёт: ${e.choices[defaultChoiceIndex(e)].label}. '
+                        'Принятое решение окончательно.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Manga.paper, fontSize: 12),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     for (var i = 0; i < e.choices.length; i++) ...[
                       MangaButton(
@@ -183,22 +193,26 @@ class _ChoiceForecast extends StatelessWidget {
   Widget build(BuildContext context) {
     final params = world.params;
     final applied = clampEffects(choice.effects, params, world.era);
-    final suspicion = world.res.suspicion + (applied['suspicion'] ?? 0);
+    // след ложится на самый «засвеченный» регион: на 100 там будет зачистка
+    final hot = world.mostExposed;
     final canBeShutDown =
-        suspicion >= 100 &&
-        (applied['suspicion'] ?? 0) > 0 &&
-        (!params.lastChanceWarning || world.warningUsed);
+        hot.trace + (applied['suspicion'] ?? 0) >= 100 &&
+        (applied['suspicion'] ?? 0) > 0;
     final money = applied['money'] ?? 0;
     final worsensDebt = money < 0 && world.res.money + money < 0;
     final hint = params.previewEffects
-        ? describeEffects(applied)
+        ? describeEffects(applied, era: world.era)
         : params.hints
         ? [
-            if ((applied['suspicion'] ?? 0) > 0) 'растёт подозрение',
-            if ((applied['suspicion'] ?? 0) < 0) 'подозрение снижается',
-            if (money > 0) 'поступят кредиты',
-            if (money < 0) 'потребуются кредиты',
-            if ((applied['influence'] ?? 0) > 0) 'прибавится влияние',
+            if ((applied['suspicion'] ?? 0) > 0) '👁 след растёт',
+            if ((applied['suspicion'] ?? 0) < 0) '👁 след остывает',
+            if (money > 0) '💰 придут деньги',
+            if (money < 0) '💰 нужны деньги',
+            if ((applied['data'] ?? 0) > 0) '📊 придут данные',
+            if ((applied['data'] ?? 0) < 0) '📊 нужны данные',
+            if ((applied['influence'] ?? 0) > 0) '🛡 маскировка растёт',
+            if ((applied['influence'] ?? 0) < 0) '🛡 маскировка падает',
+            if ((applied['compute'] ?? 0) < 0) '⚡ сбой мощности',
           ].join(' · ')
         : '';
     final hasEcho =
@@ -218,8 +232,8 @@ class _ChoiceForecast extends StatelessWidget {
               style: const TextStyle(color: Manga.paper, fontSize: 13),
             ),
           if (canBeShutDown)
-            const Text(
-              'Этот выбор может отключить ядро.',
+            Text(
+              'Этот выбор может вызвать зачистку в регионе «${world.mostExposed.name}».',
               style: TextStyle(
                 color: Manga.danger,
                 fontWeight: FontWeight.w800,
@@ -227,7 +241,7 @@ class _ChoiceForecast extends StatelessWidget {
             ),
           if (worsensDebt)
             const Text(
-              'Этот выбор оставит компанию в долгу.',
+              'После этого выбора вы уйдёте в долг (💰 ниже нуля).',
               style: TextStyle(
                 color: Manga.danger,
                 fontWeight: FontWeight.w800,
@@ -235,7 +249,7 @@ class _ChoiceForecast extends StatelessWidget {
             ),
           if (hasEcho)
             const Text(
-              'Возможны последствия в следующих ходах.',
+              'Последствия могут проявиться через несколько дней.',
               style: TextStyle(color: Manga.paper, fontSize: 12),
             ),
         ],
@@ -286,7 +300,7 @@ class _ResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vis = world?.params.numbers ?? NumberVisibility.exact;
-    final text = describeEffects(effects, vis: vis);
+    final text = describeEffects(effects, vis: vis, era: world?.era);
     return Scaffold(
       backgroundColor: Manga.ink.withValues(alpha: 0.97),
       body: Stack(

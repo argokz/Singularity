@@ -3,6 +3,9 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/content/legacy.dart';
+import '../core/content/lore.dart';
+import '../core/content/world_content.dart';
 import '../core/difficulty.dart';
 import '../core/models.dart';
 import '../core/sim/schedule.dart';
@@ -18,6 +21,12 @@ class RunRecord {
   final String ending;
   final int finishedAtMs;
 
+  /// Очки наследия, заработанные в этой партии.
+  final int legacy;
+
+  /// Партия «Мира дня»: не открывает сложности и тайну.
+  final bool daily;
+
   const RunRecord({
     required this.seed,
     required this.difficulty,
@@ -27,6 +36,8 @@ class RunRecord {
     required this.ticks,
     required this.ending,
     required this.finishedAtMs,
+    this.legacy = 0,
+    this.daily = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -38,6 +49,8 @@ class RunRecord {
         'ticks': ticks,
         'ending': ending,
         'at': finishedAtMs,
+        'legacy': legacy,
+        'daily': daily,
       };
 
   factory RunRecord.fromJson(Map<String, dynamic> j) => RunRecord(
@@ -52,6 +65,8 @@ class RunRecord {
         ticks: (j['ticks'] as num?)?.toInt() ?? 0,
         ending: j['ending'] as String? ?? '',
         finishedAtMs: (j['at'] as num?)?.toInt() ?? 0,
+        legacy: (j['legacy'] as num?)?.toInt() ?? 0,
+        daily: j['daily'] == true,
       );
 }
 
@@ -70,8 +85,43 @@ class Profile {
 
   final Set<String> endings;
   final List<RunRecord> history;
+
+  /// Рецепты Синтез-ядра, открытые в любой из партий (наследие знаний).
+  final Set<String> knownRecipes;
+
+  /// Найденные фрагменты тайны «Серверной» (по порядку) и последняя сцена.
+  final List<String> loreFound;
+  String lastHubTitle;
+  List<(String, String)> lastHubLines;
+
+  LoreHistory get loreHistory => (
+        runs: fullRuns.length,
+        wins: fullRuns.where((h) => h.status == RunStatus.won).length,
+        wonOn: {for (final h in fullRuns) if (h.status == RunStatus.won) h.difficulty},
+        endings: endings,
+      );
+
+  int get legacy => history.fold(0, (a, h) => a + h.legacy);
+
+  /// Полные партии (без «Мира дня»): по ним открываются сложности и тайна.
+  Iterable<RunRecord> get fullRuns => history.where((h) => !h.daily);
+
+  Iterable<PastRun> get pastRuns =>
+      fullRuns.map((h) => (difficulty: h.difficulty, won: h.status == RunStatus.won));
+
+  /// День, в который уже сыграна попытка «Мира дня».
+  String dailyPlayed;
+
+  /// Основатели, доступные в новых партиях.
+  Set<String> get unlockedFounders => {
+        for (final f in founderTraits)
+          if ((founderLegacy[f.title] ?? 0) <= legacy) f.title,
+      };
   bool lightAnimations;
   bool firstShiftDismissed;
+
+  /// Пауза на конце каждого цикла в режиме «Сессия».
+  bool cyclePause;
 
   Profile({
     required this.deviceId,
@@ -81,12 +131,21 @@ class Profile {
     Set<String>? usedFallbacks,
     Set<String>? endings,
     List<RunRecord>? history,
+    Set<String>? knownRecipes,
+    List<String>? loreFound,
+    this.lastHubTitle = '',
+    this.dailyPlayed = '',
+    List<(String, String)>? lastHubLines,
     this.lightAnimations = false,
     this.firstShiftDismissed = false,
+    this.cyclePause = true,
   })  : fingerprints = fingerprints ?? [],
         usedFallbacks = usedFallbacks ?? {},
         endings = endings ?? {},
-        history = history ?? [];
+        history = history ?? [],
+        knownRecipes = knownRecipes ?? {},
+        loreFound = loreFound ?? [],
+        lastHubLines = lastHubLines ?? [];
 
   static const maxFingerprints = 200;
 
@@ -107,8 +166,14 @@ class Profile {
         'usedFallbacks': usedFallbacks.toList(),
         'endings': endings.toList(),
         'history': history.map((h) => h.toJson()).toList(),
+        'knownRecipes': knownRecipes.toList(),
+        'loreFound': loreFound,
+        'lastHubTitle': lastHubTitle,
+        'dailyPlayed': dailyPlayed,
+        'lastHubLines': [for (final (sp, t) in lastHubLines) {'speaker': sp, 'text': t}],
         'lightAnimations': lightAnimations,
         'firstShiftDismissed': firstShiftDismissed,
+        'cyclePause': cyclePause,
       };
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -122,12 +187,21 @@ class Profile {
         usedFallbacks:
             ((j['usedFallbacks'] as List?) ?? const []).whereType<String>().toSet(),
         endings: ((j['endings'] as List?) ?? const []).whereType<String>().toSet(),
+        knownRecipes: ((j['knownRecipes'] as List?) ?? const []).whereType<String>().toSet(),
+        loreFound: ((j['loreFound'] as List?) ?? const []).whereType<String>().toList(),
+        lastHubTitle: j['lastHubTitle'] as String? ?? '',
+        dailyPlayed: j['dailyPlayed'] as String? ?? '',
+        lastHubLines: [
+          for (final l in ((j['lastHubLines'] as List?) ?? const []).whereType<Map>())
+            ((l['speaker'] as String?) ?? '', (l['text'] as String?) ?? ''),
+        ],
         history: ((j['history'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => RunRecord.fromJson(e.cast<String, dynamic>()))
             .toList(),
         lightAnimations: j['lightAnimations'] == true,
         firstShiftDismissed: j['firstShiftDismissed'] == true,
+        cyclePause: j['cyclePause'] != false,
       );
 
   factory Profile.fresh() => Profile(deviceId: _newDeviceId());
@@ -173,6 +247,10 @@ class SaveService {
       ticks: w.tick,
       ending: ending,
       finishedAtMs: DateTime.now().millisecondsSinceEpoch,
+      legacy: w.daily.isNotEmpty
+          ? w.chaptersDone
+          : legacyFor(era: w.era, chapter: w.chapter, won: w.status == RunStatus.won, difficulty: w.difficulty),
+      daily: w.daily.isNotEmpty,
     ));
     if (ending.isNotEmpty) p.endings.add(ending);
     await saveProfile(p);

@@ -1,6 +1,10 @@
 /// Ключи иллюстраций сцен событий. Должны совпадать с
 /// `assets/art/manifest.json` и списком в `ART_PROMPTS.md`.
 /// Рассказчик (Claude) выбирает картинку только из этого списка.
+/// Сцены, для которых уже есть готовые иллюстрации (остальные — значки).
+/// Для комикса итога цикла берём только их: панель без картинки выглядит пусто.
+const scenesWithArt = <String>['scene_garage', 'scene_office', 'scene_datacenter', 'scene_singularity'];
+
 const sceneArtKeys = <String>[
   'scene_generic',
   'scene_garage',

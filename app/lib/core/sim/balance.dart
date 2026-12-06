@@ -1,5 +1,6 @@
 import '../difficulty.dart';
 import '../models.dart';
+import 'compute.dart';
 
 /// Масштаб экономики по эпохам: в поздних эпохах ресурсы крупнее.
 double eraScale(Era era) => switch (era) {
@@ -9,7 +10,17 @@ double eraScale(Era era) => switch (era) {
       Era.singularity => 5.0,
     };
 
-const resourceKeys = {'compute', 'data', 'money', 'influence'};
+/// Ключи, которые масштабируются экономикой эпохи. `influence` больше не
+/// ресурс: рассказчик по-прежнему присылает его, а мы читаем как 🛡.
+const resourceKeys = {'compute', 'data', 'money'};
+
+/// Сколько дней длится аренда (или сбой) мощности от события.
+const rentDays = 7;
+const outageDays = 3;
+
+/// Сбой от одного события — не больше 15% мощности: он должен быть заметен,
+/// но не обрушивать всё в троттлинг.
+const maxOutageShare = 0.15;
 
 /// Перевод «сюжетных очков» рассказчика (сервер ограничивает ресурсы ±30)
 /// в игровые единицы: ресурсы растут вместе с экономикой эпохи.
@@ -23,6 +34,40 @@ Effects narrativeToGame(Effects e, Era era) {
   };
 }
 
+/// Пределы «сюжетных очков» одного эффекта (как на сервере): мощность — доля
+/// на несколько дней, поэтому ±4; деньги и данные — ±10.
+const narrativeLimits = {'compute': 4.0, 'data': 10.0, 'money': 10.0, 'influence': 10.0, 'suspicion': 8.0};
+
+/// Ограничивает эффекты карточки в сюжетных очках: заготовки и старые ответы
+/// тоже проходят через это. Сбой мощности — не больше чем в одном варианте.
+List<Choice> tidyNarrativeChoices(List<Choice> choices) {
+  var outage = false;
+  Effects tidy(Effects e, {bool track = false}) {
+    final out = <String, double>{};
+    e.forEach((k, v) {
+      final lim = narrativeLimits[k];
+      var x = lim == null ? v : clampD(v, -lim, lim);
+      if (track && k == 'compute' && x < 0) {
+        if (outage) x = 0;
+        outage = true;
+      }
+      if (x != 0) out[k] = x;
+    });
+    return out;
+  }
+
+  return [
+    for (final c in choices)
+      Choice(
+        label: c.label,
+        effects: tidy(c.effects, track: true),
+        setsFlags: c.setsFlags,
+        hiddenConsequence: c.hiddenConsequence,
+        delayedEffects: tidy(c.delayedEffects),
+      ),
+  ];
+}
+
 StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
       id: e.id,
       title: e.title,
@@ -34,7 +79,7 @@ StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
       defaultChoice: e.defaultChoice,
       fromFallback: e.fromFallback,
       choices: [
-        for (final c in e.choices)
+        for (final c in tidyNarrativeChoices(e.choices))
           Choice(
             label: c.label,
             effects: narrativeToGame(c.effects, era),
@@ -56,6 +101,8 @@ Effects clampEffects(Effects raw, DifficultyParams p, Era era) {
       // ресурсы считаются «в единицах» по 10 за пункт эффекта
       final c = cap * 10 * eraScale(era);
       out[key] = clampD(value, -c, c);
+    } else if (key == 'influence' || key == 'mask') {
+      out[key] = clampD(value, -cap, cap);
     } else if (key == 'suspicion') {
       final v = clampD(value, -cap, cap);
       out[key] = v > 0 ? v * p.suspicionGain : v;
@@ -73,15 +120,28 @@ void applyEffects(WorldState w, Effects e) {
   e.forEach((key, v) {
     switch (key) {
       case 'compute':
-        w.res.compute += v;
+        // мощность не копится: событие даёт аренду облака или сбой на несколько
+        // дней — долей от текущей мощности (до ±40%), а не фиксированным числом
+        final share = clampD(v / (eraScale(w.era) * 100), -maxOutageShare, 0.4);
+        final amount = capacity(w) * share;
+        if (amount.abs() >= 0.5) {
+          w.rent.add(Rent(amount, w.tick + (amount > 0 ? rentDays : outageDays)));
+        }
       case 'data':
         w.res.data += v;
       case 'money':
         w.res.money += v;
       case 'influence':
-        w.res.influence += v;
+        w.res.mask += v * 0.35;
+      case 'mask':
+        w.res.mask += v;
       case 'suspicion':
-        w.res.suspicion += v;
+        // след ложится туда, где ИИ заметнее всего
+        final r = w.mostExposed;
+        r.trace = clampD(r.trace + v, 0, 100);
+      case 'public_trust_ai':
+        w.globals.add(key, v);
+        w.res.mask += v * 0.3;
       case 'morality':
         w.morality = clampD(w.morality + v, -100, 100);
       default:
@@ -97,6 +157,7 @@ double choiceScore(Effects e) {
   var s = 0.0;
   e.forEach((k, v) {
     if (resourceKeys.contains(k)) s += clampD(v / 10, -20, 20);
+    if (k == 'influence' || k == 'mask') s += v;
     if (k == 'suspicion') s -= v * 3;
   });
   return s;

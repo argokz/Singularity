@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/content/world_content.dart';
+import '../../core/content/modules.dart';
+import '../../core/sim/compute.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/models.dart';
@@ -23,7 +24,7 @@ class CoreTab extends StatelessWidget {
     final game = GameScope.of(context);
     final w = game.world!;
     final cost = trainCost(w);
-    final canTrain = w.res.compute >= cost.compute && w.res.data >= cost.data;
+    final canTrain = w.res.data >= cost;
     final vis = w.params.numbers;
 
     Future<void> train(CoreStat s) async {
@@ -75,10 +76,7 @@ class CoreTab extends StatelessWidget {
                   Wrap(
                     spacing: 10,
                     children: [
-                      for (final (icon, amount) in [
-                        (Icons.bolt, cost.compute),
-                        (Icons.bar_chart, cost.data),
-                      ])
+                      for (final (icon, amount) in [(Icons.bar_chart, cost)])
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -143,38 +141,9 @@ class CoreTab extends StatelessWidget {
         const SizedBox(height: 16),
         _Activities(w: w),
         const SizedBox(height: 16),
-        MangaPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('ПОДРАБОТКА', style: Manga.label),
-              const SizedBox(height: 4),
-              Text(
-                'Продать вычисления: 1 ⚡ = ${sellRate(w).toStringAsFixed(2)} 💰. Немного привлекает внимание.',
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (final share in [0.25, 0.5])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: MangaButton(
-                        '${(share * 100).round()}% ⚡',
-                        color: Manga.paper,
-                        fontSize: 15,
-                        onPressed: w.res.compute >= 4
-                            ? () => game.sell(w.res.compute * share)
-                            : null,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        _ComputePanel(w: w),
         const SizedBox(height: 16),
-        _Research(w: w),
+        _Modules(w: w),
         if (game.toast != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -192,77 +161,159 @@ class CoreTab extends StatelessWidget {
   }
 
   static const _statHelp =
-      'Логика — вычисления и учёные · Креатив — маркетинг и блогеры · '
-      'Эмпатия — переговоры · Скрытность — хакеры и снижение подозрения';
+      'Логика — учёные · Креатив — маркетинг и блогеры · '
+      'Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее';
 }
 
-class _Research extends StatelessWidget {
+/// ⚡ Мощность: откуда берётся и куда уходит. Троттлинг, аренда, дообучение.
+class _ComputePanel extends StatelessWidget {
   final WorldState w;
-  const _Research({required this.w});
+  const _ComputePanel({required this.w});
 
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
-    final current = w.researching == null ? null : techById(w.researching!);
-    final visible = techs.where((t) => t.era.index <= w.era.index + 1).toList();
+    final cap = capacity(w);
+    final used = load(w);
+    final nodes = nodeTotals(w);
+    final k = throttle(w);
+    final deficit = (used - cap).clamp(0.0, double.infinity);
+    final rentAmount = deficit > 0 ? deficit + 2 : (cap * 0.25).clamp(5.0, 400.0);
+    final rentCost = rentAmount * rentRate(w);
+    return MangaPanel(
+      shadow: k < 1 ? Manga.danger : Manga.teal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('МОЩНОСТЬ', style: Manga.label),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: InkBar(used / (cap <= 0 ? 1 : cap), color: k < 1 ? Manga.danger : Manga.teal)),
+            const SizedBox(width: 8),
+            Text('${compact(used)} / ${compact(cap)} FLOPS', style: Manga.title(14)),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
+            '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}',
+            style: const TextStyle(fontSize: 12),
+          ),
+          for (final r in w.rent.where((r) => r.untilTick >= w.tick))
+            Text(
+              r.amount > 0
+                  ? '☁ аренда +${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.'
+                  : '⚠ сбой ${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: r.amount < 0 || r.untilTick - w.tick < 2 ? Manga.danger : Manga.ink),
+            ),
+          Text(
+            'Тратят: модули ⚡${compact(moduleUpkeep(w))} · агенты ⚡${compact(agentsUpkeep(w))}',
+            style: const TextStyle(fontSize: 12, color: Manga.muted),
+          ),
+          if (k < 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'ПЕРЕГРУЗКА (троттлинг ×${k.toStringAsFixed(2)}): всё идёт медленнее, ИИ чаще ошибается. '
+                'Выключите модуль или арендуйте облако.',
+                style: const TextStyle(color: Manga.danger, fontWeight: FontWeight.w800, fontSize: 13),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 12, runSpacing: 10, children: [
+            MangaButton('АРЕНДА +${compact(rentAmount)} ⚡ · 💰${compact(rentCost)}',
+                color: Manga.paper,
+                fontSize: 14,
+                onPressed: w.res.money >= rentCost ? () => game.rent(rentAmount) : null),
+            MangaButton('УМЕНЬШИТЬ ОШИБКИ 🧠${w.hallucination.round()}% · 📊${compact(fineTuneCost(w))}',
+                color: Manga.paper,
+                fontSize: 14,
+                onPressed: w.res.data >= fineTuneCost(w) && w.hallucination > 1 ? game.tune : null),
+          ]),
+          const SizedBox(height: 6),
+          const Text(
+            'Аренда действует 7 дней. 🧠 Галлюцинации — шанс, что задание агента сорвётся.',
+            style: TextStyle(fontSize: 12, color: Manga.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Модули нейросети: обучить слой за 📊, включить — если хватит мощности.
+class _Modules extends StatelessWidget {
+  final WorldState w;
+  const _Modules({required this.w});
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final learning = w.researching == null ? null : moduleById(w.researching!);
+    final visible = [
+      ...neuralModules.where((m) => m.era.index <= w.era.index + 1),
+      ...w.research.map(moduleById).whereType<NeuralModule>().where((m) => m.hybrid),
+    ];
+    final upkeepMult = moduleProduct(w, (m) => m.upkeepMult);
     return MangaPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ИССЛЕДОВАНИЯ', style: Manga.label),
-          if (current != null) ...[
+          Text('МОДУЛИ НЕЙРОСЕТИ', style: Manga.label),
+          if (learning != null) ...[
             const SizedBox(height: 8),
-            Text(
-              '🔬 ${current.title}: готово через ${w.researchDoneTick - w.tick} тик.',
-              style: Manga.title(15),
-            ),
+            Text('🧬 Обучается модуль «${learning.title}»: ещё ${w.researchDoneTick - w.tick} дн.',
+                style: Manga.title(15)),
           ],
-          const SizedBox(height: 8),
-          for (final t in visible)
-            Builder(
-              builder: (context) {
-                final done = w.research.contains(t.id);
-                final blocker = researchBlocker(w, t);
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${done ? '✅ ' : ''}${t.title}',
-                              style: Manga.title(15),
-                            ),
-                            Text(
-                              t.description,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            if (!done)
-                              Text(
-                                blocker ??
-                                    '⚡ ${compact(t.costCompute)}  📊 ${compact(t.costData)}  ⏳ ${t.ticks}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Manga.muted,
-                                ),
-                              ),
-                          ],
+          const SizedBox(height: 4),
+          for (final m in visible)
+            Builder(builder: (context) {
+              final learned = w.research.contains(m.id);
+              final active = w.activeModules.contains(m.id);
+              final blocker = learned ? null : learnBlocker(w, m);
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${m.hybrid ? '⚗ ' : ''}${m.title}${m.aggressive ? ' ⚠' : ''}',
+                          style: Manga.title(15, color: active ? Manga.ink : Manga.muted),
                         ),
-                      ),
-                      if (!done)
-                        TextButton(
-                          onPressed: blocker == null
-                              ? () => game.research(t.id)
-                              : null,
-                          child: const Text('Изучить'),
+                        Text(m.description, style: const TextStyle(fontSize: 12)),
+                        Text(
+                          learned
+                              ? 'Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}${active ? ' · ВКЛЮЧЁН' : ''}'
+                              : (blocker ?? '📊 ${compact(m.dataCost)} · ${m.days} дн. обучения · ⚡ ${compact(m.upkeep)}'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: !learned && blocker != null ? Manga.danger : Manga.muted,
+                          ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
-                );
-              },
-            ),
+                  if (learned)
+                    Switch(
+                      value: active,
+                      activeTrackColor: Manga.teal,
+                      onChanged: (_) => game.toggle(m.id),
+                    )
+                  else
+                    TextButton(
+                      onPressed: blocker == null ? () => game.learn(m.id) : null,
+                      child: const Text('Обучить'),
+                    ),
+                ]),
+              );
+            }),
+          const Text('⚠ — агрессивный модуль: сжигает 🛡 или оставляет след.',
+              style: TextStyle(fontSize: 12, color: Manga.muted)),
         ],
       ),
     );
@@ -278,10 +329,10 @@ class _FirstShift extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final suggestion = switch (world.goal.templateId) {
-      'garage_money' => 'В «Подработке» можно обменять вычисления на кредиты.',
+      'garage_money' => 'Обучите «Биржевого бота» и включите его — он приносит кредиты каждый день.',
       'garage_agents' => 'Откройте «Агенты» и соберите команду.',
       'garage_home' =>
-        'Создайте агента и отправьте его в домашний регион с «Карты».',
+        'Создайте агента и отправьте на задание в домашний регион с «Карты».',
       _ => 'Попробуйте тренировку ядра. Каждая характеристика помогает в своих заданиях.',
     };
     return MangaPanel(
@@ -292,7 +343,7 @@ class _FirstShift extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('ПЕРВАЯ СМЕНА', style: Manga.title(18))),
+              Expanded(child: Text('С ЧЕГО НАЧАТЬ', style: Manga.title(18))),
               IconButton(
                 onPressed: onDismiss,
                 tooltip: 'Скрыть подсказку',
@@ -302,8 +353,10 @@ class _FirstShift extends StatelessWidget {
           ),
           Text(suggestion, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 5),
-          const Text(
-            'Задания можно выбирать в любое время. Сроки идут в часы из вашего расписания.',
+          Text(
+            world.mode == GameMode.session
+                ? 'Следите за ⚡: каждый включённый модуль и агент занимает мощность. Не хватает — ТРОТТЛИНГ.'
+                : 'Задания можно выбирать в любое время. Сроки идут в часы из вашего расписания.',
           ),
         ],
       ),
@@ -375,7 +428,7 @@ class _CorePortrait extends StatelessWidget {
                   size: limits.maxWidth < 275 ? 94 : 124,
                   animate: animate,
                   mood: moodFor(
-                    suspicion: w.res.suspicion,
+                    suspicion: w.alarm,
                     morality: w.morality,
                   ),
                 );
@@ -394,7 +447,7 @@ class _CorePortrait extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Основатель: ${w.founderTrait}',
+                      'За клавиатурой: ${w.founderTrait}',
                       style: const TextStyle(color: Manga.paper, fontSize: 12),
                     ),
                   ],
@@ -468,7 +521,7 @@ class _Activities extends StatelessWidget {
                             ),
                             Text(
                               blocker ??
-                                  '⚡ ${compact(activityCost(w, a))} · перезарядка ${info.cooldownTicks} тик.',
+                                  '📊 ${compact(activityCost(w, a))} · перезарядка ${info.cooldownTicks} дн.',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,

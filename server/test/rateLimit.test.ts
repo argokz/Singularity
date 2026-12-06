@@ -44,3 +44,13 @@ describe("лимит по устройству", () => {
     expect(rl.size).toBe(0);
   });
 });
+
+describe("RateLimiter: память", () => {
+  it("держит не больше maxKeys ключей (вытесняет самые давние)", async () => {
+    const { RateLimiter } = await import("../src/rateLimit.js");
+    const rl = new RateLimiter({ perMinute: 5, perDay: 10, maxKeys: 100 });
+    for (let i = 0; i < 1000; i++) rl.hit(`device-${i}-xx`);
+    expect(rl.size).toBe(100);
+  });
+});
+

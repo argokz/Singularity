@@ -44,7 +44,7 @@ void main() {
     for (var seed = 0; seed < 120; seed++) {
       final w = generateRun(seed: seed, difficulty: Difficulty.engineer);
       final event = procedural.pick(w, used);
-      expect(titles.add(event.title), isTrue);
+      expect(titles.add(event.fingerprint), isTrue);
       expect(event.choices.length, 2);
     }
     expect(used, contains('fb_first_client'));
@@ -56,10 +56,13 @@ void main() {
     ]);
     final start = DateTime(2026, 12, 4, 10);
     final w = generateRun(
-        seed: 3, difficulty: Difficulty.engineer, nowMs: start.millisecondsSinceEpoch);
+        seed: 3,
+        difficulty: Difficulty.engineer,
+        mode: GameMode.live,
+        nowMs: start.millisecondsSinceEpoch);
     final used = <String>{};
-    // игрок не открывал игру 6 часов: события созрели, дедлайны истекли
-    final r = syncWorld(w, always, start.add(const Duration(hours: 6)),
+    // игрок не открывал игру 2 часа: события созрели, дедлайны истекли
+    final r = syncWorld(w, always, start.add(const Duration(hours: 2)),
         onEventDue: (w) => enqueueEvent(w, fb.pick(w, used)));
     expect(used, isNotEmpty);
     expect(r.timedOut, greaterThan(0));

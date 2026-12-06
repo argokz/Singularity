@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../main.dart';
+import '../../core/content/legacy.dart';
+import '../../services/save_service.dart';
 import '../manga.dart';
 import 'difficulty_screen.dart';
 import 'schedule_screen.dart';
@@ -55,7 +57,21 @@ class MenuScreen extends StatelessWidget {
                         onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const DifficultyScreen()))),
                     const SizedBox(height: 16),
-                    MangaButton('РАСПИСАНИЕ ИГРЫ',
+                    MangaButton('МИР ДНЯ',
+                        icon: Icons.today,
+                        expand: true,
+                        color: Manga.paper,
+                        onPressed: game.openDaily),
+                    const SizedBox(height: 16),
+                    if (history.isNotEmpty) ...[
+                      MangaButton('СЕРВЕРНАЯ',
+                          icon: Icons.dns,
+                          expand: true,
+                          color: Manga.acid,
+                          onPressed: game.openHub),
+                      const SizedBox(height: 16),
+                    ],
+                    MangaButton('РАСПИСАНИЕ («ЖИВОЙ МИР»)',
                         icon: Icons.schedule,
                         expand: true,
                         color: Manga.teal,
@@ -77,18 +93,16 @@ class MenuScreen extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                             '${h.status == RunStatus.won ? '🏆' : '💀'}  ${h.difficulty.params.title} · '
-                            '${eraTitles[h.era]} · ${h.ticks} тиков'
+                            '${eraTitles[h.era]} · ${h.ticks} дн.'
                             '${h.status == RunStatus.lost ? ' · ${lossReasonTitles[h.reason]}' : ''}',
                             style: const TextStyle(color: Manga.paper, fontSize: 13),
                           ),
                         ),
                     ],
-                    if (game.profile.endings.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text('Концовок открыто: ${game.profile.endings.length} из 4',
-                            style: Manga.title(14, color: Manga.teal)),
-                      ),
+                    if (game.profile.history.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      LegacyPanel(profile: game.profile),
+                    ],
                   ],
                 ),
               ),
@@ -139,3 +153,39 @@ class _MenuBackdrop extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MenuBackdrop oldDelegate) => false;
 }
+
+/// Наследие ядра: что уже открыто и что откроется дальше.
+class LegacyPanel extends StatelessWidget {
+  final Profile profile;
+  const LegacyPanel({super.key, required this.profile});
+
+  @override
+  Widget build(BuildContext context) {
+    final next = nextLegacyUnlock(profile.legacy);
+    final wins = {for (final h in profile.history) if (h.status == RunStatus.won) h.difficulty};
+    final unlocked = [for (final d in Difficulty.values) if (difficultyUnlocked(d, profile.pastRuns)) d];
+    return MangaPanel(
+      color: Manga.graphite,
+      shadow: Manga.acid,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('НАСЛЕДИЕ ЯДРА · ${profile.legacy}', style: Manga.title(16, color: Manga.acid)),
+        const SizedBox(height: 6),
+        Text(
+          'Сложности: ${unlocked.length} из ${Difficulty.values.length} · '
+          'победы: ${wins.isEmpty ? 'нет' : wins.map((d) => d.params.title).join(', ')}',
+          style: const TextStyle(color: Manga.paper, fontSize: 13),
+        ),
+        Text('Концовки: ${profile.endings.length} из 4 · рецепты синтеза: ${profile.knownRecipes.length}',
+            style: const TextStyle(color: Manga.paper, fontSize: 13)),
+        if (next != null) ...[
+          const SizedBox(height: 6),
+          InkBar(profile.legacy / next.need, color: Manga.acid, height: 8),
+          const SizedBox(height: 4),
+          Text('Дальше: ${next.title} — ${profile.legacy} / ${next.need}',
+              style: const TextStyle(color: Manga.muted, fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+}
+

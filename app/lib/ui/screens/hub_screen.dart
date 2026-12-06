@@ -1,0 +1,111 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/content/lore.dart';
+import '../../main.dart';
+import '../manga.dart';
+import 'event_card.dart' show SceneArt;
+import 'menu_screen.dart' show LegacyPanel;
+
+/// «Серверная»: гараж между партиями. Герои обсуждают прошлый мир,
+/// а второй сервер понемногу выдаёт свою тайну.
+class HubScreen extends StatelessWidget {
+  const HubScreen({super.key});
+
+  static const _colors = {
+    'Основатель': Manga.acid,
+    'Кот Байт': Manga.teal,
+    'Ирина': Color(0xFFFF9F43),
+    'Марк': Color(0xFF8E7CFF),
+    'София': Color(0xFFFF5C8A),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final visit = game.hub;
+    if (visit == null) return const SizedBox.shrink();
+    final found = [for (final f in loreFragments) if (game.profile.loreFound.contains(f.id)) f];
+    final lock = loreLockHint(game.profile.loreFound.toSet(), game.profile.loreHistory);
+    return Scaffold(
+      backgroundColor: Manga.ink,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('СЕРВЕРНАЯ', style: Manga.title(28, color: Manga.acid)),
+            const SizedBox(height: 10),
+            MangaPanel(
+              padding: EdgeInsets.zero,
+              child: SceneArt(artKey: 'scene_garage', height: 150),
+            ),
+            const SizedBox(height: 14),
+            Text(visit.title, style: Manga.title(20, color: Manga.paper)),
+            const SizedBox(height: 10),
+            if (visit.lines.isEmpty)
+              const Text('Пока тихо. Сыграйте мир — герои соберутся обсудить его.',
+                  style: TextStyle(color: Manga.paper)),
+            for (final (speaker, text) in visit.lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 92,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    color: _colors[speaker] ?? Manga.paper,
+                    child: Text(speaker, style: Manga.title(12)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(text, style: const TextStyle(color: Manga.paper, fontSize: 15, height: 1.3))),
+                ]),
+              ),
+            if (visit.loading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text('…герои ещё спорят', style: TextStyle(color: Manga.muted, fontStyle: FontStyle.italic)),
+              ),
+            if (visit.fragment != null) ...[
+              const SizedBox(height: 6),
+              MangaPanel(
+                shadow: Manga.acid,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('📁 НАЙДЕНА ЗАПИСЬ: ${visit.fragment!.title.toUpperCase()}', style: Manga.title(15)),
+                  const SizedBox(height: 6),
+                  Text(visit.fragment!.text, style: const TextStyle(fontSize: 15, height: 1.35)),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 16),
+            LegacyPanel(profile: game.profile),
+            const SizedBox(height: 14),
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                iconColor: Manga.paper,
+                collapsedIconColor: Manga.paper,
+                title: Text('АРХИВ ВТОРОГО СЕРВЕРА · ${found.length} из ${loreFragments.length}',
+                    style: Manga.title(15, color: Manga.paper)),
+                children: [
+                  for (final f in found)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: '${f.title}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          TextSpan(text: f.text),
+                        ]),
+                        style: const TextStyle(color: Manga.paper, fontSize: 14),
+                      ),
+                    ),
+                  if (lock != null) Text(lock, style: const TextStyle(color: Manga.muted, fontSize: 13)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            MangaButton('НОВЫЙ МИР', expand: true, fontSize: 22, icon: Icons.refresh, onPressed: game.leaveHub),
+          ],
+        ),
+      ),
+    );
+  }
+}

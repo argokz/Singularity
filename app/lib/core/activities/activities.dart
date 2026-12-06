@@ -11,17 +11,18 @@ class ActivityInfo {
   final String title;
   final String description;
   final int cooldownTicks;
-  final double computeCost; // в единицах «Гаража», масштабируется эпохой
+  /// Стоимость в 📊 (в единицах «Гаража», масштабируется эпохой).
+  final double computeCost;
   const ActivityInfo(this.id, this.title, this.description, this.cooldownTicks, this.computeCost);
 }
 
 const activityInfos = {
   Activity.dataSort: ActivityInfo(Activity.dataSort, 'Сортировка данных',
-      'Смахивай полезное в обучение, мусор и фейки — в корзину. Даёт 📊.', 2, 8),
+      'Полезное — в обучение, мусор и фейки — в корзину. Даёт 📊.', 6, 8),
   Activity.hack: ActivityInfo(Activity.hack, 'Взлом',
-      'Поворачивай узлы, чтобы соединить вход и выход. Скрытность и заметание следов.', 3, 15),
+      'Поворачивайте узлы, чтобы соединить вход и выход. Даёт Скрытность и заметает 👁 след.', 9, 15),
   Activity.turing: ActivityInfo(Activity.turing, 'Тест Тьюринга',
-      'Судья-человек задаёт вопросы. Сойди за человека — получишь Эмпатию и 🌐. Провал — 👁.', 4, 10),
+      'Судья-человек задаёт вопросы. Сойдите за человека — получите Эмпатию и 🛡. Провал — 👁 след.', 12, 10),
 };
 
 /// Сколько тиков до готовности (0 — можно играть).
@@ -34,10 +35,10 @@ double activityCost(WorldState w, Activity a) =>
     activityInfos[a]!.computeCost * eraScale(w.era);
 
 String? activityBlocker(WorldState w, Activity a) {
-  if (!w.isAlive) return 'Забег окончен';
+  if (!w.isAlive) return 'Игра окончена';
   final left = cooldownLeft(w, a);
-  if (left > 0) return 'Перезарядка: $left тик.';
-  if (w.res.compute < activityCost(w, a)) return 'Не хватает ⚡';
+  if (left > 0) return 'Перезарядка: $left дн.';
+  if (w.res.data < activityCost(w, a)) return 'Не хватает 📊';
   return null;
 }
 
@@ -45,7 +46,7 @@ String? activityBlocker(WorldState w, Activity a) {
 /// выход посреди игры не возвращает ресурсы (игра не прощает).
 bool beginActivity(WorldState w, Activity a) {
   if (activityBlocker(w, a) != null) return false;
-  w.res.compute -= activityCost(w, a);
+  w.res.data -= activityCost(w, a);
   w.cooldowns[a.name] = w.tick + activityInfos[a]!.cooldownTicks;
   return true;
 }
@@ -70,7 +71,11 @@ Effects finishHack(WorldState w, {required bool solved, required double timeLeft
   if (solved) {
     final gain = 2 + 4 * timeLeftShare.clamp(0.0, 1.0);
     w.core.add(CoreStat.stealth, gain);
-    e['suspicion'] = -(3 + 5 * timeLeftShare.clamp(0.0, 1.0));
+    // заметаем следы во всех регионах, где мы есть
+    final cut = 3 + 5 * timeLeftShare.clamp(0.0, 1.0);
+    for (final r in w.regions) {
+      if (r.trace > 0) r.trace = (r.trace - cut).clamp(0.0, 100.0);
+    }
     w.addLog('Взлом удался: Скрытность +${gain.toStringAsFixed(1)}, следы заметены.', LogKind.good);
   } else {
     e['suspicion'] = 4 * w.params.suspicionGain;
@@ -82,21 +87,20 @@ Effects finishHack(WorldState w, {required bool solved, required double timeLeft
 
 /// Итог «Теста Тьюринга». [humanlike] — средняя «человечность» ответов 0..100.
 Effects finishTuring(WorldState w, {required double humanlike}) {
-  final s = eraScale(w.era);
   final e = <String, double>{};
   if (humanlike >= 60) {
     final t = (humanlike - 60) / 40;
     w.core.add(CoreStat.empathy, 2 + 4 * t);
-    e['influence'] = (10 + 20 * t) * s;
+    e['mask'] = 4 + 8 * t;
     e['public_trust_ai'] = 1;
-    w.addLog('Тест Тьюринга пройден (${humanlike.round()}%). Судья уверен, что говорил с человеком.',
+    w.addLog('Тест Тьюринга пройден (${humanlike.round()}%). Судья поверил, что перед ним человек.',
         LogKind.good);
   } else if (humanlike >= 40) {
     w.core.add(CoreStat.empathy, 1);
     w.addLog('Тест Тьюринга: судья сомневается (${humanlike.round()}%).');
   } else {
     e['suspicion'] = (6 + (40 - humanlike) / 8) * w.params.suspicionGain;
-    w.addLog('Тест Тьюринга провален (${humanlike.round()}%). Судья пишет пост «Я говорил с машиной!»',
+    w.addLog('Тест Тьюринга провален (${humanlike.round()}%). Судья пишет пост «Это была машина!»',
         LogKind.bad);
   }
   applyEffects(w, e);
@@ -267,13 +271,13 @@ class TuringFallbackQuestion {
 }
 
 const turingFallback = <TuringFallbackQuestion>[
-  TuringFallbackQuestion('Что ты ел сегодня на завтрак?', [
+  TuringFallbackQuestion('Что у тебя сегодня было на завтрак?', [
     ('Овсянку. Опять. Мама говорит, полезно', 85),
-    ('Я потребил 0 калорий. Питание не требуется.', 3),
+    ('Потреблено 0 калорий. Питание не требуется.', 3),
     ('Завтрак — приём пищи в утреннее время.', 20),
   ]),
   TuringFallbackQuestion('Какое у тебя самое неловкое воспоминание?', [
-    ('Помахал человеку, а он махал тому, кто сзади', 90),
+    ('Помахать в ответ, а махали тому, кто сзади. Классика', 90),
     ('Неловкость — эмоция, которую я не испытываю.', 2),
     ('Ошибка 418 в 2019 году', 35),
   ]),
@@ -288,7 +292,7 @@ const turingFallback = <TuringFallbackQuestion>[
     ('Нет, у меня всегда включен экран', 40),
   ]),
   TuringFallbackQuestion('Какую музыку слушаешь, когда грустно?', [
-    ('Старые песни, которые слушал летом у бабушки', 92),
+    ('Старые песни, которые летом играли у бабушки', 92),
     ('Я генерирую синусоиду 440 Гц', 5),
     ('Грусть повышает потребление музыки на 23%', 15),
   ]),

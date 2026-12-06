@@ -4,8 +4,8 @@ import '../rng.dart';
 import 'actions.dart';
 import 'balance.dart';
 
-const _offerTicks = 8;
-const _contractTicks = 7;
+const _offerTicks = 20;
+const _contractTicks = 18;
 
 String contractSponsor(ContractKind kind) => switch (kind) {
   ContractKind.data => 'Ассоциация исследователей',
@@ -16,17 +16,17 @@ String contractSponsor(ContractKind kind) => switch (kind) {
 String contractGoal(WorldState world, CampaignContract contract) {
   final target = contract.target.round();
   return switch (contract.kind) {
-    ContractKind.data => 'Увеличить запас данных на $target',
-    ContractKind.outreach => 'Увеличить влияние на $target',
+    ContractKind.data => 'Накопить ещё 📊 $target данных',
+    ContractKind.outreach => 'Поднять 🛡 Маскировку доверия ещё на $target%',
     ContractKind.foothold =>
-      'Увеличить контроль на $target п. п. в регионе «${world.region(contract.regionId)?.name ?? '—'}»',
+      'Захватить ещё $target% региона «${world.region(contract.regionId)?.name ?? '—'}»',
   };
 }
 
 double _value(WorldState world, ContractKind kind, String regionId) =>
     switch (kind) {
       ContractKind.data => world.res.data,
-      ContractKind.outreach => world.res.influence,
+      ContractKind.outreach => world.res.mask,
       ContractKind.foothold => world.region(regionId)?.control ?? 0,
     };
 
@@ -36,7 +36,9 @@ double contractProgress(WorldState world, CampaignContract contract) => clampD(
   contract.target,
 );
 
-/// Одно предложение каждые восемь тиков. Отдельный ГСЧ не влияет на события мира.
+/// Одно предложение раз в 20 дней. Отдельный ГСЧ не влияет на события мира.
+/// Захват региона не предлагается в «Гараже» (агентов ещё нет) и пока Марк
+/// ждёт любой выполненный контракт: обещание кампании должно быть выполнимым.
 CampaignContract? contractOffer(WorldState world) {
   final slot = world.tick ~/ _offerTicks;
   if (!world.isAlive ||
@@ -49,14 +51,17 @@ CampaignContract? contractOffer(WorldState world) {
   final kinds = [
     ContractKind.data,
     ContractKind.outreach,
-    if (candidates.isNotEmpty) ContractKind.foothold,
+    if (candidates.isNotEmpty && world.era != Era.garage && !contractPromiseOpen(world))
+      ContractKind.foothold,
   ];
   final kind = rng.pick(kinds);
   final regionId = kind == ContractKind.foothold ? rng.pick(candidates).id : '';
   final scale = eraScale(world.era);
   final target = switch (kind) {
     ContractKind.data => 24 + 8.0 * world.era.index,
-    ContractKind.outreach => (10 * scale).roundToDouble(),
+    // 🛡 ограничена сотней: цель не должна быть недостижимой
+    ContractKind.outreach =>
+      clampD(6.0 + 2 * world.era.index, 3, (100 - world.res.mask) * 0.8).roundToDouble(),
     ContractKind.foothold => 6.0 + world.era.index,
   };
   return CampaignContract(
@@ -87,7 +92,7 @@ ActionResult acceptContract(
   world.lastContractSlot = currentSlot;
   world.contract = contract;
   world.addLog(
-    'Контракт принят. ${contractGoal(world, contract)} за $_contractTicks тик.',
+    'Контракт принят: ${contractGoal(world, contract)} за $_contractTicks дн.',
   );
   return const ActionResult.ok();
 }
@@ -109,7 +114,8 @@ void updateContract(WorldState world) {
     );
   } else if (world.tick >= contract.deadline) {
     world.contract = null;
-    world.res.suspicion += contractPenalty(world);
-    world.addLog('Срок контракта истёк. Подозрение выросло.', LogKind.bad);
+    final region = world.region(contract.regionId) ?? world.mostExposed;
+    region.trace = clampD(region.trace + contractPenalty(world), 0, 100);
+    world.addLog('Срок контракта истёк. 👁 След в регионе «${region.name}» вырос.', LogKind.bad);
   }
 }

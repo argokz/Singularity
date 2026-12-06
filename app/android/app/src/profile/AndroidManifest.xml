@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Плейтест: сервер-рассказчик в локальной сети работает по http.
+         В релизной сборке разрешён только https. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

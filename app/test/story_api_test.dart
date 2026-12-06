@@ -45,7 +45,8 @@ void main() {
     final e = await api.fetchEvent(w, fingerprints: ['старое']);
     expect(e, isNotNull);
     expect(e!.deadlineClass, DeadlineClass.urgent);
-    expect(e.choices[0].effects['influence'], 25); // 5 × 5 × эпоха 1
+    // influence больше не ресурс: приходит как есть и превращается в 🛡
+    expect(e.choices[0].effects['influence'], 5);
     expect(e.choices[0].effects['morality'], 6); // не ресурс — без масштаба
     expect(e.choices[1].delayedEffects['money'], -20);
     expect(e.defaultChoice, 1);

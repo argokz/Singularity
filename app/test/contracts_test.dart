@@ -20,7 +20,7 @@ void main() {
       case ContractKind.data:
         world.res.data = active.baseline + active.target;
       case ContractKind.outreach:
-        world.res.influence = active.baseline + active.target;
+        world.res.mask = active.baseline + active.target;
       case ContractKind.foothold:
         world.region(active.regionId)!.control =
             active.baseline + active.target;
@@ -34,12 +34,13 @@ void main() {
   });
 
   test(
-    'просрочка повышает подозрение один раз и возвращает новые предложения',
+    'просрочка повышает след один раз и возвращает новые предложения',
     () {
       final world = generateRun(seed: 3, difficulty: Difficulty.engineer);
       final offer = contractOffer(world)!;
       expect(acceptContract(world, contractSlot(world), offer).ok, isTrue);
-      final suspicion = world.res.suspicion;
+      final region = world.region(offer.regionId) ?? world.mostExposed;
+      final trace = region.trace;
       world.tick = offer.deadline - 1;
       updateContract(world);
       expect(world.contract, isNotNull);
@@ -48,10 +49,13 @@ void main() {
       updateContract(world);
       expect(world.contract, isNull);
       expect(
-        world.res.suspicion,
-        closeTo(suspicion + contractPenalty(world), 1e-9),
+        region.trace,
+        closeTo(trace + contractPenalty(world), 1e-9),
       );
-      world.tick++;
+      // следующее предложение — в следующем слоте
+      while (contractSlot(world) == world.lastContractSlot) {
+        world.tick++;
+      }
       expect(contractOffer(world), isNotNull);
       expect(acceptContract(world, 0, offer).ok, isFalse);
     },

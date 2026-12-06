@@ -75,7 +75,9 @@ void main() {
     final ready = forecast.firstWhere(
       (notice) => notice.body.contains('Обзор в эфире'),
     );
-    expect(ready.at, DateTime(2026, 12, 7, 18, 10));
+    // событие созревает через один тик после начала окна
+    final tickAt = DateTime(2026, 12, 7, 18, world.params.tickMinutes);
+    expect(ready.at, tickAt);
     expect(
       forecast.where((n) => n.title == 'Новое событие').length,
       greaterThan(2),
@@ -84,7 +86,9 @@ void main() {
       forecast.any(
         (n) =>
             n.title == 'Срок решения истёк' &&
-            n.at == DateTime(2026, 12, 7, 18, 46),
+            n.at ==
+                tickAt.add(Duration(
+                    minutes: (world.params.deadlineMinutes * 0.6).round())),
       ),
       isTrue,
     );

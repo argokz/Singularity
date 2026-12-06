@@ -19,20 +19,39 @@ export const GLOBAL_KEYS = ["public_trust_ai", "regulation", "market", "tech_lev
 export const EFFECT_KEYS = [...RESOURCE_KEYS, ...GLOBAL_KEYS] as const;
 export type EffectKey = (typeof EFFECT_KEYS)[number];
 
-/** Разумные границы одного эффекта. Приложение всё равно ограничивает сам. */
+/**
+ * Границы одного эффекта в единицах рассказчика. Приложение умножает их на
+ * масштаб эпохи, поэтому числа маленькие: ±10 денег — уже крупное событие.
+ * compute — доля мощности (1 ≈ 5% на несколько дней), поэтому только ±4.
+ */
 export const EFFECT_LIMITS: Record<EffectKey, number> = {
-  compute: 30,
-  data: 30,
-  money: 30,
-  influence: 30,
-  suspicion: 25,
-  morality: 20,
-  public_trust_ai: 10,
-  regulation: 10,
-  market: 10,
-  tech_level: 10,
-  hype: 10,
+  compute: 4,
+  data: 10,
+  money: 10,
+  influence: 10,
+  suspicion: 8,
+  morality: 10,
+  public_trust_ai: 5,
+  regulation: 5,
+  market: 5,
+  tech_level: 5,
+  hype: 5,
 };
+
+/** Тип карточки, который выбирает приложение, чтобы события не были на одно лицо. */
+export const STORY_KINDS = [
+  "rival",
+  "region",
+  "agent",
+  "contact",
+  "module",
+  "news",
+  "crisis",
+  "opportunity",
+  "humor",
+  "campaign",
+] as const;
+export const StoryKind = z.enum(STORY_KINDS);
 
 export const DEFAULT_RIVAL_MOVES = [
   "steal_users",
@@ -49,11 +68,23 @@ export const DEFAULT_RIVAL_MOVES = [
 // ---------------------------------------------------------------------------
 
 const MAX_WORLD_JSON = 8_000;
+const MAX_WORLD_DEPTH = 4;
 
-/** Сжатая сводка мира: произвольный JSON, но ограниченного размера. */
+/** Глубина вложенности JSON (объект/массив = +1). */
+export function jsonDepth(v: unknown, limit = 64): number {
+  if (!v || typeof v !== "object" || limit <= 0) return 0;
+  let max = 0;
+  for (const x of Object.values(v)) max = Math.max(max, jsonDepth(x, limit - 1));
+  return max + 1;
+}
+
+/** Сжатая сводка мира: произвольный JSON, но ограниченного размера и глубины. */
 const WorldSummary = z
   .record(z.string(), z.unknown())
   .default({})
+  .refine((w) => jsonDepth(w, MAX_WORLD_DEPTH + 2) <= MAX_WORLD_DEPTH, {
+    message: `world: вложенность не глубже ${MAX_WORLD_DEPTH}`,
+  })
   .refine((w) => JSON.stringify(w).length <= MAX_WORLD_JSON, {
     message: `world: не больше ${MAX_WORLD_JSON} символов JSON`,
   });
@@ -81,8 +112,30 @@ export const EventRequest = z.object({
     .max(15)
     .default([]),
   art_keys: z.array(ArtKey).min(1).max(80),
+  /** Тип карточки и её главный герой/место (выбирает приложение). */
+  kind_hint: StoryKind.optional(),
+  focus: WorldSummary,
+  /** Кто говорил и о чём были последние карточки — их нельзя повторять. */
+  recent_speakers: z.array(ShortText(60)).max(12).default([]),
+  recent_titles: z.array(ShortText(120)).max(12).default([]),
+  /** Сжатый сюжет партии на сейчас: чтобы события складывались в историю. */
+  story_so_far: ShortText(700).default(""),
+  /** Постоянные персонажи кампании — только когда приложение их зовёт. */
+  cast: z
+    .array(z.object({ name: ShortText(60), role: ShortText(120), gender: z.enum(["m", "f"]).default("m") }))
+    .max(3)
+    .default([]),
 });
 export type EventRequest = z.infer<typeof EventRequest>;
+
+/** Грамматический род персонажа: f — женский, m — мужской. */
+export const Gender = z.enum(["m", "f"]);
+
+/** Агент в финале: старые клиенты шлют строку-имя, новые — объект с родом. */
+const AgentRef = z.union([
+  ShortText(60),
+  z.object({ name: ShortText(60), gender: Gender.default("m"), class: AgentClass.optional() }),
+]);
 
 export const AgentBioRequest = z.object({
   ...RunBase,
@@ -91,6 +144,8 @@ export const AgentBioRequest = z.object({
     name: ShortText(60).default(""),
     class: AgentClass,
     level: z.number().int().min(1).max(99).default(1),
+    gender: Gender.default("m"),
+    trait: ShortText(60).default(""),
   }),
 });
 export type AgentBioRequest = z.infer<typeof AgentBioRequest>;
@@ -125,6 +180,34 @@ export const TuringRequest = z.object({
 });
 export type TuringRequest = z.infer<typeof TuringRequest>;
 
+export const ContactRole = z.enum([
+  "datacenter_engineer",
+  "media_mogul",
+  "security_official",
+  "professor",
+  "banker",
+  "telecom_director",
+]);
+export const ContactAction = z.enum(["invest", "rank_up", "cool_down", "air_gap"]);
+
+export const ContactRequest = z.object({
+  ...RunBase,
+  morality: z.number().min(-100).max(100).default(0),
+  mask: z.number().min(0).max(100).default(50),
+  contact: z.object({
+    name: ShortText(60),
+    role: ContactRole,
+    rank: z.number().int().min(1).max(5).default(1),
+    region: ShortText(60).default(""),
+    gender: Gender.default("m"),
+  }),
+  action: ContactAction.default("rank_up"),
+  recent_events: z.array(ShortText(200)).max(10).default([]),
+  /** Последние реплики всех связей — чтобы не повторять обороты. */
+  previous_lines: z.array(ShortText(200)).max(6).default([]),
+});
+export type ContactRequest = z.infer<typeof ContactRequest>;
+
 export const ChronicleRequest = z.object({
   ...RunBase,
   loss_reason: LossReason,
@@ -134,7 +217,7 @@ export const ChronicleRequest = z.object({
     .array(z.object({ tick: z.number().int().default(-1), title: ShortText(120), choice: ShortText(120) }))
     .max(40)
     .default([]),
-  agents: z.array(ShortText(60)).max(12).default([]),
+  agents: z.array(AgentRef).max(12).default([]),
   rivals: z.array(ShortText(60)).max(8).default([]),
   final_world: WorldSummary,
 });
@@ -146,7 +229,7 @@ export const EndingRequest = z.object({
   morality: z.number().min(-100).max(100).default(0),
   ticks: z.number().int().min(0).default(0),
   highlights: z.array(ShortText(200)).max(20).default([]),
-  agents: z.array(ShortText(60)).max(12).default([]),
+  agents: z.array(AgentRef).max(12).default([]),
   rivals: z.array(ShortText(60)).max(8).default([]),
   final_world: WorldSummary,
 });
@@ -219,6 +302,11 @@ export const TuringOutput = z.strictObject({
   best_index: z.number().int(),
 });
 
+export const ContactOutput = z.strictObject({
+  line: z.string(),
+  mood: z.enum(["warm", "neutral", "wary"]),
+});
+
 export const ChronicleOutput = z.strictObject({
   title: z.string(),
   epitaph: z.string(),
@@ -232,6 +320,65 @@ export const ChronicleOutput = z.strictObject({
   ),
   lesson: z.string(),
 });
+
+/** Итог цикла (14 дней): сжатый сюжет и комикс из трёх панелей. */
+export const RecapRequest = z.object({
+  ...RunBase,
+  cycle: z.number().int().min(1).max(200).default(1),
+  tick: z.number().int().min(0).default(0),
+  morality: z.number().min(-100).max(100).default(0),
+  story_so_far: ShortText(700).default(""),
+  recent_events: z.array(ShortText(200)).max(40).default([]),
+  world: WorldSummary,
+  art_keys: z.array(ArtKey).min(1).max(80),
+});
+export type RecapRequest = z.infer<typeof RecapRequest>;
+
+export const RecapOutput = z.strictObject({
+  story_so_far: z.string(),
+  panels: z.array(
+    z.strictObject({
+      art_key: z.string(),
+      caption: z.string(),
+      speaker: z.string(),
+      line: z.string(),
+    }),
+  ),
+});
+
+/** Сцена в «Серверной» между партиями. */
+export const HubRequest = z.object({
+  ai_name: ShortText(60).default("ВОСХОД"),
+  runs: z.number().int().min(0).max(100000).default(0),
+  legacy: z.number().int().min(0).max(1000000).default(0),
+  last_run: z.object({
+    won: z.boolean().default(false),
+    era: Era.default("garage"),
+    difficulty: ShortText(30).default(""),
+    loss_reason: ShortText(40).default(""),
+    days: z.number().int().min(0).max(100000).default(0),
+    title: ShortText(120).default(""),
+    summary: ShortText(700).default(""),
+  }),
+  fragment: z.object({ title: ShortText(80), text: ShortText(500) }).optional(),
+  previous_scene: ShortText(700).default(""),
+});
+export type HubRequest = z.infer<typeof HubRequest>;
+
+export const HubOutput = z.strictObject({
+  title: z.string(),
+  lines: z.array(z.strictObject({ speaker: z.string(), text: z.string() })),
+});
+
+/** Результат «Мира дня» для таблицы лидеров. */
+export const DailyScoreRequest = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  name: ShortText(24),
+  score: z.number().int().min(0).max(1000000),
+  era: Era.default("garage"),
+  days: z.number().int().min(0).max(100000).default(0),
+});
+export type DailyScoreRequest = z.infer<typeof DailyScoreRequest>;
 
 export const EndingOutput = z.strictObject({
   title: z.string(),

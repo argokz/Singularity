@@ -55,7 +55,52 @@ export type ClaudeFailure = { ok: false; reason: FailReason; status: number; ret
 export type ClaudeSuccess<T> = { ok: true; data: T; model: string; servedByFallbackModel: boolean };
 export type ClaudeResult<T> = ClaudeSuccess<T> | ClaudeFailure;
 
+/** Вид запроса: по нему выбирается модель (см. config.ts → CLAUDE_MODEL_*). */
+export type TaskKind =
+  | "event"
+  | "agent_bio"
+  | "rival_move"
+  | "turing"
+  | "contact"
+  | "chronicle"
+  | "ending"
+  | "news_research"
+  | "news_parody"
+  | "recap"
+  | "hub";
+
+export const TASK_KINDS: readonly TaskKind[] = [
+  "event",
+  "agent_bio",
+  "rival_move",
+  "turing",
+  "contact",
+  "chronicle",
+  "ending",
+  "news_research",
+  "news_parody",
+  "recap",
+  "hub",
+];
+
+/** Расход токенов одного ответа (для учёта стоимости). */
+export interface UsageRecord {
+  kind?: TaskKind;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+/** У Haiku нет серверного запасного переключения при отказе: `fallbacks` ей не отправляем. */
+export function supportsServerFallback(model: string): boolean {
+  return !model.startsWith("claude-haiku");
+}
+
 export interface StructuredRequest<T> {
+  /** Вид запроса: выбирает модель. Без него — модель по умолчанию. */
+  kind?: TaskKind;
   /** Промпт задачи (неизменный, из prompts.ts). */
   task: string;
   /** Данные конкретного запроса. */
@@ -66,6 +111,8 @@ export interface StructuredRequest<T> {
   maxTokens?: number;
   timeoutMs: number;
   tools?: BetaToolUnion[];
+  /** Отмена извне: игрок отключился — запрос к API обрывается. */
+  signal?: AbortSignal;
 }
 
 export type OutputFormat<T> = ReturnType<typeof betaZodOutputFormat<z.ZodType<T>>>;
@@ -113,6 +160,13 @@ export function classifyError(err: unknown): ClaudeFailure {
     return { ok: false, reason: "upstream_overloaded", status: 503 };
   }
   if (err instanceof Anthropic.APIError) {
+    // 408 — API не дождалось запроса; 409 — конфликт, временный: оба повторяемы.
+    if (err.status === 408) return { ok: false, reason: "timeout", status: 200 };
+    if (err.status === 409) return { ok: false, reason: "upstream_overloaded", status: 503 };
+    // 413 — слишком большой запрос, 422 — API не приняло параметры: это не вина клиента
+    // и повтор не поможет — отдаём 502 с понятной пометкой для логов.
+    if (err.status === 413) return { ok: false, reason: "upstream_error", status: 502, detail: "413 request too large" };
+    if (err.status === 422) return { ok: false, reason: "upstream_error", status: 502, detail: `422 ${err.message}` };
     // BadRequest, NotFound (неверная модель) и прочее: ошибка конфигурации сервера
     return { ok: false, reason: "upstream_error", status: 502, detail: `${err.status ?? ""} ${err.message}`.trim() };
   }
@@ -131,7 +185,16 @@ export class Claude {
   constructor(
     private readonly client: ClaudeClient,
     private readonly model: string,
+    /** Модели для отдельных видов запросов (иначе — [model]). */
+    private readonly overrides: Partial<Record<TaskKind, string>> = {},
+    /** Вызывается после каждого ответа модели — учёт токенов. */
+    private readonly onUsage?: (usage: UsageRecord) => void,
   ) {}
+
+  /** Какая модель обслуживает вид запроса. */
+  modelFor(kind?: TaskKind): string {
+    return (kind && this.overrides[kind]) || this.model;
+  }
 
   /** Один запрос со структурированным ответом. Никогда не бросает исключений. */
   async structured<T>(req: StructuredRequest<T>): Promise<ClaudeResult<T>> {
@@ -168,23 +231,36 @@ export class Claude {
     return { ok: true, data: finalText(message.content), model: message.model, servedByFallbackModel: servedByFallback(message) };
   }
 
-  private send(
+  private async send(
     req: Omit<StructuredRequest<unknown>, "format"> & { format?: OutputFormat<unknown> },
     messages: BetaMessageParam[],
-  ): PromiseLike<BetaMessage> {
-    return this.client.beta.messages.create(
+  ): Promise<BetaMessage> {
+    const model = this.modelFor(req.kind);
+    const fallback = supportsServerFallback(model);
+    const message = await this.client.beta.messages.create(
       {
-        model: this.model,
+        model,
         max_tokens: req.maxTokens ?? 8_000,
-        betas: [FALLBACK_BETA],
-        fallbacks: "default",
+        ...(fallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
         system: systemBlocks(req.task),
         messages,
         output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
         ...(req.tools ? { tools: req.tools } : {}),
       },
-      { timeout: req.timeoutMs, maxRetries: 0 },
+      { timeout: req.timeoutMs, maxRetries: 0, ...(req.signal ? { signal: req.signal } : {}) },
     );
+    const u = message.usage;
+    if (this.onUsage && u) {
+      this.onUsage({
+        ...(req.kind ? { kind: req.kind } : {}),
+        model: message.model ?? model,
+        inputTokens: u.input_tokens ?? 0,
+        outputTokens: u.output_tokens ?? 0,
+        cacheReadTokens: u.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+      });
+    }
+    return message;
   }
 
   private read<T>(message: BetaMessage, format: OutputFormat<T>): ClaudeResult<T> {

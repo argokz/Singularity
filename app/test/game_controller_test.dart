@@ -7,7 +7,10 @@ import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/schedule.dart';
+import 'package:voskhod/core/sim/story_plan.dart';
 import 'package:voskhod/game/game_controller.dart';
+import 'package:voskhod/game/notification_forecast.dart';
+import 'package:voskhod/services/save_service.dart';
 import 'package:voskhod/services/story_api.dart';
 
 void main() {
@@ -33,7 +36,7 @@ void main() {
   });
 
   test(
-    'буфер из трёх событий сохраняется и исключает повторы в запросах',
+    'буфер из двух событий сохраняется, исключает повторы и помнит говорящих',
     () async {
       SharedPreferences.setMockInitialValues({});
       final game = await GameController.create();
@@ -45,7 +48,7 @@ void main() {
       await game.sync();
       for (
         var attempt = 0;
-        attempt < 10 && game.world!.preparedEvents.length < 3;
+        attempt < 10 && game.world!.preparedEvents.length < 2;
         attempt++
       ) {
         await Future<void>.delayed(Duration.zero);
@@ -53,19 +56,38 @@ void main() {
       expect(api.seen, [
         [],
         ['тема 1'],
-        ['тема 1', 'тема 2'],
       ]);
+      // каждой заготовке игра выбрала тип карточки и запомнила её
+      expect(api.plans, everyElement(isNotNull));
+      expect(game.world!.storyMemory.map((m) => m.title), ['Карточка 1', 'Карточка 2']);
       final saved = game.saves.loadRun()!;
       expect(saved.preparedEventsEra, Era.garage);
       expect(saved.preparedEvents.map((e) => e.fingerprint), [
         'тема 1',
         'тема 2',
-        'тема 3',
       ]);
       await game.sync();
-      expect(api.seen.length, 3);
+      expect(api.seen.length, 2);
     },
   );
+
+  test('в «Живом мире» запас карточек больше: уведомления идут по ним', () async {
+    SharedPreferences.setMockInitialValues({});
+    final game = await GameController.create();
+    addTearDown(game.dispose);
+    unlockLive(game);
+    await game.startRun(Difficulty.engineer, 'Тест', mode: GameMode.live);
+    game.world!.flags.remove(campaignFlag);
+    final api = _PreparedStoryApi();
+    game.api = api;
+    await game.sync();
+    final target = preparedEventsTarget(GameMode.live);
+    for (var attempt = 0; attempt < 40 && game.world!.preparedEvents.length < target; attempt++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(game.world!.preparedEvents, hasLength(target));
+    expect(target, greaterThan(preparedEventsTarget(GameMode.session)));
+  });
 
   test(
     'просроченный тап применяет автоматический выбор и возвращает отказ',
@@ -82,7 +104,9 @@ void main() {
           ),
         ]),
       );
-      await game.startRun(Difficulty.engineer, 'Тест');
+      // дедлайны в реальном времени есть только в «Живом мире»
+      unlockLive(game);
+      await game.startRun(Difficulty.engineer, 'Тест', mode: GameMode.live);
       final w = game.world!;
       w.pending.clear();
       final event = game.fallback.pick(w, game.profile.usedFallbacks);
@@ -121,6 +145,7 @@ class _PreparedStoryApi extends StoryApi {
     : super(baseUrl: 'https://story.invalid', deviceId: 'test-device');
 
   final seen = <List<String>>[];
+  final plans = <StoryPlan?>[];
 
   @override
   Future<List<NewsItem>> fetchNews() async => const [];
@@ -129,9 +154,11 @@ class _PreparedStoryApi extends StoryApi {
   Future<StoryEvent?> fetchEvent(
     WorldState w, {
     required List<String> fingerprints,
+    StoryPlan? plan,
     List<NewsItem> activeNews = const [],
   }) async {
     seen.add([...fingerprints]);
+    plans.add(plan);
     final number = seen.length;
     return StoryEvent(
       id: 'mock-$number',
@@ -148,3 +175,16 @@ class _PreparedStoryApi extends StoryApi {
     );
   }
 }
+
+/// «Живой мир» открывается после первой победы — даём её профилю.
+void unlockLive(GameController game) => game.profile.history.add(const RunRecord(
+      seed: 0,
+      difficulty: Difficulty.engineer,
+      status: RunStatus.won,
+      reason: LossReason.none,
+      era: Era.singularity,
+      ticks: 300,
+      ending: 'technocrat',
+      finishedAtMs: 0,
+    ));
+

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/difficulty.dart';
 import '../core/models.dart';
 import '../core/sim/balance.dart';
+import '../core/sim/compute.dart';
 
 // ---------------------------------------------------------------------------
 // Палитра и типографика
@@ -390,6 +391,15 @@ String showResource(double v, NumberVisibility vis, Era era) {
   }
 }
 
+/// 🛡 Маскировка доверия с учётом видимости чисел.
+String showMask(double v, NumberVisibility vis) {
+  if (vis == NumberVisibility.exact) return '${v.round()}%';
+  if (vis == NumberVisibility.ranges) return '~${(v / 10).round() * 10}%';
+  if (v < 30) return 'трещит';
+  if (v < 60) return 'держится';
+  return 'крепкая';
+}
+
 String showSuspicion(double v, NumberVisibility vis) {
   if (vis == NumberVisibility.exact) return '${v.round()}%';
   if (vis == NumberVisibility.ranges) return '~${(v / 10).round() * 10}%';
@@ -403,7 +413,8 @@ const resourceIcons = {
   'compute': '⚡',
   'data': '📊',
   'money': '💰',
-  'influence': '🌐',
+  'influence': '🛡',
+  'mask': '🛡',
   'suspicion': '👁',
   'morality': '☯',
   'public_trust_ai': '🤝',
@@ -418,16 +429,18 @@ const resourceIconData = {
   'compute': Icons.bolt,
   'data': Icons.bar_chart,
   'money': Icons.payments,
-  'influence': Icons.public,
+  'influence': Icons.shield,
+  'mask': Icons.shield,
   'suspicion': Icons.visibility,
 };
 
 const resourceNames = {
-  'compute': 'Вычисления',
+  'compute': 'Мощность',
   'data': 'Данные',
   'money': 'Деньги',
-  'influence': 'Влияние',
-  'suspicion': 'Подозрение',
+  'influence': 'Маскировка доверия',
+  'mask': 'Маскировка доверия',
+  'suspicion': 'След',
   'morality': 'Мораль',
   'public_trust_ai': 'Доверие к ИИ',
   'regulation': 'Регулирование',
@@ -444,34 +457,76 @@ class ResourceStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vis = w.params.numbers;
-    Widget cell(String key, double v) => Expanded(
+    final cap = capacity(w);
+    final used = load(w);
+    final throttled = used > cap;
+    Widget cell(String key, String text, String caption, {Color? color, String? tag}) => Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(resourceIconData[key], size: 18, color: Manga.acid, semanticLabel: resourceNames[key]),
-              FittedBox(
-                child: Text(showResource(v, vis, w.era),
-                    style: Manga.title(15, color: v < 0 ? Manga.danger : Manga.paper)),
-              ),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(resourceIconData[key], size: 16, color: color ?? Manga.acid,
+                    semanticLabel: resourceNames[key]),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: FittedBox(
+                      child: Text(text, style: Manga.title(15, color: color ?? Manga.paper))),
+                ),
+              ]),
+              Text(tag ?? caption,
+                  style: tag != null
+                      ? Manga.title(9, color: Manga.danger)
+                      : const TextStyle(fontSize: 9, color: Manga.muted, height: 1.1)),
             ],
           ),
         );
+    final flops = vis == NumberVisibility.hidden
+        ? (throttled ? 'мало' : 'хватает')
+        : '${compact(used)}/${compact(cap)}';
     return Container(
       color: Manga.graphite,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Column(
         children: [
           Row(children: [
-            cell('compute', w.res.compute),
-            cell('data', w.res.data),
-            cell('money', w.res.money),
-            cell('influence', w.res.influence),
+            cell('compute', flops, 'нагрузка/мощность',
+                color: throttled ? Manga.danger : null, tag: throttled ? 'ТРОТТЛИНГ' : null),
+            cell('data', showResource(w.res.data, vis, w.era), 'данные'),
+            cell('money', showResource(w.res.money, vis, w.era), 'деньги',
+                color: w.res.money < 0 ? Manga.danger : null),
+            cell('influence', showMask(w.res.mask, vis), 'маскировка',
+                color: w.res.mask < 30 ? Manga.danger : Manga.teal),
           ]),
-          const SizedBox(height: 6),
-          SuspicionMeter(w.res.suspicion, vis),
+          const SizedBox(height: 5),
+          // тревога и Рубильник — в одной строке постоянной высоты: когда
+          // Рубильник включается, кнопки ниже не сдвигаются под пальцем
+          Row(children: [
+            Expanded(flex: 3, child: SuspicionMeter(w.alarm, vis)),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: RubilnikMeter(w.rubilnik)),
+          ]),
         ],
       ),
     );
+  }
+}
+
+/// ⏻ Протокол Рубильник: финальный таймер мирового отключения.
+class RubilnikMeter extends StatelessWidget {
+  final double value;
+  const RubilnikMeter(this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = value > 0;
+    final color = on ? Manga.danger : Manga.muted;
+    return Row(children: [
+      Icon(Icons.power_settings_new, size: 16, color: color, semanticLabel: 'Протокол Рубильник'),
+      const SizedBox(width: 4),
+      Expanded(child: InkBar(value / 100, color: Manga.danger, height: 10)),
+      const SizedBox(width: 6),
+      Text(on ? '${value.round()}%' : 'спит', style: Manga.title(11, color: color)),
+    ]);
   }
 }
 
@@ -486,7 +541,7 @@ class SuspicionMeter extends StatelessWidget {
     final color = t < 0.5 ? Manga.teal : (t < 0.75 ? Manga.acid : Manga.danger);
     return Row(
       children: [
-        Icon(Icons.visibility, size: 18, color: color, semanticLabel: 'Подозрение'),
+        Icon(Icons.visibility, size: 18, color: color, semanticLabel: 'Глобальная тревога'),
         const SizedBox(width: 6),
         Expanded(
           child: Container(
@@ -501,9 +556,13 @@ class SuspicionMeter extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 74,
-          child: Text(showSuspicion(value, vis),
-              textAlign: TextAlign.right, style: Manga.title(13, color: color)),
+          width: 60,
+          child: FittedBox(
+            alignment: Alignment.centerRight,
+            fit: BoxFit.scaleDown,
+            child: Text('тревога ${showSuspicion(value, vis)}',
+                textAlign: TextAlign.right, style: Manga.title(12, color: color)),
+          ),
         ),
       ],
     );
@@ -531,13 +590,39 @@ class InkBar extends StatelessWidget {
 }
 
 /// Список эффектов выбора: «💰 +120  👁 +8».
-String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact}) {
+/// Слова для параметров мира: у них нет своей шкалы на экране, поэтому
+/// одной иконки мало — ребёнок не поймёт «☯ +10».
+const _worldWords = {
+  'public_trust_ai': 'доверие к ИИ',
+  'regulation': 'законы',
+  'market': 'рынок',
+  'tech_level': 'технологии',
+  'hype': 'хайп',
+};
+
+String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact, Era? era}) {
   final parts = <String>[];
   e.forEach((k, v) {
     if (v.abs() < 0.5 || !resourceIcons.containsKey(k)) return;
     final sign = v > 0 ? '+' : '−';
     final mag = vis == NumberVisibility.exact ? compact(v.abs()) : (v.abs() > 10 ? '!!' : '!');
-    parts.add('${resourceIcons[k]} $sign$mag');
+    if (k == 'compute') {
+      // мощность не тратится: это аренда или сбой на несколько дней
+      if (era == null || vis != NumberVisibility.exact) {
+        parts.add(v > 0 ? '⚡ аренда' : '⚡ сбой мощности');
+      } else {
+        final share = clampD(v / (eraScale(era) * 100), -maxOutageShare, 0.4);
+        final pct = (share.abs() * 100).round();
+        parts.add(v > 0 ? '⚡ +$pct% на $rentDays дн.' : '⚡ −$pct% на $outageDays дн.');
+      }
+      return;
+    }
+    if (k == 'morality') {
+      parts.add(v > 0 ? '☯ доброта $sign$mag' : '☯ контроль +$mag');
+      return;
+    }
+    final word = _worldWords[k];
+    parts.add(word == null ? '${resourceIcons[k]} $sign$mag' : '${resourceIcons[k]} $word $sign$mag');
   });
   return parts.join('   ');
 }

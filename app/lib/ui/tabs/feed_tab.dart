@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../core/sim/contracts.dart';
 import '../../main.dart';
@@ -24,7 +25,8 @@ class FeedTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
     final w = game.world!;
-    final news = game.news.where((n) => w.appliedNews.contains(n.id)).toList();
+    // только вышедшие в этой партии новости, свежие сверху
+    final news = w.newsFeed.reversed.toList();
     final log = w.log.reversed.take(150).toList();
     final queue = [...w.pending]
       ..sort((a, b) => a.minutesLeft.compareTo(b.minutesLeft));
@@ -39,7 +41,13 @@ class FeedTab extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: Text(decision.event.title, style: Manga.title(16)),
               subtitle: Text(
-                'Осталось ${game.minutesLeft(decision).ceil()} активных мин.',
+                switch (w) {
+                  final w when w.mode == GameMode.session && w.difficulty != Difficulty.singularity =>
+                    'Время стоит, пока вы не решите',
+                  final w when w.mode == GameMode.session =>
+                    'Осталось ${(game.minutesLeft(decision) / w.params.tickMinutes).ceil()} дн.',
+                  _ => 'Осталось ${game.minutesLeft(decision).ceil()} активных мин.',
+                },
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => onOpenDecision(decision.event.id),
@@ -51,9 +59,19 @@ class FeedTab extends StatelessWidget {
         Text('МИРОВАЯ ЛЕНТА', style: Manga.label),
         const SizedBox(height: 8),
         if (news.isEmpty)
-          const Text(
-            'Реальные новости появятся, когда игра подключится к серверу рассказчика.',
-            style: TextStyle(color: Manga.muted, fontSize: 13),
+          Text(
+            w.newsQueue.isNotEmpty
+                ? 'Первая новость выйдет через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.'
+                : 'Реальные новости появятся, когда игра подключится к серверу рассказчика.',
+            style: const TextStyle(color: Manga.muted, fontSize: 13),
+          ),
+        if (news.isNotEmpty && w.newsQueue.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'В очереди ещё ${w.newsQueue.length} · следующая через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.',
+              style: const TextStyle(color: Manga.muted, fontSize: 12),
+            ),
           ),
         for (final n in news.take(10))
           Padding(
@@ -74,6 +92,11 @@ class FeedTab extends StatelessWidget {
                       describeEffects(n.effects),
                       style: const TextStyle(fontSize: 13),
                     ),
+                  if (w.newsNotes[n.id] != null) ...[
+                    const SizedBox(height: 4),
+                    Text(w.newsNotes[n.id]!,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  ],
                 ],
               ),
             ),
@@ -147,13 +170,13 @@ class _ContractPanel extends StatelessWidget {
             Text(contractGoal(world, contract)),
             const SizedBox(height: 6),
             Text(
-              'Награда: ${contract.reward.round()} кредитов. '
-              'За просрочку: +${contractPenalty(world).toStringAsFixed(1)} п. п. подозрения.',
+              'Награда: 💰 ${contract.reward.round()}. '
+              'Не успеете — 👁 след в регионе +${contractPenalty(world).round()}%.',
             ),
             const SizedBox(height: 8),
             if (active == null) ...[
               Text(
-                'Срок после принятия: ${contract.deadline - world.tick} тик.',
+                'Срок после принятия: ${contract.deadline - world.tick} дн.',
               ),
               const SizedBox(height: 10),
               MangaButton(
@@ -171,7 +194,7 @@ class _ContractPanel extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'Прогресс ${contractProgress(world, contract).round()}/${contract.target.round()} · '
-                'осталось ${contract.deadline - world.tick} тик.',
+                'осталось ${contract.deadline - world.tick} дн.',
               ),
             ],
           ],

@@ -22,10 +22,12 @@ class ActivityResult extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Manga.paper, fontSize: 15)),
-          if (describeEffects(effects).isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(describeEffects(effects), style: Manga.title(18, color: Manga.paper)),
-          ],
+          const SizedBox(height: 10),
+          Text(
+            describeEffects(effects).isNotEmpty ? describeEffects(effects) : 'Без наград и без штрафов.',
+            textAlign: TextAlign.center,
+            style: Manga.title(18, color: Manga.paper),
+          ),
           const SizedBox(height: 20),
           MangaButton('ГОТОВО', onPressed: () => Navigator.of(context).pop()),
         ],

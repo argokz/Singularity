@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/difficulty.dart';
+import '../../core/content/world_content.dart';
 import '../../core/models.dart';
 import '../../core/content/campaign.dart';
 import '../../core/sim/run_generator.dart';
@@ -9,6 +11,8 @@ import '../tabs/agents_tab.dart';
 import '../tabs/core_tab.dart';
 import '../tabs/feed_tab.dart';
 import '../tabs/map_tab.dart';
+import '../../core/sim/schedule.dart';
+import 'cycle_screen.dart';
 import 'event_card.dart';
 import 'schedule_screen.dart';
 import 'settings_screen.dart';
@@ -24,12 +28,18 @@ class _RunScreenState extends State<RunScreen> {
   int _tab = 0;
   final _shown = <String>{};
   bool _cardOpen = false;
+  bool _cycleOpen = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final w = GameScope.of(context).world;
+    final game = GameScope.of(context);
+    final w = game.world;
     if (w == null || _cardOpen) return;
+    if (game.pauseReason == 'cycle' && !_cycleOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openCycle());
+      return;
+    }
     final fresh = w.pending.where((p) => !_shown.contains(p.event.id)).toList();
     if (fresh.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _open(fresh.first.event.id));
@@ -55,6 +65,20 @@ class _RunScreenState extends State<RunScreen> {
     _cardOpen = false;
   }
 
+  /// Тактическая пауза: «Синтез-ядро» и «Связи». Открывается сама на конце
+  /// цикла или по кнопке в любой момент.
+  Future<void> _openCycle() async {
+    if (_cycleOpen || !mounted) return;
+    final game = GameScope.read(context);
+    _cycleOpen = true;
+    if (!game.paused) game.setSpeed(0);
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CycleScreen()));
+    _cycleOpen = false;
+    if (game.pauseReason == 'cycle') {
+      game.finishCyclePause();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
@@ -72,8 +96,12 @@ class _RunScreenState extends State<RunScreen> {
         child: Column(
           children: [
             ResourceStrip(w),
+            if (w.mode == GameMode.session) _SessionControls(onCycle: _openCycle),
             _Header(w: w),
-            if (w.pending.isNotEmpty) _PendingBanner(onOpen: _open),
+            if (w.pending.isNotEmpty)
+              _PendingBanner(onOpen: _open)
+            else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
+              _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
             Expanded(child: tabs[_tab]),
           ],
         ),
@@ -94,7 +122,8 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
-    final active = game.worldActiveNow;
+    final session = w.mode == GameMode.session;
+    final active = session || game.worldActiveNow;
     final next = game.nextWindow;
     final left = w.goal.deadlineTick - w.tick;
     final progress = goalProgress(w);
@@ -116,9 +145,8 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
-                      active
-                          ? 'мир живёт'
-                          : 'мир спит${next != null ? ' до ${hhmm(next.hour * 60 + next.minute)}' : ''}',
+                      '${session ? 'день ${w.tick}' : active ? 'мир живёт' : 'мир спит${next != null ? ' до ${hhmm(next.hour * 60 + next.minute)}' : ''}'}'
+                      ' · глава ${w.chapter}/${chaptersInEra(w.era)}',
                       overflow: TextOverflow.ellipsis,
                       style: Manga.title(13, color: active ? Manga.ink : Manga.muted),
                     ),
@@ -138,15 +166,21 @@ class _Header extends StatelessWidget {
                 ]),
                 const SizedBox(height: 5),
                 Row(children: [
-                  Expanded(child: InkBar(progress, color: Manga.teal)),
+                  Expanded(flex: 2, child: InkBar(progress, color: Manga.teal)),
                   const SizedBox(width: 8),
-                  Text('${(progress * 100).round()}% · $left тик.',
-                      style: Manga.title(13, color: left < 5 ? Manga.danger : Manga.ink)),
+                  Flexible(
+                    flex: 3,
+                    child: Text('${goalDetail(w)} · $left дн.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Manga.title(13, color: left < 5 ? Manga.danger : Manga.ink)),
+                  ),
                 ]),
                 if (progress >= 1 && awaitingCampaignDecision(w))
                   const Padding(
                     padding: EdgeInsets.only(top: 5),
-                    child: Text('Для перехода решите сюжетный вопрос.',
+                    child: Text('Цель выполнена. Чтобы перейти в новую эпоху, ответьте на «Вопрос эпохи».',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
               ],
@@ -154,11 +188,27 @@ class _Header extends StatelessWidget {
           ),
           PopupMenuButton<int>(
             icon: const Icon(Icons.more_vert),
-            onSelected: (v) => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => v == 0 ? const ScheduleScreen() : const SettingsScreen())),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 0, child: Text('Расписание')),
-              PopupMenuItem(value: 1, child: Text('Настройки')),
+            color: Manga.paper,
+            shape: const RoundedRectangleBorder(side: BorderSide(color: Manga.ink, width: 2)),
+            onSelected: (v) {
+              if (v == 2) {
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Manga.paper,
+                  shape: const RoundedRectangleBorder(),
+                  builder: (_) => const _Glossary(),
+                );
+                return;
+              }
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => v == 0 ? const ScheduleScreen() : const SettingsScreen()));
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 2, child: Text('Значки и термины', style: Manga.title(14))),
+              if (w.mode == GameMode.live)
+                PopupMenuItem(value: 0, child: Text('Расписание', style: Manga.title(14))),
+              PopupMenuItem(value: 1, child: Text('Настройки', style: Manga.title(14))),
             ],
           ),
         ],
@@ -196,7 +246,12 @@ class _PendingBanner extends StatelessWidget {
               child: Text(queue.length > 1 ? '${p.event.title} (+${queue.length - 1})' : p.event.title,
                   overflow: TextOverflow.ellipsis, style: Manga.title(16, color: foreground)),
             ),
-            Text('${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}',
+            Text(
+                switch (game.world!) {
+                  final w when w.mode == GameMode.session && w.difficulty != Difficulty.singularity => 'решить',
+                  final w when w.mode == GameMode.session => '${(m / w.params.tickMinutes).ceil()} дн.',
+                  _ => '${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}',
+                },
                 style: Manga.title(18, color: foreground)),
             const SizedBox(width: 6),
             Icon(Icons.chevron_right, color: foreground),
@@ -271,3 +326,166 @@ class _BottomBar extends StatelessWidget {
     );
   }
 }
+
+/// Пульт времени сессии: пауза, 1x/2x/3x, полоска дня, пауза цикла.
+class _SessionControls extends StatelessWidget {
+  final VoidCallback onCycle;
+  const _SessionControls({required this.onCycle});
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final w = game.world!;
+    Widget btn(String label, int s, {IconData? icon}) {
+      final on = game.speed == s;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          label: s == 0 ? 'Пауза' : 'Скорость $label',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => s == 0 ? game.togglePause() : game.setSpeed(s),
+            child: Container(
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? Manga.acid : Manga.ink,
+                border: Border.all(color: Manga.acid, width: 2),
+              ),
+              child: icon != null
+                  ? Icon(icon, size: 20, color: on ? Manga.ink : Manga.acid)
+                  : Text(label, style: Manga.title(15, color: on ? Manga.ink : Manga.acid)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final reason = switch (game.pauseReason) {
+      'event' => 'ждёт решения',
+      'cycle' => 'конец цикла',
+      'user' => 'пауза',
+      _ => 'до конца цикла ${daysToCycleEnd(w)} дн.',
+    };
+    return Container(
+      color: Manga.ink,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Column(children: [
+        Row(children: [
+          btn('', 0, icon: game.paused ? Icons.play_arrow : Icons.pause),
+          const SizedBox(width: 6),
+          btn('1x', 1),
+          const SizedBox(width: 6),
+          btn('2x', 2),
+          const SizedBox(width: 6),
+          btn('3x', 3),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: GestureDetector(
+              onTap: onCycle,
+              child: Container(
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Manga.teal,
+                  border: Border.all(color: Manga.paper, width: 2),
+                ),
+                child: Text('СИНТЕЗ · СВЯЗИ', style: Manga.title(12)),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: InkBar(game.dayFraction, color: Manga.acid, height: 6)),
+          const SizedBox(width: 8),
+          Text(reason, style: Manga.title(11, color: Manga.paper)),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Справка: что значат значки и слова игры.
+class _Glossary extends StatelessWidget {
+  const _Glossary();
+
+  static const _items = [
+    ('⚡', 'Мощность', 'Сколько вычислений у ИИ: смартфоны, серверы, дата-центры и аренда. Первое число — сколько занято, второе — сколько есть.'),
+    ('🐢', 'Троттлинг', 'Перегрузка: занято больше, чем есть. Всё идёт медленнее, ИИ чаще ошибается.'),
+    ('📊', 'Данные', 'На них учатся модули и тренируется ядро.'),
+    ('💰', 'Деньги', 'Агенты, аренда облака, связи. Ниже нуля — долг, долго в долгу — банкротство.'),
+    ('🛡', 'Маскировка доверия', 'Пока высокая, люди считают ИИ полезным сервисом и сами ставят его к себе.'),
+    ('👁', 'След', 'Насколько ИИ заметен в регионе. 50% — цензура: регион закрывается. 100% — зачистка серверов.'),
+    ('⚠', 'Тревога', 'Общий след по всему миру. Выше 60% запускается Рубильник.'),
+    ('🛑', 'Рубильник', 'Таймер отключения ИИ. На 100% — конец игры.'),
+    ('🧠', 'Галлюцинации', 'Шанс, что задание агента сорвётся.'),
+    ('☯', 'Доброта и контроль', 'Каким становится ИИ. От этого зависят агенты и концовка.'),
+    ('🤝', 'Доверие к ИИ', 'Как весь мир относится к ИИ. Тянет за собой маскировку.'),
+    ('⚖', 'Законы', 'Насколько строго регулируют ИИ. Чем строже, тем быстрее растёт след.'),
+    ('📈', 'Рынок', 'Состояние экономики: от него зависят цены и доход.'),
+    ('🔬', 'Технологии', 'Уровень технологий в мире.'),
+    ('🔥', 'Хайп', 'Сколько говорят про ИИ.'),
+    ('❤', 'Лояльность', 'Верность агента. Ниже 35 — может уйти к сопернику.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.8,
+        builder: (_, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(18),
+          children: [
+            Text('ЗНАЧКИ И ТЕРМИНЫ', style: Manga.title(22)),
+            const SizedBox(height: 12),
+            for (final (icon, title, text) in _items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 30, child: Text(icon, style: const TextStyle(fontSize: 20))),
+                  Expanded(
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '$title. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      TextSpan(text: text),
+                    ])),
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      );
+}
+
+/// «Срочная новость»: два дня после выхода висит над вкладками.
+class _NewsBanner extends StatelessWidget {
+  final WorldState w;
+  final VoidCallback onOpen;
+  const _NewsBanner({required this.w, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = w.newsFeed.last;
+    final note = w.newsNotes[n.id];
+    return Material(
+      color: Manga.acid,
+      child: InkWell(
+        onTap: onOpen,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Manga.ink, width: 3))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('📰 СРОЧНО · ${n.headline}',
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: Manga.title(13)),
+            if (note != null)
+              Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+

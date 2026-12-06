@@ -66,8 +66,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Адрес компьютера с сервером Singularity Inc. в вашей Wi-Fi сети. '
-            'Без него игра работает на запасных событиях.',
+            'Адрес сервера-рассказчика: его запускают на компьютере в той же Wi-Fi сети. '
+            'Без сервера игра берёт запасные события.',
             style: TextStyle(fontSize: 13, color: Manga.muted),
           ),
           const SizedBox(height: 10),
@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: Text(exact
                       ? 'Точное время разрешено системой'
-                      : 'Android выбирает время доставки самостоятельно'),
+                      : 'Система сама решает, когда показать уведомление'),
                 ));
               },
             ),

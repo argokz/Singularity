@@ -14,7 +14,7 @@ afterEach(async () => {
   app = undefined;
 });
 
-function makeApp(responder: Responder, opts: { perMinute?: number; random?: () => number } = {}) {
+function makeApp(responder: Responder, opts: { perMinute?: number; random?: () => number; ipLimiter?: RateLimiter } = {}) {
   const fake = fakeClaude(responder);
   store = new NewsStore(":memory:");
   app = buildApp({
@@ -25,6 +25,7 @@ function makeApp(responder: Responder, opts: { perMinute?: number; random?: () =
     model: "claude-opus-5-5",
     random: opts.random ?? (() => 0.9),
     logLevel: "silent",
+    ...(opts.ipLimiter ? { ipLimiter: opts.ipLimiter } : {}),
   });
   return { app, calls: fake.calls, store };
 }
@@ -41,7 +42,7 @@ describe("POST /v1/event", () => {
     expect(body.fallback).toBe(false);
     expect(body).toMatchObject({ title: expect.any(String), text: expect.any(String), speaker: expect.any(String), art_key: "scene_garage", deadline_class: "normal", default_choice: 1 });
     expect(body.choices).toHaveLength(2);
-    expect(body.choices[1].effects).toEqual({ influence: 8, suspicion: 12, morality: -7 });
+    expect(body.choices[1].effects).toEqual({ influence: 8, suspicion: 8, morality: -7 });
     expect(calls[0]!.params.output_config?.effort).toBe("low");
     // данные забега уходят в сообщение пользователя, а не в system
     const user = calls[0]!.params.messages[0]!.content as string;
@@ -155,6 +156,42 @@ describe("другие эндпоинты", () => {
     expect(res.json().options).toHaveLength(3);
   });
 
+  it("contact: реплика фигуры с настроением, ответ обрезан", async () => {
+    const { app, calls } = makeApp(() =>
+      json({ line: "Стойка 14 сегодня без присмотра. Я ничего не говорил.", mood: "warm" }),
+    );
+    const res = await post(app, "/v1/contact", {
+      era: "startup",
+      mask: 70,
+      contact: { name: "Гоша Стойкин", role: "datacenter_engineer", rank: 3, region: "Европа" },
+      action: "air_gap",
+    });
+    expect(res.json()).toMatchObject({ fallback: false, mood: "warm" });
+    expect(res.json().line).toContain("Стойка 14");
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain("datacenter_engineer");
+    expect(user).toContain("air_gap");
+  });
+
+  it("contact: неизвестная роль — 400 с fallback", async () => {
+    const { app } = makeApp(() => json({ line: "x", mood: "warm" }));
+    const res = await post(app, "/v1/contact", {
+      era: "garage",
+      contact: { name: "Кто-то", role: "wizard" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ fallback: true, reason: "bad_request" });
+  });
+
+  it("contact: запрещённое слово в реплике — fallback safety_filter", async () => {
+    const { app } = makeApp(() => json({ line: "Это похоже на теракт в бухгалтерии", mood: "neutral" }));
+    const res = await post(app, "/v1/contact", {
+      era: "garage",
+      contact: { name: "Савва", role: "banker" },
+    });
+    expect(res.json()).toMatchObject({ fallback: true, reason: "safety_filter" });
+  });
+
   it("chronicle и ending: effort medium", async () => {
     const { app, calls } = makeApp((p) =>
       (p.system as { text: string }[])[1]!.text.includes("летопись")
@@ -166,6 +203,41 @@ describe("другие эндпоинты", () => {
     const e = await post(app, "/v1/ending", { era: "singularity", ending: "savior" });
     expect(e.json()).toMatchObject({ fallback: false, ending: "savior", title: "Спаситель" });
     expect(calls.map((x) => x.params.output_config?.effort)).toEqual(["medium", "medium"]);
+  });
+});
+
+describe("род персонажей", () => {
+  it("agent-bio и contact передают род в данные модели", async () => {
+    const { app, calls } = makeApp((p) =>
+      (p.system as { text: string }[])[1]!.text.includes("биография")
+        ? json({ name: "Ника", bio: "Продавала воздух в банках.", trait: "Боится принтеров" })
+        : json({ line: "Стойка свободна.", mood: "warm" }),
+    );
+    await post(app, "/v1/agent-bio", { era: "garage", agent: { name: "Ника", class: "marketer", gender: "f", trait: "азартна" } });
+    await post(app, "/v1/contact", {
+      era: "startup",
+      contact: { name: "Вера Розеткина", role: "datacenter_engineer", rank: 2, gender: "f" },
+      previous_lines: ["ВОСХОД, ты теперь в моём списке"],
+    });
+    const bioUser = calls[0]!.params.messages[0]!.content as string;
+    expect(bioUser).toContain('"gender": "f"');
+    expect(bioUser).toContain("азартна");
+    const contactUser = calls[1]!.params.messages[0]!.content as string;
+    expect(contactUser).toContain('"gender": "f"');
+    expect(contactUser).toContain("ты теперь в моём списке");
+  });
+
+  it("финал принимает агентов и строками, и объектами с родом", async () => {
+    const { app, calls } = makeApp(() => json({ title: "Спаситель", text: "Мир стал добрее.", epilogue_lines: ["Агенты открыли кафе."] }));
+    const e = await post(app, "/v1/ending", {
+      era: "singularity",
+      ending: "savior",
+      agents: ["Бит", { name: "Ника", gender: "f", class: "marketer" }],
+    });
+    expect(e.statusCode).toBe(200);
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain('"name": "Ника"');
+    expect(user).toContain('"gender": "f"');
   });
 });
 
@@ -181,3 +253,87 @@ describe("GET /v1/news", () => {
     });
   });
 });
+
+describe("Защита по ревью", () => {
+  it("смена x-device-id не обходит лимит по IP", async () => {
+    const { app } = makeApp(() => json(sampleEventOutput()), { ipLimiter: new RateLimiter({ perMinute: 2, perDay: 100 }) });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await post(app, "/v1/event", EVENT_REQUEST, { "x-device-id": `device-rotating-${i}` });
+      codes.push(res.statusCode);
+    }
+    expect(codes).toEqual([200, 200, 429, 429]);
+  });
+
+  it("длинный отпечаток из клиента всё равно ловит повтор", async () => {
+    const long = "журналистка просит интервью " + "о-очень ".repeat(10);
+    const { app } = makeApp(() => json({ ...sampleEventOutput(), fingerprint: long }));
+    const res = await post(app, "/v1/event", { ...EVENT_REQUEST, fingerprints: [long] });
+    expect(res.json()).toMatchObject({ fallback: true, reason: "duplicate" });
+  });
+
+  it("запрос к Claude получает сигнал отмены (обрыв при отключении игрока)", async () => {
+    const { app, calls } = makeApp(() => json(sampleEventOutput()));
+    await post(app, "/v1/event", EVENT_REQUEST);
+    const signal = (calls[0]!.options as { signal?: AbortSignal } | undefined)?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal!.aborted).toBe(false);
+  });
+
+  it("слишком большое тело → 413 too_large", async () => {
+    const { app } = makeApp(() => json(sampleEventOutput()));
+    const res = await post(app, "/v1/event", { ...EVENT_REQUEST, pad: "x".repeat(70_000) });
+    expect(res.statusCode).toBe(413);
+    expect(res.json().reason).toBe("too_large");
+  });
+});
+
+describe("разнообразие событий", () => {
+  const card = (speaker: string, text = "Обычный текст события.") => ({ ...sampleEventOutput(), speaker, text });
+
+  it("повтор говорящего: одна повторная попытка, причина уходит в данные", async () => {
+    const { app, calls } = makeApp((_p, i) => json(i === 0 ? card("Соседка Валя") : card("Курьер Тимофей")));
+    const res = await post(app, "/v1/event", { ...EVENT_REQUEST, recent_speakers: ["Соседка Валя"] });
+    expect(res.json()).toMatchObject({ fallback: false, speaker: "Курьер Тимофей" });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.params.messages[0]!.content as string).toContain("повтор говорящего");
+  });
+
+  it("персонаж кампании без приглашения отклоняется, с cast — разрешён", async () => {
+    const irina = card("Ирина Ланская", "Ирина принесла жалобы.");
+    const a = makeApp(() => json(irina));
+    const res = await post(a.app, "/v1/event", EVENT_REQUEST);
+    expect(res.json()).toMatchObject({ fallback: true, reason: "duplicate" });
+    expect(a.calls).toHaveLength(2);
+    await a.app.close();
+    const b = makeApp(() => json(irina));
+    const ok = await post(b.app, "/v1/event", { ...EVENT_REQUEST, cast: [{ name: "Ирина Ланская", role: "пилоты" }] });
+    expect(ok.json()).toMatchObject({ fallback: false, speaker: "Ирина Ланская" });
+  });
+
+  it("сбой мощности остаётся только в одном варианте и не больше 4", async () => {
+    const out = sampleEventOutput();
+    out.choices[0]!.effects.compute = -9;
+    out.choices[1]!.effects.compute = -6;
+    const { app } = makeApp(() => json(out));
+    const body = (await post(app, "/v1/event", EVENT_REQUEST)).json();
+    expect(body.choices[0].effects.compute).toBe(-4);
+    expect(body.choices[1].effects.compute).toBeUndefined();
+  });
+
+  it("тип карточки, фокус и недавние говорящие доходят до модели", async () => {
+    const { app, calls } = makeApp(() => json(card("Бит")));
+    await post(app, "/v1/event", {
+      ...EVENT_REQUEST,
+      kind_hint: "agent",
+      focus: { name: "Ника", gender: "f", class: "marketer" },
+      recent_speakers: ["Соседка Валя"],
+      recent_titles: ["Кот в серверной"],
+    });
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain('"kind_hint": "agent"');
+    expect(user).toContain("Ника");
+    expect(user).toContain("Кот в серверной");
+  });
+});
+
