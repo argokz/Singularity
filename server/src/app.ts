@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { Claude, ClaudeResult } from "./claude.js";
 import type { NewsStore } from "./db.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
+import type { TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
 import { findBanned, sanitizeName, scanDeep } from "./safety.js";
 import {
@@ -46,12 +47,21 @@ export interface AppDeps {
   voice?: Voice;
   /** Отдельный, строгий лимит на озвучку: она платная. */
   voiceLimiter?: RateLimiter;
+  /** Лимит озвучки по IP: смена x-device-id не даёт бесплатных фраз. */
+  voiceIpLimiter?: RateLimiter;
+  /**
+   * Опция trustProxy в Fastify (по умолчанию false). ВНИМАНИЕ: true без
+   * своего обратного прокси позволяет клиенту подделать IP заголовком
+   * X-Forwarded-For и обойти все лимиты по IP.
+   */
+  trustProxy?: TrustProxy;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
     logger: { level: deps.logLevel ?? "info" },
     bodyLimit: 64 * 1024,
+    trustProxy: deps.trustProxy ?? false,
   });
 
   const story: StoryDeps = { claude: deps.claude, timeoutMs: deps.timeoutMs, random: deps.random ?? Math.random };
@@ -173,8 +183,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (!parsed.success) return reply.code(400).send({ fallback: true, reason: "bad_request" });
     if (!deps.voice) return reply.code(503).send({ fallback: true, reason: "no_voice" });
     const device = deviceOf(request.headers["x-device-id"]);
-    if (deps.voiceLimiter && !deps.voiceLimiter.hit(device).allowed) {
-      return reply.code(429).send({ fallback: true, reason: "rate_limited" });
+    // сначала IP: если он исчерпан, лимит устройства не тратится
+    const byIp = deps.voiceIpLimiter?.hit(request.ip);
+    const decision = byIp && !byIp.allowed ? byIp : deps.voiceLimiter?.hit(device);
+    if (decision && !decision.allowed) {
+      return reply
+        .code(429)
+        .header("retry-after", String(decision.retryAfterSec))
+        .send({ fallback: true, reason: "rate_limited", scope: decision.scope, retry_after: decision.retryAfterSec });
+    }
+    // текст озвучивается чужим голосом — тот же словарный фильтр, что и для ответов Claude
+    if (findBanned(parsed.data.text)) {
+      request.log.warn({ reason: "safety_filter" }, "voice fallback");
+      return reply.code(200).send({ fallback: true, reason: "safety_filter" });
     }
     const audio = await deps.voice.speak(parsed.data.voice, parsed.data.text);
     if (!audio) return reply.code(502).send({ fallback: true, reason: "voice_failed" });

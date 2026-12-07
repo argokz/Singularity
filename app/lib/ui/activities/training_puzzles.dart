@@ -28,11 +28,20 @@ abstract class _PuzzleState<T extends ArcadeScreen> extends ArcadeState<T> {
         '${'★' * stars}${'☆' * (3 - stars)}',
         style: Manga.title(22, color: Manga.acid),
       ),
-      const Spacer(),
-      OutlinedButton.icon(
-        onPressed: onHint == null ? null : () => playMove(onHint),
-        icon: const Icon(Icons.lightbulb_outline, color: Manga.acid),
-        label: const Text('Подсказка −★', style: TextStyle(color: Manga.paper)),
+      const SizedBox(width: 8),
+      // кнопка прижата вправо; при крупном шрифте подпись переносится внутри неё
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton.icon(
+            onPressed: onHint == null ? null : () => playMove(onHint),
+            icon: const Icon(Icons.lightbulb_outline, color: Manga.acid),
+            label: const Text(
+              'Подсказка −★',
+              style: TextStyle(color: Manga.paper),
+            ),
+          ),
+        ),
       ),
     ],
   );
@@ -290,7 +299,9 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
         box.maxHeight - (preview ? 120 : 20),
       );
       final gap = _glued ? 0.0 : 4.0;
-      final stripW = (width - gap * (_puzzle.count - 1)) / _puzzle.count;
+      // касание — вся ячейка вместе с зазором: семь полос поздней эпохи
+      // на телефоне 360 dp всё равно шире пальца (48 dp)
+      final slotW = width / _puzzle.count;
       return Column(
         children: [
           if (preview) ...[
@@ -319,14 +330,8 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
             height: height,
             child: Row(
               children: [
-                for (var pos = 0; pos < _puzzle.count; pos++) ...[
-                  if (pos > 0)
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      width: gap,
-                    ),
-                  _strip(pos, stripW, height),
-                ],
+                for (var pos = 0; pos < _puzzle.count; pos++)
+                  _strip(pos, slotW, gap, height),
               ],
             ),
           ),
@@ -335,33 +340,40 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
     },
   );
 
-  Widget _strip(int pos, double w, double h) {
+  Widget _strip(int pos, double slot, double gap, double h) {
     final id = _puzzle.order[pos];
     final chosen = _puzzle.selected == pos;
-    return Semantics(
-      key: ValueKey('strip-$pos'),
-      button: true,
-      label: 'Полоса ${pos + 1}${chosen ? ', выбрана' : ''}',
-      child: GestureDetector(
-        onTap: () => playMove(() {
-          _puzzle.tap(pos);
-          _afterMove();
-        }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: w,
-          height: h,
-          transform: Matrix4.translationValues(0, chosen ? -14 : 0, 0),
-          foregroundDecoration: BoxDecoration(
-            border: chosen ? Border.all(color: Manga.acid, width: 4) : null,
-          ),
-          child: ClipRect(
-            child: CustomPaint(
-              size: Size(w, h),
-              painter: _SnapshotPainter(
-                _puzzle.picture,
-                strip: id,
-                strips: _puzzle.count,
+    return SizedBox(
+      width: slot,
+      height: h,
+      child: Semantics(
+        key: ValueKey('strip-$pos'),
+        button: true,
+        label: 'Полоса ${pos + 1}${chosen ? ', выбрана' : ''}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => playMove(() {
+            _puzzle.tap(pos);
+            _afterMove();
+          }),
+          // зазор между полосами — внутри касания; при склейке он схлопывается
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 300),
+            padding: EdgeInsets.symmetric(horizontal: gap / 2),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              transform: Matrix4.translationValues(0, chosen ? -14 : 0, 0),
+              foregroundDecoration: BoxDecoration(
+                border: chosen ? Border.all(color: Manga.acid, width: 4) : null,
+              ),
+              child: ClipRect(
+                child: CustomPaint(
+                  painter: _SnapshotPainter(
+                    _puzzle.picture,
+                    strip: id,
+                    strips: _puzzle.count,
+                  ),
+                ),
               ),
             ),
           ),
@@ -727,7 +739,7 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
   Activity get activity => Activity.probe;
   @override
   String get rules =>
-      'Перемещайте зонд на соседние выделенные клетки. '
+      'Перемещайте зонд на соседние клетки в белой рамке. '
       'Возьмите оба образца и доберитесь до выхода. Каждый шаг тратит заряд.';
   @override
   bool get isOver => _puzzle.over;
@@ -785,8 +797,10 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
     final on = movable || index == _puzzle.position;
     return _Cell(
       label:
-          'Ряд ${index ~/ ProbePuzzle.size + 1}, столбец ${index % ProbePuzzle.size + 1}, $label',
+          'Ряд ${index ~/ ProbePuzzle.size + 1}, столбец ${index % ProbePuzzle.size + 1}, $label'
+          '${movable ? ', можно шагнуть' : ''}',
       icon: icon,
+      outlined: movable,
       color: index == _puzzle.position
           ? Manga.acid
           : movable
@@ -831,12 +845,16 @@ class _Cell extends StatelessWidget {
   final Color foreground;
   final VoidCallback? onTap;
 
+  /// Рамка-подсказка «сюда можно» — чтобы это читалось не только цветом.
+  final bool outlined;
+
   const _Cell({
     required this.label,
     required this.icon,
     required this.color,
     required this.foreground,
     required this.onTap,
+    this.outlined = false,
   });
 
   @override
@@ -846,6 +864,11 @@ class _Cell extends StatelessWidget {
     enabled: onTap != null,
     child: Material(
       color: color,
+      shape: outlined
+          ? const Border.fromBorderSide(
+              BorderSide(color: Manga.paper, width: 3),
+            )
+          : null,
       child: InkWell(
         onTap: onTap,
         child: Center(child: Icon(icon, color: foreground, size: 24)),

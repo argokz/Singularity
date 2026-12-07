@@ -118,14 +118,15 @@ void main() {
     });
   });
 
-  group('своя идея ядра (🧠 > 40)', () {
-    test('появляется только выше 40 и не у карточек с 4 вариантами', () {
+  group('своя идея ядра (🧠 > 25)', () {
+    test('появляется только выше порога и не у карточек с 4 вариантами', () {
+      expect(aiOwnChoiceThreshold, 25);
       final w = _world();
       final e = _event('idea1');
-      w.hallucination = 40;
+      w.hallucination = aiOwnChoiceThreshold;
       expect(aiOwnChoiceAvailable(w, e), isFalse);
       expect(aiChoiceProblem(w, e, 3), isNotNull);
-      w.hallucination = 41;
+      w.hallucination = aiOwnChoiceThreshold + 1;
       expect(aiOwnChoiceAvailable(w, e), isTrue);
       expect(aiOwnChoiceIndex(e), 3);
       expect(aiChoiceProblem(w, e, 3), isNull);
@@ -160,6 +161,24 @@ void main() {
       ].where((o) => o == AiIdeaOutcome.mixed).length;
       expect(mixed, greaterThan(200)); // обычно — небольшой смешанный эффект
       expect(aiIdeas.length, greaterThanOrEqualTo(12));
+    });
+
+    test('ожидание идеи — среднее её исходов', () {
+      final w = _world()..hallucination = 60;
+      // по многим карточкам расхождение исхода с ожиданием в среднем ~0
+      for (final key in ['money', 'data', 'suspicion', 'influence']) {
+        var diff = 0.0;
+        const n = 3000;
+        for (var i = 0; i < n; i++) {
+          final e = _event('ev$i');
+          diff += (aiOwnChoice(w, e).choice.effects[key] ?? 0) -
+              (aiIdeaExpectedEffects(w, e)[key] ?? 0);
+        }
+        expect(diff / n, closeTo(0, 0.6), reason: key);
+      }
+      // ожидание не зависит от исхода: только от самой идеи
+      final e = _event('ev1');
+      expect(aiIdeaExpectedEffects(w, e), aiIdeaExpectedEffects(_roundTrip(w), e));
     });
 
     test('выбор идеи применяет её эффект и пишет в журнал', () {

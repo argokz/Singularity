@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/legacy.dart';
+import '../../core/content/name_filter.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../main.dart';
@@ -51,6 +52,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
   Widget build(BuildContext context) {
     final game = GameScope.read(context);
     final hasRun = game.world != null;
+    final nameBlocked = isCoreNameBlocked(_name.text);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Manga.ink,
@@ -74,6 +76,11 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
               onPressed: hasRun
                   ? null
                   : () async {
+                      if (nameBlocked) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(const SnackBar(content: Text(coreNameRejectedHint)));
+                        return;
+                      }
                       await game.startRun(
                         _picked,
                         _name.text,
@@ -101,6 +108,10 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             maxLength: 24,
             textCapitalization: TextCapitalization.characters,
             style: Manga.title(20),
+            decoration: InputDecoration(
+              errorText: nameBlocked ? coreNameRejectedHint : null,
+              errorMaxLines: 2,
+            ),
             // превью облика следит за именем: у некоторых имён есть секрет
             onChanged: (_) => setState(() {}),
           ),

@@ -4,6 +4,7 @@ import '../../core/content/daily.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/content/endings.dart';
 import '../../core/models.dart';
+import '../../core/sim/core_memory.dart';
 import '../../main.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
@@ -138,6 +139,11 @@ class FinaleScreen extends StatelessWidget {
                         Text('💡 ${c.lesson}', style: Manga.title(15)),
                       ]),
                     ),
+                  if (shapingMemories(w) case final lessons
+                      when lessons.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    CoreLessonsPanel(coreName: w.core.name, lessons: lessons),
+                  ],
                   const SizedBox(height: 16),
                   Text(
                     '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} дн.',
@@ -238,7 +244,11 @@ class EndingPanel extends StatelessWidget {
                 key: const ValueKey('ending_title'), style: Manga.title(24, color: secret ? Manga.teal : ink)),
             const SizedBox(height: 4),
             Text(
-              habit == null ? 'Характер ядра: в равновесии' : 'Характер ядра: ${habitTitles[habit]}',
+              habit != null
+                  ? 'Характер ядра: ${habitTitles[habit]}'
+                  : ending.habitsFormed
+                      ? 'Характер ядра: в равновесии'
+                      : 'Характер ядра: не сложился',
               style: TextStyle(color: secret ? Manga.paper : Manga.muted, fontSize: 13, fontWeight: FontWeight.w700),
             ),
             if (ending.mismatch) ...[
@@ -269,6 +279,51 @@ class EndingPanel extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// «Чему твой ИИ научился у тебя?»: 2–3 факта из памяти ядра, которые
+/// сильнее всего его сложили (см. [shapingMemories]).
+class CoreLessonsPanel extends StatelessWidget {
+  final String coreName;
+  final List<CoreMemory> lessons;
+  const CoreLessonsPanel({
+    super.key,
+    required this.coreName,
+    required this.lessons,
+  });
+
+  @override
+  Widget build(BuildContext context) => MangaPanel(
+    key: const ValueKey('core_lessons'),
+    shadow: Manga.pulse,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('ЧЕМУ ТВОЙ ИИ НАУЧИЛСЯ У ТЕБЯ?', style: Manga.label),
+        const SizedBox(height: 4),
+        Text(
+          'Факты из памяти $coreName — по дням.',
+          style: const TextStyle(color: Manga.muted, fontSize: 13),
+        ),
+        for (final m in lessons) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Tag('ДЕНЬ ${m.tick}', color: Manga.ink, textColor: Manga.acid),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  m.text,
+                  style: const TextStyle(fontSize: 14, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 /// Конец «Мира дня»: очки вместо летописи.

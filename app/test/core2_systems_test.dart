@@ -142,6 +142,9 @@ void main() {
 
     test('конец цикла каждые 14 дней', () {
       final w = fresh();
+      // срок цели не должен оборвать забег раньше трёх циклов
+      w.goal = EraGoal(
+          templateId: w.goal.templateId, startTick: 0, deadlineTick: 999, param: w.goal.param);
       var cycles = 0;
       for (var i = 0; i < cycleDays * 3; i++) {
         stepSessionDay(w);

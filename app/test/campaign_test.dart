@@ -130,7 +130,7 @@ void main() {
     expect(campaignEvent(w)!.text, contains('контракт выполнен'));
   });
 
-  test('хартия задаёт финал, пока у ядра нет своего характера', () {
+  test('хартия задаёт финал, пока характер ядра не сложился', () {
     final start = generateRun(seed: 8, difficulty: Difficulty.intern);
     start.flags[campaignFlag] = 0;
     start.era = Era.singularity;
@@ -145,12 +145,17 @@ void main() {
       final event = campaignEvent(w)!;
       enqueueEvent(w, event);
       resolveDecision(w, event.id, choice);
-      // характер ядра в равновесии: финал следует решению игрока
+      // характер ядра не сложился: финал следует решению игрока
       for (final h in Habit.values) {
-        w.habits[h] = 50;
+        w.habits[h] = 0;
       }
       w.status = RunStatus.won;
       expect(resolveEnding(w)!.id, expected);
+      // а у выросшего, но равновесного ядра — «Технократ» при любой хартии
+      for (final h in Habit.values) {
+        w.habits[h] = 35;
+      }
+      expect(resolveEnding(w)!.id, 'technocrat');
     }
   });
 

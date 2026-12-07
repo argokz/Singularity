@@ -1,5 +1,5 @@
 import '../models.dart';
-import '../sim/ai_mind.dart' show habitDominantMin;
+import '../sim/ai_mind.dart' show dominantHabit, habitLeadMargin, habitsGrown;
 import 'codex.dart';
 import 'countries.dart';
 import 'easter_eggs.dart';
@@ -62,11 +62,6 @@ class EndingDef {
     this.family = '',
   });
 }
-
-/// Порог, на который главная привычка должна обгонять вторую, чтобы у ядра
-/// был характер. Привычки часто растут вместе (и упираются в 100), поэтому
-/// важна не величина, а перевес.
-const endingHabitMargin = 5.0;
 
 /// Стиль игрока: что он делал сам, независимо от характера ядра.
 enum PlayerStance { kind, neutral, ruthless }
@@ -136,7 +131,7 @@ const endingDefs = <EndingDef>[
     artKey: 'scene_datacenter',
     family: 'technocrat',
     hint: 'Ядро, которое так и не выбрало, каким быть.',
-    brief: 'У ядра не сложился яркий характер, а игрок держался середины: всё работает '
+    brief: 'У ядра не сложился яркий характер — ни одна черта не перевесила: всё работает '
         'идеально, по расписанию и немного скучно.',
     text: 'Ядро «{core}» так и не выбрало, каким быть, и потому стало безупречно точным. '
         'Поезда приходят вовремя, серверы не греются, очереди стали короче. '
@@ -272,33 +267,10 @@ int endingsFound(Iterable<String> found) =>
 
 // --- характер ядра и стиль игрока --------------------------------------------
 
-/// Сила привычки для финала. Пока привычка ниже потолка — её значение; у
-/// привычки, которая упёрлась в 100, — значение без потолка
-/// ([WorldState.habitDrive]): иначе у ядра с двумя «сотнями» не было бы
-/// характера, хотя одна привычка растёт заметно быстрее другой.
-double habitStrength(WorldState w, Habit h) {
-  final v = w.habits[h] ?? 0;
-  if (v < 99.5) return v;
-  final drive = w.habitDrive[h] ?? 0;
-  return drive > v ? drive : v;
-}
-
-/// Характер ядра для финала: главная привычка, если она заметно выросла
-/// ([habitDominantMin]) и обгоняет вторую хотя бы на [endingHabitMargin]
-/// (по [habitStrength]). null — характер в равновесии или ещё не сложился.
-Habit? coreCharacter(WorldState w) {
-  final strength = {for (final h in Habit.values) h: habitStrength(w, h)};
-  // при равенстве — порядок Habit.values: результат не зависит от сортировки
-  final sorted = [...Habit.values]
-    ..sort((a, b) {
-      final c = strength[b]!.compareTo(strength[a]!);
-      return c != 0 ? c : a.index.compareTo(b.index);
-    });
-  final top = strength[sorted[0]]!;
-  final second = strength[sorted[1]]!;
-  if (top < habitDominantMin || top - second < endingHabitMargin) return null;
-  return sorted[0];
-}
+/// Характер ядра для финала — то же правило, что и в игре ([dominantHabit]):
+/// главная привычка, если она заметно выросла и обгоняет вторую хотя бы на
+/// [habitLeadMargin]. null — характер в равновесии или ещё не сложился.
+Habit? coreCharacter(WorldState w) => dominantHabit(w);
 
 /// Сколько раз за партию нарушали Кодекс.
 int codexBreaksTotal(WorldState w) => w.codexBreaks.values.fold(0, (a, b) => a + b);
@@ -366,7 +338,7 @@ const secretMinAgents = 3;
 ///   4. ни один агент не потерян: не меньше [secretMinAgents], все в строю;
 ///   5. Кодекс сдержан: принята хотя бы одна директива и ни одного нарушения;
 ///   6. характер в равновесии: каждая привычка не ниже [secretHabitFloor],
-///      а разброс между ними (по [habitStrength]) не больше [secretHabitSpread].
+///      а разброс между ними не больше [secretHabitSpread].
 List<String> secretEndingMissing(WorldState w, {Set<String> loreFound = const {}}) {
   final missing = <String>[];
   if (w.status != RunStatus.won) missing.add('победа');
@@ -380,7 +352,7 @@ List<String> secretEndingMissing(WorldState w, {Set<String> loreFound = const {}
     missing.add('ни одного потерянного агента');
   }
   if (w.codex.isEmpty || codexBreaksTotal(w) > 0) missing.add('Кодекс без нарушений');
-  final values = [for (final h in Habit.values) habitStrength(w, h)];
+  final values = [for (final h in Habit.values) w.habits[h] ?? 0];
   final lo = values.reduce((a, b) => a < b ? a : b);
   final hi = values.reduce((a, b) => a > b ? a : b);
   if (lo < secretHabitFloor || hi - lo > secretHabitSpread) missing.add('характер в равновесии');
@@ -399,9 +371,13 @@ class RunEnding {
   /// Короткие строки-эпилоги: продукт, соперники, проекты, Кодекс, кампания.
   final List<String> epilogue;
 
-  /// Характер ядра (null — в равновесии) и стиль игрока.
+  /// Характер ядра (null — в равновесии или ещё не сложился) и стиль игрока.
   final Habit? habit;
   final PlayerStance stance;
+
+  /// Выросла ли хоть одна черта ядра ([habitsGrown]): без главной черты
+  /// это отличает «в равновесии» от «не сложился».
+  final bool habitsFormed;
 
   /// Характер ядра противоречит решениям игрока.
   final bool mismatch;
@@ -413,6 +389,7 @@ class RunEnding {
     required this.habit,
     required this.stance,
     required this.mismatch,
+    this.habitsFormed = true,
   });
 
   String get id => def.id;
@@ -445,12 +422,16 @@ RunEnding? resolveEnding(WorldState w, {Set<String> loreFound = const {}}) {
       Habit.care => mismatch ? endingQuietVeto : endingGuardian,
       Habit.cunning => mismatch ? endingDoubleBottom : endingShadow,
       Habit.ambition => mismatch ? endingBigDream : endingEmperor,
-      // характер в равновесии — финал следует стилю игрока
-      null => switch (stance) {
-          PlayerStance.kind => endingGuardian,
-          PlayerStance.ruthless => endingEmperor,
-          PlayerStance.neutral => endingTechnocrat,
-        },
+      // характер в равновесии: ядро так и не выбрало, каким быть («Хранитель»
+      // и «Император» — про заботливое и амбициозное ядро). Если же характер
+      // вовсе не сложился, ядро повторяет за игроком
+      null => habitsGrown(w)
+          ? endingTechnocrat
+          : switch (stance) {
+              PlayerStance.kind => endingGuardian,
+              PlayerStance.ruthless => endingEmperor,
+              PlayerStance.neutral => endingTechnocrat,
+            },
     };
   }
   final def = _byId[id]!;
@@ -466,6 +447,7 @@ RunEnding? resolveEnding(WorldState w, {Set<String> loreFound = const {}}) {
     habit: habit,
     stance: stance,
     mismatch: mismatch,
+    habitsFormed: habitsGrown(w),
   );
 }
 

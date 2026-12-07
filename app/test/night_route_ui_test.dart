@@ -7,6 +7,7 @@ import 'package:voskhod/main.dart';
 import 'package:voskhod/ui/screens/event_card.dart';
 
 import 'app_smoke_test.dart' show waitFor;
+import 'minigame_access_ui_test.dart' show expectTapTargets;
 
 void main() {
   testWidgets('быстрый старт → маршрут Ирины → награда в карточке', (t) async {
@@ -47,6 +48,7 @@ void main() {
     final check = find.text('ПРОВЕРИТЬ МАРШРУТ');
     await waitFor(t, check);
     await t.pump(const Duration(milliseconds: 500));
+    await expectTapTargets(t, 'ночной маршрут');
 
     Future<void> tapLeg(String label) async {
       final leg = find.text(label);

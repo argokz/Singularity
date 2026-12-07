@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/activities/city_pilots.dart';
 import '../../core/activities/night_route.dart';
 import '../../core/activities/route_audit.dart';
+import '../../core/activities/route_case.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/sim/ai_mind.dart';
 import '../../core/sim/codex_rules.dart';
+import '../../core/sim/core_proposals.dart';
 import '../../core/content/codex.dart';
 import '../../core/content/ai_lines.dart';
 import '../../core/models.dart';
@@ -17,6 +19,7 @@ import '../../services/game_audio.dart';
 import '../activities/city_pilots_screen.dart';
 import '../activities/night_route_screen.dart';
 import '../activities/route_audit_screen.dart';
+import '../activities/route_case_screen.dart';
 import '../../core/content/countries.dart';
 import '../../game/impact.dart';
 import '../ai_orb.dart';
@@ -41,6 +44,9 @@ class _EventCardScreenState extends State<EventCardScreen> {
 
   /// Реплика ядра, если решение нарушило Кодекс.
   String? _codexReaction;
+
+  /// Что игрок пообещал ответом на вопрос эпохи (или null).
+  String? _promise;
   bool _busy = false;
   late final VoidCallback _restoreMusic;
 
@@ -64,12 +70,17 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final game = GameScope.read(context);
     final audio = game.audio;
     _restoreMusic = audio.duckMusic();
-    audio.play(GameCue.event);
     final w = game.world;
     final e = w?.pending
         .where((p) => p.event.id == widget.eventId)
         .firstOrNull
         ?.event;
+    // гараж: вопрос наставницы о ночном рейсе — первое появление мотива
+    audio.play(
+      e?.id == nightRouteEventId
+          ? motifCue(MotifMoment.garageQuestion)
+          : GameCue.event,
+    );
     if (w == null || e == null) return;
     if (impactForEvent(e) case final kind?) {
       _twist = MangaImpact(kind, 0);
@@ -135,9 +146,29 @@ class _EventCardScreenState extends State<EventCardScreen> {
       _result = applied;
       _codexReaction = applied == null ? null : game.lastCodexReaction;
       if (applied != null) _picked = label;
+      _promise = applied != null && isCampaignQuestion(e)
+          ? game.world?.promises[e.id]
+          : null;
       _lean = null;
       _pointing = null;
     });
+  }
+
+  /// Шторка ответа на вопрос эпохи: варианты с ценой простыми словами.
+  Future<void> _openAnswers(PendingDecision p) async {
+    if (_busy) return;
+    final w = GameScope.read(context).world;
+    if (w == null) return;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Manga.ink,
+      shape: const Border(top: BorderSide(color: Manga.acid, width: 3)),
+      builder: (_) => _AnswerSheet(event: p.event),
+    );
+    if (picked == null || !mounted) return;
+    await _choose(p, picked);
   }
 
   /// Подтверждение «Нарушить Кодекс»: что именно и чем придётся платить.
@@ -214,6 +245,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
         effects: _result!,
         world: w,
         codexReaction: _codexReaction,
+        promise: _promise,
       );
     }
     if (p == null) {
@@ -270,12 +302,21 @@ class _EventCardScreenState extends State<EventCardScreen> {
         reward: auditLead == null ? null : 'Данные +${routeAuditData.toInt()}',
         reply: auditLead?.reply,
       ),
+      routeCaseEventId => _CampaignActivity(
+        label: 'СШИТЬ ЖУРНАЛ',
+        icon: Icons.receipt_long,
+        page: const RouteCaseScreen(),
+        enabled: !_busy && routeCaseOpen(w),
+      ),
       _ => null,
     };
     final reduced =
         game.profile.lightAnimations || MediaQuery.disableAnimationsOf(context);
+    // вопрос эпохи: реплика героя на виду, ответ — закреплённой кнопкой
+    final question = isCampaignQuestion(e);
+    final line = campaignQuestionLine(e);
     // Reigns: пару вариантов можно выбрать свайпом карточки
-    final swipe = e.choices.length == 2;
+    final swipe = e.choices.length == 2 && !question;
     final focus = _lean ?? _pointing;
     final focusChoice = focus != null && focus < e.choices.length
         ? e.choices[focus]
@@ -283,6 +324,20 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final highlight = focusChoice == null
         ? const <StripSlot, int>{}
         : choiceHighlights(w, focusChoice);
+    final clock =
+        w.mode == GameMode.session && w.difficulty != Difficulty.singularity
+        ? Text(
+            '⏸ Время стоит, пока вы решаете.',
+            textAlign: TextAlign.center,
+            style: Manga.title(15, color: Manga.paper),
+          )
+        : w.mode == GameMode.session
+        ? Text(
+            'Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
+            textAlign: TextAlign.center,
+            style: Manga.title(15, color: Manga.danger),
+          )
+        : _Countdown(left: left, total: total);
     final panel = MangaPanel(
       padding: EdgeInsets.zero,
       shadow: Manga.acid,
@@ -313,11 +368,15 @@ class _EventCardScreenState extends State<EventCardScreen> {
                   )
                 else if (e.speaker.isNotEmpty)
                   Tag(e.speaker, color: Manga.teal, textColor: Manga.ink),
+                if (question && line != null) ...[
+                  const SizedBox(height: 10),
+                  _QuestionLine(line),
+                ],
                 const SizedBox(height: 10),
                 Text(e.title, style: Manga.title(24)),
                 const SizedBox(height: 10),
                 Text(
-                  e.text,
+                  question ? campaignQuestionBody(e) : e.text,
                   style: const TextStyle(fontSize: 16, height: 1.35),
                 ),
                 if (aiCommentFor(w, e) case final comment?) ...[
@@ -440,22 +499,16 @@ class _EventCardScreenState extends State<EventCardScreen> {
                               activity,
                               const SizedBox(height: 16),
                             ],
+                            // предложение ядра: «Почему?» — факты из памяти
+                            if (e.id.startsWith(coreProposalPrefix))
+                              if (coreProposalForEvent(w, e.id)
+                                  case final proposal?) ...[
+                                _CoreWhy(why: coreProposalWhy(w, proposal)),
+                                const SizedBox(height: 16),
+                              ],
                             CutsceneLink(sceneId: e.id, title: e.title),
-                            if (w.mode == GameMode.session &&
-                                w.difficulty != Difficulty.singularity)
-                              Text(
-                                '⏸ Время стоит, пока вы решаете.',
-                                textAlign: TextAlign.center,
-                                style: Manga.title(15, color: Manga.paper),
-                              )
-                            else if (w.mode == GameMode.session)
-                              Text(
-                                'Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
-                                textAlign: TextAlign.center,
-                                style: Manga.title(15, color: Manga.danger),
-                              )
-                            else
-                              _Countdown(left: left, total: total),
+                            // у вопроса эпохи срок стоит над кнопкой ответа
+                            if (!question) clock,
                             // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
                             if (!(w.mode == GameMode.session &&
                                 w.difficulty != Difficulty.singularity)) ...[
@@ -471,60 +524,62 @@ class _EventCardScreenState extends State<EventCardScreen> {
                               ),
                             ],
                             const SizedBox(height: 18),
-                            for (var i = 0; i < e.choices.length; i++) ...[
-                              _Pointing(
-                                onChange: (on) => _point(i, on),
-                                child: i == bored
-                                    ? _BoredChoice(
-                                        label: e.choices[i].label,
-                                        onPressed: _busy
-                                            ? null
-                                            : () => _choose(p, i),
-                                      )
-                                    : locks.containsKey(i)
-                                    ? _CodexLockedChoice(
-                                        key: Key('codex-locked-$i'),
-                                        directive: locks[i]!.first,
-                                        reason: codexLockedTagsText(
-                                          locks[i]!.first,
-                                          e.choices[i],
+                            // у вопроса эпохи варианты с ценой — в шторке
+                            if (!question)
+                              for (var i = 0; i < e.choices.length; i++) ...[
+                                _Pointing(
+                                  onChange: (on) => _point(i, on),
+                                  child: i == bored
+                                      ? _BoredChoice(
+                                          label: e.choices[i].label,
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _choose(p, i),
+                                        )
+                                      : locks.containsKey(i)
+                                      ? _CodexLockedChoice(
+                                          key: Key('codex-locked-$i'),
+                                          directive: locks[i]!.first,
+                                          reason: codexLockedTagsText(
+                                            locks[i]!.first,
+                                            e.choices[i],
+                                          ),
+                                          label: e.choices[i].label,
+                                          onBreak: _busy
+                                              ? null
+                                              : () => _choose(p, i),
+                                        )
+                                      : Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            MangaButton(
+                                              e.choices[i].label,
+                                              expand: true,
+                                              // у пары — стрелка стороны свайпа
+                                              icon: swipe
+                                                  ? (i == 0
+                                                        ? Icons.west
+                                                        : Icons.east)
+                                                  : null,
+                                              // кислотный цвет — у идеи ядра, когда она есть
+                                              color: i.isEven && !ownIdea
+                                                  ? Manga.acid
+                                                  : Manga.paper,
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _choose(p, i),
+                                            ),
+                                            _ChoiceForecast(
+                                              world: w,
+                                              choice: e.choices[i],
+                                            ),
+                                          ],
                                         ),
-                                        label: e.choices[i].label,
-                                        onBreak: _busy
-                                            ? null
-                                            : () => _choose(p, i),
-                                      )
-                                    : Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          MangaButton(
-                                            e.choices[i].label,
-                                            expand: true,
-                                            // у пары — стрелка стороны свайпа
-                                            icon: swipe
-                                                ? (i == 0
-                                                      ? Icons.west
-                                                      : Icons.east)
-                                                : null,
-                                            // кислотный цвет — у идеи ядра, когда она есть
-                                            color: i.isEven && !ownIdea
-                                                ? Manga.acid
-                                                : Manga.paper,
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _choose(p, i),
-                                          ),
-                                          _ChoiceForecast(
-                                            world: w,
-                                            choice: e.choices[i],
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                              const SizedBox(height: 14),
-                            ],
-                            if (ownIdea) ...[
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+                            if (ownIdea && !question) ...[
                               _Pointing(
                                 onChange: (on) =>
                                     _point(aiOwnChoiceIndex(e), on),
@@ -549,6 +604,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
                       ),
                     ),
                   ),
+                  if (question)
+                    _AnswerBar(
+                      clock: clock,
+                      label: campaignAnswerLabel(w, e),
+                      onPressed: _busy ? null : () => _openAnswers(p),
+                    ),
                 ],
               ),
             ),
@@ -579,6 +640,89 @@ class _Pointing extends StatelessWidget {
   );
 }
 
+/// «Почему?» у предложения ядра: по нажатию ядро показывает факты из своей
+/// памяти — с днём, буква в букву, как они записаны.
+class _CoreWhy extends StatefulWidget {
+  final CoreWhy why;
+  const _CoreWhy({required this.why});
+
+  @override
+  State<_CoreWhy> createState() => _CoreWhyState();
+}
+
+class _CoreWhyState extends State<_CoreWhy> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final why = widget.why;
+    if (!_open) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MangaButton(
+            'ПОЧЕМУ?',
+            key: const Key('core-why'),
+            icon: Icons.help_outline,
+            expand: true,
+            color: Manga.teal,
+            onPressed: () => setState(() => _open = true),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Ядро покажет факты из своей памяти, на которые опирается.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Manga.paper, fontSize: 12),
+          ),
+        ],
+      );
+    }
+    return MangaPanel(
+      key: const Key('core-why-panel'),
+      shadow: Manga.teal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ПОЧЕМУ?', style: Manga.label),
+          const SizedBox(height: 6),
+          Text(why.intro, style: const TextStyle(fontSize: 14, height: 1.3)),
+          for (final f in why.facts) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tag('ДЕНЬ ${f.tick}', color: Manga.ink, textColor: Manga.acid),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    f.text,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            why.conclusion,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontStyle: FontStyle.italic,
+              color: Manga.pulse,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Реплика самого ядра под текстом карточки.
 class _AiComment extends StatelessWidget {
   final String text;
@@ -603,7 +747,7 @@ class _AiComment extends StatelessWidget {
   );
 }
 
-/// Своя идея ядра (🧠 выше 40%): кислотная кнопка с подписью.
+/// Своя идея ядра (🧠 выше [aiOwnChoiceThreshold]): кислотная кнопка с подписью.
 class _OwnIdeaChoice extends StatelessWidget {
   final String coreName;
   final String label;
@@ -761,6 +905,237 @@ class _BoredChoice extends StatelessWidget {
   );
 }
 
+/// Главная реплика героя вопроса эпохи — крупно, под портретом.
+class _QuestionLine extends StatelessWidget {
+  final String text;
+  const _QuestionLine(this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('campaign-line'),
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+    decoration: BoxDecoration(
+      color: Manga.acid,
+      border: Border.all(color: Manga.ink, width: 2),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 18,
+        height: 1.3,
+        fontWeight: FontWeight.w800,
+        color: Manga.ink,
+      ),
+    ),
+  );
+}
+
+/// Закреплённая под большим пальцем кнопка «Ответить …».
+class _AnswerBar extends StatelessWidget {
+  final Widget clock;
+  final String label;
+  final VoidCallback? onPressed;
+  const _AnswerBar({required this.clock, required this.label, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      color: Manga.ink,
+      border: Border(top: BorderSide(color: Manga.acid, width: 2)),
+    ),
+    padding: const EdgeInsets.fromLTRB(16, 8, 20, 14),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            clock,
+            const SizedBox(height: 8),
+            MangaButton(
+              label,
+              key: const Key('campaign-answer'),
+              icon: Icons.question_answer,
+              expand: true,
+              fontSize: 20,
+              onPressed: onPressed,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Шторка ответа: каждый вариант с ценой — что отдаёте, что получаете
+/// и что обещаете. Возвращает индекс выбранного варианта.
+class _AnswerSheet extends StatelessWidget {
+  final StoryEvent event;
+  const _AnswerSheet({required this.event});
+
+  @override
+  Widget build(BuildContext context) {
+    // вопрос мог решиться без шторки (в часах реального времени — по сроку):
+    // тогда закрываемся, а не предлагаем ответ на уже закрытую карточку
+    final live = GameScope.of(context).world;
+    if (live == null || !live.pending.any((p) => p.event.id == event.id)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      });
+      return const SizedBox.shrink();
+    }
+    final w = live;
+    final e = event;
+    final bored = aiBoredChoiceIndex(w, e);
+    final locks = codexLocks(w, e);
+    final ownIdea = aiOwnChoiceAvailable(w, e);
+    void pick(int i) => Navigator.of(context).pop(i);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: ListView(
+        key: const Key('answer-sheet'),
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  campaignAnswerLabel(w, e),
+                  style: Manga.title(22, color: Manga.acid),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Назад к карточке',
+                color: Manga.paper,
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          if (campaignQuestionLine(e) case final line?) ...[
+            Text(
+              line,
+              style: const TextStyle(
+                color: Manga.paper,
+                fontSize: 14,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          const Text(
+            'У каждого ответа своя цена. Решение окончательно.',
+            style: TextStyle(color: Manga.paper, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < e.choices.length; i++) ...[
+            if (i == bored)
+              _BoredChoice(label: e.choices[i].label, onPressed: () => pick(i))
+            else if (locks.containsKey(i))
+              _CodexLockedChoice(
+                key: Key('codex-locked-$i'),
+                directive: locks[i]!.first,
+                reason: codexLockedTagsText(locks[i]!.first, e.choices[i]),
+                label: e.choices[i].label,
+                onBreak: () => pick(i),
+              )
+            else
+              _PricedChoice(
+                key: Key('answer-choice-$i'),
+                world: w,
+                choice: e.choices[i],
+                price: choicePrice(w, e, i),
+                color: i.isEven && !ownIdea ? Manga.acid : Manga.paper,
+                onPressed: () => pick(i),
+              ),
+            const SizedBox(height: 16),
+          ],
+          if (ownIdea)
+            _OwnIdeaChoice(
+              coreName: w.core.name,
+              label: aiOwnChoice(w, e).choice.label,
+              onPressed: () => pick(aiOwnChoiceIndex(e)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Вариант ответа и его цена простыми словами.
+class _PricedChoice extends StatelessWidget {
+  final WorldState world;
+  final Choice choice;
+  final ChoicePrice price;
+  final Color color;
+  final VoidCallback onPressed;
+  const _PricedChoice({
+    super.key,
+    required this.world,
+    required this.choice,
+    required this.price,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MangaButton(
+        choice.label,
+        expand: true,
+        color: color,
+        onPressed: onPressed,
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 6, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _PriceRow('ОТДАЁТЕ', price.gives, Manga.pulse),
+            _PriceRow('ПОЛУЧАЕТЕ', price.gets, Manga.acid),
+            if (price.promise.isNotEmpty)
+              _PriceRow('ОБЕЩАЕТЕ', price.promise, Manga.teal),
+          ],
+        ),
+      ),
+      _ChoiceForecast(world: world, choice: choice),
+    ],
+  );
+}
+
+class _PriceRow extends StatelessWidget {
+  final String title;
+  final String text;
+  final Color color;
+  const _PriceRow(this.title, this.text, this.color);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$title  ',
+            style: TextStyle(color: color, fontWeight: FontWeight.w900),
+          ),
+          TextSpan(text: text),
+        ],
+      ),
+      style: const TextStyle(color: Manga.paper, fontSize: 14, height: 1.3),
+    ),
+  );
+}
+
 class _CampaignActivity extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -850,7 +1225,9 @@ class _ChoiceForecast extends StatelessWidget {
     final hasEcho =
         choice.delayedEffects.values.any((v) => v != 0) ||
         choice.hiddenConsequence.isNotEmpty;
-    if (hint.isEmpty && !canBeShutDown && !worsensDebt && !hasEcho) {
+    // написанная цена варианта (карточка срока, отчёт): что даёт выбор
+    final gets = choice.gets;
+    if (hint.isEmpty && !canBeShutDown && !worsensDebt && !hasEcho && gets.isEmpty) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -858,6 +1235,15 @@ class _ChoiceForecast extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (gets.isNotEmpty)
+            Text(
+              'Получаете: $gets',
+              style: const TextStyle(
+                color: Manga.acid,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           if (hint.isNotEmpty)
             Text(
               hint,
@@ -926,11 +1312,15 @@ class _ResultView extends StatelessWidget {
 
   /// Реплика ядра о нарушении Кодекса (или null).
   final String? codexReaction;
+
+  /// «Вы пообещали …» — после ответа на вопрос эпохи (или null).
+  final String? promise;
   const _ResultView({
     required this.label,
     required this.effects,
     required this.world,
     this.codexReaction,
+    this.promise,
   });
 
   @override
@@ -946,7 +1336,8 @@ class _ResultView extends StatelessWidget {
           ),
           SafeArea(
             child: Center(
-              child: Padding(
+              // с обещанием и крупным шрифтом итог может не влезть по высоте
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -978,6 +1369,31 @@ class _ResultView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (promise case final promise?) ...[
+                      const SizedBox(height: 14),
+                      MangaPanel(
+                        shadow: Manga.teal,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              promise,
+                              key: const Key('result-promise'),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                height: 1.3,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Обещание всегда видно на вкладке «Ядро».',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (codexReaction case final line?) ...[
                       const SizedBox(height: 14),
                       Tag(

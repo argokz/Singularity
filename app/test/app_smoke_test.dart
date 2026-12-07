@@ -14,6 +14,28 @@ Future<void> waitFor(WidgetTester t, Finder f, {int tries = 40}) async {
   fail('Не дождались: $f');
 }
 
+/// Вопрос эпохи: закреплённая кнопка «Ответить …» → вариант в шторке.
+Future<void> answerCampaign(WidgetTester t, String label) async {
+  await t.tap(find.byKey(const Key('campaign-answer')));
+  final choice = find.text(label);
+  await waitFor(t, choice);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 60)); // шторка доезжает
+  }
+  await t.scrollUntilVisible(
+    choice,
+    120,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const Key('answer-sheet')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await t.pump(const Duration(milliseconds: 100));
+  await t.tap(choice.hitTestable());
+}
+
 void main() {
   testWidgets('меню → сложность → забег: экраны видят контроллер', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
@@ -55,16 +77,10 @@ void main() {
     // в «Сессии» время стоит: строки про истекающий срок нет, она бы путала
     expect(find.textContaining('Если срок истечёт'), findsNothing);
     expect(find.textContaining('Время стоит'), findsOneWidget);
-    final selection = find.text('Дать жителям право проверять пилот');
-    await t.scrollUntilVisible(
-      selection,
-      170,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await Scrollable.ensureVisible(t.element(selection), alignment: 0.5);
-    await t.pump(const Duration(milliseconds: 200));
-    await t.tap(selection);
+    // ответ закреплён под пальцем: прокручивать карточку не нужно
+    await answerCampaign(t, 'Дать жителям право проверять пилот');
     await waitFor(t, find.text('РЕШЕНО!'));
+    expect(find.byKey(const Key('result-promise')), findsOneWidget);
     await t.tap(find.text('ДАЛЬШЕ'));
     for (var i = 0; i < 5; i++) {
       await t.pump(const Duration(milliseconds: 100));

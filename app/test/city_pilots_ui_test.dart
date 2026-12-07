@@ -14,6 +14,7 @@ import 'package:voskhod/ui/manga.dart';
 import 'package:voskhod/ui/screens/event_card.dart';
 
 import 'app_smoke_test.dart' show waitFor;
+import 'minigame_access_ui_test.dart' show expectTapTargets;
 
 void main() {
   testWidgets('карточка Марка → превышение срока → аванс за пилоты', (t) async {
@@ -53,6 +54,7 @@ void main() {
     final confirm = find.widgetWithText(MangaButton, 'УТВЕРДИТЬ ПЛАН');
     await waitFor(t, confirm);
     await t.pump(const Duration(milliseconds: 500));
+    await expectTapTargets(t, 'пилоты города');
     expect(t.widget<MangaButton>(confirm).onPressed, isNull);
 
     Future<void> choose(CityPilot city) async {

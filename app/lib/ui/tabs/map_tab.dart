@@ -2,9 +2,11 @@ import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/megaprojects.dart';
+import '../../core/content/world_content.dart' show agentClasses;
 import '../../core/models.dart';
 import '../../core/sim/compute.dart';
 import '../../core/sim/rescue.dart';
+import '../../game/map_changes.dart';
 import '../../game/world_map.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -46,7 +48,9 @@ class _MapTabState extends State<MapTab> {
       _game = null;
     }
 
-    final projects = megaprojects.where((p) => projectDone(world, p.id)).toList();
+    final projects = megaprojects
+        .where((p) => projectDone(world, p.id))
+        .toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -84,6 +88,46 @@ class _MapTabState extends State<MapTab> {
                 aspectRatio: mapSize.aspectRatio,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
+                    final sx = constraints.maxWidth / mapSize.width;
+                    final sy = constraints.maxHeight / mapSize.height;
+                    final home = world.regions.isEmpty
+                        ? null
+                        : mapPins[world.regions.first.id];
+                    final homeState = homeMapState(world);
+                    final sos = sosByRegion(world);
+                    // плашка итога и SOS встают туда, где не закрывают
+                    // соседние точки регионов
+                    Offset onScreen(Offset p) => Offset(p.dx * sx, p.dy * sy);
+                    final bounds = constraints.biggest;
+                    final discs = [
+                      for (final r in world.regions)
+                        if (mapPins[r.id] case final p?) pinDisc(onScreen(p)),
+                    ];
+                    final badge = homeState == null || home == null
+                        ? null
+                        : placeMarker(
+                            onScreen(home),
+                            const Size(_badgeWidth, _badgeHeight),
+                            bounds,
+                            discs,
+                            gap: mapHit / 2,
+                          );
+                    final sosAt = <String, Rect>{};
+                    for (final id in sos.keys) {
+                      if (mapPins[id] case final p?) {
+                        sosAt[id] = placeMarker(
+                          onScreen(p),
+                          const Size.square(mapHit),
+                          bounds,
+                          [...discs, ?badge, ...sosAt.values],
+                          gap: mapPinDisc / 2,
+                          aboveFirst: true,
+                        );
+                      }
+                    }
+                    final smooth =
+                        !controller.profile.lightAnimations &&
+                        !MediaQuery.disableAnimationsOf(context);
                     return Stack(
                       fit: StackFit.expand,
                       children: [
@@ -95,50 +139,57 @@ class _MapTabState extends State<MapTab> {
                         for (final region in world.regions)
                           if (mapPins[region.id] case final pin?)
                             Positioned(
-                              left:
-                                  pin.dx /
-                                      mapSize.width *
-                                      constraints.maxWidth -
-                                  20,
-                              top:
-                                  pin.dy /
-                                      mapSize.height *
-                                      constraints.maxHeight -
-                                  20,
-                              width: 40,
-                              height: 40,
+                              left: pin.dx * sx - mapHit / 2,
+                              top: pin.dy * sy - mapHit / 2,
+                              width: mapHit,
+                              height: mapHit,
                               child: _RegionPin(
+                                key: ValueKey('region_pin_${region.id}'),
+                                world: world,
                                 region: region,
                                 isHome: world.regions.first == region,
                                 isGoal: region.id == world.goal.param,
                                 onTap: () => _openRegion(context, region.id),
                               ),
                             ),
-                        // значки достроенных мировых проектов
-                        if (projects.isNotEmpty)
-                          Positioned(
-                            left: 6,
-                            bottom: 6,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (final p in projects)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: Tooltip(
-                                      message: '${p.title}: ${p.effect}',
-                                      child: Container(
-                                        key: ValueKey('project_badge_${p.id}'),
-                                        padding: const EdgeInsets.all(3),
-                                        decoration: BoxDecoration(
-                                          color: Manga.acid,
-                                          border: Border.all(color: Manga.ink, width: 2),
-                                        ),
-                                        child: Text(p.emoji, style: const TextStyle(fontSize: 14)),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                        // агенты в пути: аватар едет по дуге задания
+                        for (final agent in travellingAgents(world))
+                          if (agentMapPosition(world, agent) case final at?)
+                            AnimatedPositioned(
+                              key: ValueKey('agent_avatar_${agent.id}'),
+                              duration: smooth
+                                  ? const Duration(milliseconds: 700)
+                                  : Duration.zero,
+                              curve: Curves.easeInOut,
+                              left: at.dx * sx - _avatarSize / 2,
+                              top: at.dy * sy - _avatarSize / 2,
+                              width: _avatarSize,
+                              height: _avatarSize,
+                              child: IgnorePointer(
+                                child: _AgentAvatar(world: world, agent: agent),
+                              ),
+                            ),
+                        // окно вызволения: SOS и сколько дней осталось
+                        for (final MapEntry(key: id, value: rect)
+                            in sosAt.entries)
+                          Positioned.fromRect(
+                            rect: rect,
+                            child: _SosMarker(
+                              key: ValueKey('sos_$id'),
+                              region: world.region(id)?.name ?? '',
+                              days: sos[id]!,
+                              onTap: () => _openRegion(context, id),
+                            ),
+                          ),
+                        // итог дела о вечернем рейсе на родном городе
+                        if (homeState != null && badge != null)
+                          Positioned.fromRect(
+                            rect: badge,
+                            child: _HomeStateBadge(
+                              key: ValueKey('home_state_${homeState.name}'),
+                              world: world,
+                              state: homeState,
+                              onTap: () => showHomeStatePanel(context),
                             ),
                           ),
                       ],
@@ -146,12 +197,53 @@ class _MapTabState extends State<MapTab> {
                   },
                 ),
               ),
+              // значки достроенных мировых проектов (под картой: не
+              // закрывают точки регионов)
+              if (projects.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 6, 9, 0),
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final p in projects)
+                        Tooltip(
+                          message: '${p.title}: ${p.effect}',
+                          triggerMode: TooltipTriggerMode.tap,
+                          child: SizedBox.square(
+                            key: ValueKey('project_badge_${p.id}'),
+                            dimension: mapHit,
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Manga.acid,
+                                  border: Border.all(
+                                    color: Manga.ink,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: Text(
+                                  p.emoji,
+                                  style: const TextStyle(fontSize: 16),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               if (projects.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 5, 13, 0),
                   child: Text(
                     'Мировые проекты: ${projects.map((p) => '${p.emoji} ${p.title}').join(' · ')}',
-                    style: const TextStyle(color: Manga.acid, fontSize: 13, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      color: Manga.acid,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               const Padding(
@@ -183,20 +275,25 @@ class _MapTabState extends State<MapTab> {
                 title: Text(region.name, style: Manga.title(16)),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _ControlBar(world: world, region: region),
-                    const SizedBox(height: 3),
-                    Text(
-                      region.closed
-                          ? '👁 след ${region.trace.round()}% · ЦЕНЗУРА'
-                          : '👁 след ${region.trace.round()}%',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: region.trace >= 50 ? Manga.danger : Manga.muted,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ControlBar(world: world, region: region),
+                      const SizedBox(height: 3),
+                      Text(
+                        region.closed
+                            ? '👁 след ${region.trace.round()}% · ЦЕНЗУРА'
+                            : '👁 след ${region.trace.round()}%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: region.trace >= 50
+                              ? Manga.danger
+                              : Manga.muted,
+                        ),
                       ),
-                    ),
-                  ]),
+                    ],
+                  ),
                 ),
                 trailing: Text(
                   '${region.control.round()}%',
@@ -223,13 +320,22 @@ class _StaticMap extends CustomPainter {
   bool shouldRepaint(covariant _StaticMap oldDelegate) => true;
 }
 
+/// Минимальная зона касания значка на карте (dp).
+const mapHit = 48.0;
+const _avatarSize = 32.0;
+const _badgeWidth = 72.0;
+const _badgeHeight = 48.0;
+
 class _RegionPin extends StatelessWidget {
+  final WorldState world;
   final Region region;
   final bool isHome;
   final bool isGoal;
   final VoidCallback onTap;
 
   const _RegionPin({
+    super.key,
+    required this.world,
     required this.region,
     required this.isHome,
     required this.isGoal,
@@ -241,28 +347,384 @@ class _RegionPin extends StatelessWidget {
     final color = isGoal
         ? Manga.acid
         : (region.control > 0 ? Manga.teal : Manga.paper);
+    final owner = regionOwner(region);
+    final ownerText = switch (owner) {
+      '' => 'свободно',
+      'you' => 'ваш',
+      final id =>
+        'у ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'соперника'}',
+    };
+    final marks = [
+      if (isHome) 'штаб',
+      if (isGoal) 'цель',
+      if (region.closed) 'цензура',
+    ];
     return IconButton(
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      constraints: const BoxConstraints.tightFor(width: mapHit, height: mapHit),
       tooltip: '${region.name}: ${region.control.round()}%',
       onPressed: onTap,
-      icon: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: Manga.ink, width: 2),
+      // чей регион и особые метки — и для экранного диктора
+      icon: Semantics(
+        value: [ownerText, ...marks].join(', '),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Manga.ink, width: 2),
+              ),
+              child: SizedBox.square(
+                dimension: 25,
+                child: Icon(
+                  isHome ? Icons.home : (isGoal ? Icons.flag : Icons.circle),
+                  size: isHome || isGoal ? 15 : 7,
+                  color: Manga.ink,
+                ),
+              ),
+            ),
+            // чей регион — значком, а не только цветом
+            if (owner.isNotEmpty)
+              Positioned(
+                right: -7,
+                bottom: -5,
+                child: _OwnerTag(world: world, owner: owner),
+              ),
+          ],
         ),
-        child: SizedBox.square(
-          dimension: 23,
-          child: Icon(
-            isHome ? Icons.home : (isGoal ? Icons.flag : Icons.circle),
-            size: isHome || isGoal ? 14 : 7,
-            color: Manga.ink,
+      ),
+    );
+  }
+}
+
+/// Метка владельца: чип — вы, буква — соперник (как в легенде).
+class _OwnerTag extends StatelessWidget {
+  final WorldState world;
+  final String owner;
+
+  const _OwnerTag({required this.world, required this.owner});
+
+  @override
+  Widget build(BuildContext context) {
+    final you = owner == 'you';
+    return Container(
+      width: 15,
+      height: 15,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: you ? mapPlayer : mapRivalColor(world, owner),
+        border: Border.all(color: Manga.ink, width: 1.5),
+      ),
+      child: you
+          ? const Icon(Icons.memory, size: 10, color: Manga.ink)
+          : Text(
+              rivalMark(world, owner),
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(
+                fontSize: 9,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                color: Manga.ink,
+              ),
+            ),
+    );
+  }
+}
+
+/// Аватар агента в пути: портрет класса в манга-кружке и первая буква
+/// имени (у агентов нет своих портретов).
+class _AgentAvatar extends StatelessWidget {
+  final WorldState world;
+  final Agent agent;
+
+  const _AgentAvatar({required this.world, required this.agent});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = agent.mission!;
+    final days = (m.endTick - world.tick).clamp(0, 9999);
+    final initial = agent.name.trim().isEmpty
+        ? '?'
+        : agent.name.trim()[0].toUpperCase();
+    final pixels = (_avatarSize * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(1, 384);
+    return Semantics(
+      label:
+          '${agent.name} (${agentClasses[agent.cls]?.title ?? ''}) в пути: '
+          '${world.region(m.regionId)?.name ?? ''}, осталось $days дн.',
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Manga.graphite,
+              border: Border.all(color: Manga.ink, width: 2),
+              boxShadow: const [BoxShadow(color: mapPlayer, spreadRadius: 1.5)],
+            ),
+            child: ClipOval(
+              child: Image.asset(
+                'assets/art/agents/${agent.cls.name}.webp',
+                fit: BoxFit.cover,
+                width: _avatarSize,
+                height: _avatarSize,
+                cacheWidth: pixels,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => Center(
+                  child: Text(
+                    agentClasses[agent.cls]?.emoji ?? initial,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -5,
+            bottom: -4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: Manga.acid,
+                border: Border.all(color: Manga.ink, width: 1.5),
+              ),
+              child: Text(
+                initial,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1.1,
+                  fontWeight: FontWeight.w900,
+                  color: Manga.ink,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// SOS над регионом, где открыто окно вызволения: дни — цифрой.
+class _SosMarker extends StatelessWidget {
+  final String region;
+  final int days;
+  final VoidCallback onTap;
+
+  const _SosMarker({
+    super.key,
+    required this.region,
+    required this.days,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'SOS: $region, окно вызволения ещё $days дн.',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              color: mapDanger,
+              border: Border.all(color: Manga.ink, width: 2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'SOS',
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    color: Manga.ink,
+                  ),
+                ),
+                Text(
+                  '$days дн.',
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: Manga.ink,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Значок к состоянию города: форма, а не только картинка и цвет.
+IconData homeStateIcon(HomeMapState state) => switch (state) {
+  HomeMapState.litStop => Icons.lightbulb,
+  HomeMapState.closedStop => Icons.block,
+  HomeMapState.hearing => Icons.groups,
+};
+
+/// Иллюстрация итога дела на родном городе. Касание — почему так.
+class _HomeStateBadge extends StatelessWidget {
+  final WorldState world;
+  final HomeMapState state;
+  final VoidCallback onTap;
+
+  const _HomeStateBadge({
+    super.key,
+    required this.world,
+    required this.state,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pixels = (_badgeWidth * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(1, 384);
+    return Semantics(
+      button: true,
+      label:
+          '${state.title}. ${homeMapCaption(world, state)} Коснитесь, чтобы узнать почему.',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border.all(color: Manga.ink, width: 2),
+              ),
+              child: Image.asset(
+                state.asset,
+                fit: BoxFit.cover,
+                cacheWidth: pixels,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => ColoredBox(
+                  color: Manga.graphite,
+                  child: Icon(homeStateIcon(state), color: Manga.paper),
+                ),
+              ),
+            ),
+            Positioned(
+              left: -4,
+              top: -4,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: state == HomeMapState.litStop
+                      ? mapEvening
+                      : Manga.paper,
+                  border: Border.all(color: Manga.ink, width: 1.5),
+                ),
+                child: Icon(homeStateIcon(state), size: 12, color: Manga.ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Почему родной город выглядит так: картинка, подпись и факты дела
+/// из памяти ядра.
+class HomeStateExplainer extends StatelessWidget {
+  final WorldState world;
+  final HomeMapState state;
+
+  const HomeStateExplainer({
+    super.key,
+    required this.world,
+    required this.state,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reasons = homeMapReasons(world);
+    return Column(
+      key: const ValueKey('home_state_explainer'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(homeStateIcon(state), size: 20),
+            const SizedBox(width: 6),
+            Expanded(child: Text(state.title, style: Manga.title(18))),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AspectRatio(
+          aspectRatio: 3 / 2,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border.all(color: Manga.ink, width: Manga.border),
+            ),
+            child: Image.asset(
+              state.asset,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) =>
+                  const ColoredBox(color: Manga.graphite),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          homeMapCaption(world, state),
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'ПОЧЕМУ ТАК — ПАМЯТЬ ЯДРА',
+          style: Manga.title(13, color: Manga.pulse),
+        ),
+        for (final r in reasons)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('• $r', style: const TextStyle(fontSize: 14)),
+          ),
+      ],
+    );
+  }
+}
+
+/// Короткая панель «почему город так выглядит» (касание плашки на карте).
+Future<void> showHomeStatePanel(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Manga.paper,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) {
+      final world = GameScope.of(sheet).world;
+      final state = world == null ? null : homeMapState(world);
+      if (world == null || state == null) return const SizedBox.shrink();
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: HomeStateExplainer(world: world, state: state),
+        ),
+      );
+    },
+  );
 }
 
 class _RivalsLegend extends StatelessWidget {
@@ -276,8 +738,20 @@ class _RivalsLegend extends StatelessWidget {
       spacing: 15,
       runSpacing: 7,
       children: [
-        const _LegendEntry(color: mapPlayer, label: 'Вы'),
+        _LegendEntry(
+          color: mapPlayer,
+          label: 'Вы',
+          tag: _OwnerTag(world: world, owner: 'you'),
+        ),
         const _LegendEntry(color: Manga.paper, label: 'Свободно'),
+        if (world.routes.isNotEmpty)
+          const _LegendEntry(
+            color: mapEvening,
+            label: 'Вечерний рейс',
+            dashed: true,
+          ),
+        if (sosByRegion(world).isNotEmpty)
+          const _LegendEntry(color: mapDanger, label: 'SOS — окно вызволения'),
         for (final rival in world.rivals)
           Tooltip(
             message: rivalStatus(world, rival),
@@ -285,6 +759,7 @@ class _RivalsLegend extends StatelessWidget {
               color: mapRivalColor(world, rival.id),
               label:
                   '${rival.name} · ${world.rivalWorldControl(rival.id).toStringAsFixed(1)}%',
+              tag: _OwnerTag(world: world, owner: rival.id),
             ),
           ),
       ],
@@ -296,21 +771,49 @@ class _LegendEntry extends StatelessWidget {
   final Color color;
   final String label;
 
-  const _LegendEntry({required this.color, required this.label});
+  /// Значок вместо цветного квадрата (тот же, что на точке карты).
+  final Widget? tag;
+
+  /// Пунктир — как линия рейса на карте.
+  final bool dashed;
+
+  const _LegendEntry({
+    required this.color,
+    required this.label,
+    this.tag,
+    this.dashed = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(
-            color: color,
-            border: Border.all(color: Manga.ink),
-          ),
-        ),
+        tag ??
+            (dashed
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < 3; i++)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          margin: const EdgeInsets.only(right: 2),
+                          decoration: BoxDecoration(
+                            color: color,
+                            border: Border.all(color: Manga.ink),
+                          ),
+                        ),
+                    ],
+                  )
+                : Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: color,
+                      border: Border.all(color: Manga.ink),
+                    ),
+                  )),
         const SizedBox(width: 5),
         Text(label, style: const TextStyle(fontSize: 12)),
       ],
@@ -396,8 +899,8 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               Text(
                 region.closed
                     ? (translatorOpensBorders(world)
-                        ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: данных вдвое меньше, но переводчик проводит вас через границы'
-                        : '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше')
+                          ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: данных вдвое меньше, но переводчик проводит вас через границы'
+                          : '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше')
                     : '👁 След ${region.trace.round()}% (на 50% — цензура, на 100% — зачистка)',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
@@ -406,55 +909,81 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               ),
               if (region.id == world.regions.first.id)
                 Text('Штаб: ${world.startCity}'),
+              for (final route in world.routes)
+                if (route.regionId == region.id) Text('🚌 ${route.title}'),
+              // повторное касание родного города: почему он так выглядит
+              if (region.id == world.regions.first.id)
+                if (homeMapState(world) case final state?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: HomeStateExplainer(world: world, state: state),
+                  ),
               const SizedBox(height: 8),
               for (final agent in missions)
                 Text(
                   '${agent.name} · осталось ${agent.mission!.endTick - world.tick} дн.',
                 ),
               for (final r in rescues)
-                Builder(builder: (_) {
-                  final captured = world.agent(r.agentId);
-                  if (captured == null) return const SizedBox.shrink();
-                  final rescuer = rescuerOf(world, captured.id);
-                  final canGo = rescuer == null &&
-                      world.activeAgents.any((a) => a.isIdle && rescueClasses.contains(a.cls));
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: MangaPanel(
-                      color: Manga.graphite,
-                      shadow: Manga.pulse,
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('«ВЫЗВОЛЕНИЕ»: ${captured.name}', style: Manga.title(15, color: Manga.paper)),
-                          Text(
-                            rescuer == null
-                                ? 'Окно открыто ещё ${rescueDaysLeft(world, r)} дн. Нужен хакер или дипломат.'
-                                : 'Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - world.tick} дн.',
-                            style: const TextStyle(color: Manga.paper, fontSize: 13),
-                          ),
-                          if (rescuer == null) ...[
-                            const SizedBox(height: 8),
-                            MangaButton(
-                              canGo ? 'ВЫЗВОЛИТЬ' : 'НЕТ СВОБОДНОГО ХАКЕРА ИЛИ ДИПЛОМАТА',
-                              fontSize: 14,
-                              expand: true,
-                              onPressed: canGo ? () => Navigator.of(sheet).pop('rescue:${captured.id}') : null,
+                Builder(
+                  builder: (_) {
+                    final captured = world.agent(r.agentId);
+                    if (captured == null) return const SizedBox.shrink();
+                    final rescuer = rescuerOf(world, captured.id);
+                    final canGo =
+                        rescuer == null &&
+                        world.activeAgents.any(
+                          (a) => a.isIdle && rescueClasses.contains(a.cls),
+                        );
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: MangaPanel(
+                        color: Manga.graphite,
+                        shadow: Manga.pulse,
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '«ВЫЗВОЛЕНИЕ»: ${captured.name}',
+                              style: Manga.title(15, color: Manga.paper),
                             ),
+                            Text(
+                              rescuer == null
+                                  ? 'Окно открыто ещё ${rescueDaysLeft(world, r)} дн. Нужен хакер или дипломат.'
+                                  : 'Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - world.tick} дн.',
+                              style: const TextStyle(
+                                color: Manga.paper,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (rescuer == null) ...[
+                              const SizedBox(height: 8),
+                              MangaButton(
+                                canGo
+                                    ? 'ВЫЗВОЛИТЬ'
+                                    : 'НЕТ СВОБОДНОГО ХАКЕРА ИЛИ ДИПЛОМАТА',
+                                fontSize: 14,
+                                expand: true,
+                                onPressed: canGo
+                                    ? () =>
+                                          Navigator.of(sheet)
+                                              .pop('rescue:${captured.id}')
+                                    : null,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  },
+                ),
               const SizedBox(height: 16),
               MangaButton(
                 available
                     ? 'ОТПРАВИТЬ АГЕНТА'
                     : (world.activeAgents.isEmpty
-                        ? 'СНАЧАЛА НАЙМИТЕ АГЕНТА'
-                        : 'ВСЕ АГЕНТЫ ЗАНЯТЫ'),
+                          ? 'СНАЧАЛА НАЙМИТЕ АГЕНТА'
+                          : 'ВСЕ АГЕНТЫ ЗАНЯТЫ'),
                 expand: true,
                 onPressed: available
                     ? () => Navigator.of(sheet).pop('send')

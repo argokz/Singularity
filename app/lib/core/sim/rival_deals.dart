@@ -27,7 +27,7 @@ double buyoutShare(Rival r, Region region) =>
 
 /// 💰 за выкуп: сильный соперник продаёт дороже.
 double buyoutCost(WorldState w, Rival r, Region region) =>
-    buyoutShare(r, region) * 6 * eraScale(w.era) * (0.8 + r.power / 100) *
+    buyoutShare(r, region) * buyoutPricePerShare * eraScale(w.era) * (0.8 + r.power / 100) *
     w.params.leverCostMult;
 
 /// Регионы, где у соперника есть что выкупить.

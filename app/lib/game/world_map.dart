@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flame/game.dart';
@@ -362,6 +363,7 @@ void paintWorldMap(
   }
 
   _drawProjects(canvas, world);
+  _drawCityRoutes(canvas, world, progress);
   if (world.regions.isNotEmpty) {
     final home = mapPins[world.regions.first.id];
     if (home != null) _drawMissions(canvas, world, home, progress, paint);
@@ -420,6 +422,50 @@ void _drawProjects(Canvas canvas, WorldState world) {
   }
 }
 
+/// Цвет вечерних городских маршрутов на карте (светлое золото: не путать
+/// с оранжевым соперником из [mapRivals]).
+const mapEvening = Color(0xFFFFE08A);
+
+/// Городские маршруты («Дело агента»): петля рейса с остановками вокруг
+/// своего региона и автобус, который по ней едет.
+void _drawCityRoutes(Canvas canvas, WorldState world, double? progress) {
+  if (world.routes.isEmpty) return;
+  final line = Paint()
+    ..style = PaintingStyle.stroke
+    ..color = mapEvening.withValues(alpha: 0.9)
+    ..strokeWidth = 2;
+  final stop = Paint()..color = mapEvening;
+  final bus = Paint()..color = const Color(0xFFF6F1E7);
+  for (var i = 0; i < world.routes.length; i++) {
+    final pin = mapPins[world.routes[i].regionId];
+    if (pin == null) continue;
+    final loop = Rect.fromCenter(
+      center: pin + Offset(0, 4.0 + i * 6),
+      width: 40 + i * 8,
+      height: 20 + i * 4,
+    );
+    // пунктир по эллипсу: рейс, а не граница
+    const dashes = 18;
+    for (var d = 0; d < dashes; d++) {
+      canvas.drawArc(loop, d * 2 * math.pi / dashes, math.pi / dashes, false, line);
+    }
+    for (var k = 0; k < 4; k++) {
+      final a = k * math.pi / 2 + 0.4;
+      canvas.drawCircle(
+        loop.center + Offset(math.cos(a) * loop.width / 2, math.sin(a) * loop.height / 2),
+        2.5,
+        stop,
+      );
+    }
+    final t = (progress ?? 0.2) * 2 * math.pi;
+    canvas.drawCircle(
+      loop.center + Offset(math.cos(t) * loop.width / 2, math.sin(t) * loop.height / 2),
+      3.5,
+      bus,
+    );
+  }
+}
+
 /// Цвет тревоги на карте.
 const mapDanger = Color(0xFFFF4D2E);
 
@@ -451,6 +497,21 @@ void _drawLock(Canvas canvas, Offset at) {
         ..strokeWidth = 2.5);
 }
 
+/// Изгиб дуги задания между штабом [home] и целью [pin].
+Offset missionArcBend(Offset home, Offset pin) => Offset(
+  (home.dx + pin.dx) / 2,
+  ((home.dy + pin.dy) / 2 - 68).clamp(12.0, 328.0),
+);
+
+/// Точка на дуге задания при доле пути [t] (0 — штаб, 1 — цель): та же
+/// кривая, что рисует карта, — по ней едет аватар агента.
+Offset missionArcPoint(Offset home, Offset pin, double t) {
+  final bend = missionArcBend(home, pin);
+  final middle = Offset.lerp(home, bend, t)!;
+  final end = Offset.lerp(bend, pin, t)!;
+  return Offset.lerp(middle, end, t)!;
+}
+
 void _drawMissions(
   Canvas canvas,
   WorldState world,
@@ -480,19 +541,18 @@ void _drawMissions(
       continue;
     }
 
-    final bend = Offset(
-      (home.dx + pin.dx) / 2,
-      ((home.dy + pin.dy) / 2 - 68).clamp(12.0, 328.0),
-    );
+    final bend = missionArcBend(home, pin);
     final path = Path()
       ..moveTo(home.dx, home.dy)
       ..quadraticBezierTo(bend.dx, bend.dy, pin.dx, pin.dy);
     canvas.drawPath(path, route);
+    // сигнал бежит по дуге (сам агент — аватар поверх карты)
     if (progress != null) {
-      final middle = Offset.lerp(home, bend, progress)!;
-      final end = Offset.lerp(bend, pin, progress)!;
-      final point = Offset.lerp(middle, end, progress)!;
-      canvas.drawCircle(point, 5, paint..color = mapAccent);
+      canvas.drawCircle(
+        missionArcPoint(home, pin, progress),
+        2.5,
+        paint..color = mapAccent.withValues(alpha: 0.8),
+      );
     }
   }
 }

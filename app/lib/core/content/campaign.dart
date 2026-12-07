@@ -3,6 +3,7 @@ import '../activities/night_route.dart';
 import '../activities/route_audit.dart';
 import '../models.dart';
 import 'countries.dart';
+import 'world_content.dart' show driverNamesF, driverNamesM;
 
 const campaignFlag = 'campaign_v1';
 
@@ -24,16 +25,23 @@ String? campaignBrief(WorldState w) {
   if (!awaitingCampaignDecision(w)) {
     return switch (w.era) {
       Era.garage => 'Первый пилот запущен. Инвесторы ещё вспомнят его условия.',
-      Era.startup => 'Договор подписан. Теперь вы отвечаете за обещания городам.',
-      Era.corporation => 'Решено, кто проверяет ваши ошибки. Это всплывёт в финале.',
-      Era.singularity => 'Правила для городов приняты. Осталось выполнить цель эпохи.',
+      Era.startup =>
+        'Договор подписан. Теперь вы отвечаете за обещания городам.',
+      Era.corporation =>
+        'Решено, кто проверяет ваши ошибки. Это всплывёт в финале.',
+      Era.singularity =>
+        'Правила для городов приняты. Осталось выполнить цель эпохи.',
     };
   }
   return switch (w.era) {
-    Era.garage => '${w.cast.guide.full.nom} из автобусного кооператива зовёт в первый пилот. Что вы попросите взамен?',
-    Era.startup => 'Инвестор ${w.cast.investor.full.nom} даёт деньги, но хочет условий.',
-    Era.corporation => 'Город не согласен с советом ИИ. Кто имеет право проверить ошибку?',
-    Era.singularity => 'Города просят общие правила. В них войдёт всё, что вы обещали раньше.',
+    Era.garage =>
+      '${w.cast.guide.full.nom} из автобусного кооператива зовёт в первый пилот. Что вы попросите взамен?',
+    Era.startup =>
+      'Инвестор ${w.cast.investor.full.nom} даёт деньги, но хочет условий.',
+    Era.corporation =>
+      'Город не согласен с советом ИИ. Кто имеет право проверить ошибку?',
+    Era.singularity =>
+      'Города просят общие правила. В них войдёт всё, что вы обещали раньше.',
   };
 }
 
@@ -48,9 +56,135 @@ StoryEvent? campaignEvent(WorldState w) {
   if (!awaitingCampaignDecision(w) || _chapterQueued(w)) {
     return _campaignReport(w);
   }
-  final verdict = _verdictFlag(w.era);
+  return _campaignEpisode(w, w.era);
+}
+
+/// Вопрос эпохи кампании (а не отчёт партнёра): карточка с ответом в шторке.
+bool isCampaignQuestion(StoryEvent e) => e.id.startsWith('campaign_episode_');
+
+Era? _questionEra(StoryEvent e) {
+  if (!isCampaignQuestion(e)) return null;
+  final name = e.id.substring('campaign_episode_'.length);
+  return Era.values.where((era) => era.name == name).firstOrNull;
+}
+
+/// Главная реплика героя вопроса: крупно рядом с портретом.
+String _questionLine(Era era) => switch (era) {
+  Era.garage =>
+    '«После десяти из района не выбраться. Поможешь с расписанием?»',
+  Era.startup => '«Два города. Кого запустим за неделю?»',
+  Era.corporation =>
+    '«Рейс пропал из прогноза. Проверим, где сбой, пока редакция ждёт»',
+  Era.singularity =>
+    '«Это последняя подпись. Давай решим, кому доверить кнопку остановки».',
+};
+
+String? campaignQuestionLine(StoryEvent e) {
+  final era = _questionEra(e);
+  return era == null ? null : _questionLine(era);
+}
+
+/// Текст карточки без главной реплики (она уже стоит рядом с портретом).
+String campaignQuestionBody(StoryEvent e) {
+  final line = campaignQuestionLine(e);
+  if (line == null) return e.text;
+  final at = e.text.indexOf(line);
+  if (at < 0) return e.text;
+  var rest = e.text.substring(at + line.length);
+  rest = rest.replaceFirst(RegExp(r'^\.?[ \t]*\n*'), '');
+  final body = '${e.text.substring(0, at)}$rest'
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+  return body;
+}
+
+/// Подпись закреплённой кнопки: «Ответить Динаре» (имя — из страны партии).
+String campaignAnswerLabel(WorldState w, StoryEvent e) {
+  final member = castMemberBySpeaker(w.cast, e.speaker);
+  return member == null ? 'Ответить' : 'Ответить ${member.name.dat}';
+}
+
+/// Цена варианта простыми словами: что отдаёте, что получаете, что обещаете.
+typedef ChoicePrice = ({String gives, String gets, String promise});
+
+/// Цена варианта [index] вопроса [e]. Карточки из старых сохранений без
+/// цены берут её из текущего текста кампании, остальные — из эффектов.
+ChoicePrice choicePrice(WorldState w, StoryEvent e, int index) {
+  final choice = e.choices[index];
+  final authored = choice.gives.isNotEmpty || choice.gets.isNotEmpty
+      ? choice
+      : _authoredChoice(w, e, choice);
+  final gives = authored?.gives ?? '';
+  final gets = authored?.gets ?? '';
+  return (
+    gives: gives.isNotEmpty ? gives : _derivedPrice(choice.effects, give: true),
+    gets: gets.isNotEmpty ? gets : _derivedPrice(choice.effects, give: false),
+    promise: _promiseOf(w, e, choice),
+  );
+}
+
+Choice? _authoredChoice(WorldState w, StoryEvent e, Choice choice) {
+  final era = _questionEra(e);
+  if (era == null || !w.flags.containsKey(campaignFlag)) return null;
+  return _campaignEpisode(
+    w,
+    era,
+  ).choices.where((c) => c.label == choice.label).firstOrNull;
+}
+
+String _promiseOf(WorldState w, StoryEvent e, Choice choice) {
+  if (choice.promise.isNotEmpty) return choice.promise;
+  return _authoredChoice(w, e, choice)?.promise ?? '';
+}
+
+/// Цена из эффектов — для вопросов без написанной цены.
+String _derivedPrice(Effects effects, {required bool give}) {
+  const words = {
+    'money': '💰 деньги',
+    'data': '📊 данные',
+    'influence': '🛡 маскировка',
+    'compute': '⚡ мощность',
+    'public_trust_ai': '🤝 доверие к ИИ',
+  };
+  final parts = <String>[
+    for (final MapEntry(:key, :value) in effects.entries)
+      if (words[key] case final word? when give ? value < 0 : value > 0) word,
+    if ((effects['suspicion'] ?? 0) > 0 && give) '👁 тишина: след растёт',
+    if ((effects['suspicion'] ?? 0) < 0 && !give) '👁 след остывает',
+  ];
+  return parts.isEmpty ? 'ничего заметного' : parts.join(', ');
+}
+
+/// Обещание одной фразой: «Вы пообещали Динаре …».
+String promiseSentence(String clause) {
+  final text = clause.trim();
+  final end = RegExp(r'[.!?…]$').hasMatch(text) ? '' : '.';
+  return 'Вы пообещали $text$end';
+}
+
+/// Запомнить обещание выбранного варианта: его видно на вкладке «Ядро».
+/// Вариант без написанного обещания запоминается своей подписью.
+void recordCampaignPromise(WorldState w, StoryEvent e, Choice choice) {
+  if (!isCampaignQuestion(e)) return;
+  final clause = _promiseOf(w, e, choice);
+  w.promises[e.id] = promiseSentence(
+    clause.isNotEmpty ? clause : '«${choice.label}»',
+  );
+}
+
+/// Последнее обещание — для строки «с возвращением» после перерыва.
+String? campaignPromiseRecall(WorldState w) =>
+    w.promises.isEmpty ? null : w.promises.values.last;
+
+StoryEvent _campaignEpisode(WorldState w, Era era) {
+  final verdict = _verdictFlag(era);
   final cityPackage = PilotPackage.fromFlags(w.flags);
   final auditLead = AuditLead.fromFlags(w.flags);
+  final guide = w.cast.guide.name;
+  final investor = w.cast.investor.name;
+  final journalist = w.cast.journalist.name;
+  final pilotDays = _promises[0].ticks;
+  final contractDays = _promises[1].ticks;
 
   Choice decide(
     String label,
@@ -58,15 +192,21 @@ StoryEvent? campaignEvent(WorldState w) {
     Effects effects, {
     String echo = '',
     Effects delayed = const {},
+    required String gives,
+    required String gets,
+    required String promise,
   }) => Choice(
     label: label,
     effects: effects,
     setsFlags: [verdict, 'campaign_$flag'],
     hiddenConsequence: echo,
     delayedEffects: delayed,
+    gives: gives,
+    gets: gets,
+    promise: promise,
   );
 
-  final (title, speaker, scene, text, choices) = switch (w.era) {
+  final (title, speaker, scene, text, choices) = switch (era) {
     Era.garage => (
       'Договор на салфетке',
       w.cast.guide.full.nom,
@@ -81,6 +221,11 @@ StoryEvent? campaignEvent(WorldState w) {
           {'money': -4, 'data': 9, 'morality': 10, 'public_trust_ai': 4},
           echo: 'Первые исправления жителей попали в модель.',
           delayed: {'data': 5},
+          gives: '💰 немного денег: проверки жителей стоят времени',
+          gets: '📊 много данных, 🤝 доверие жителей',
+          promise:
+              '${guide.dat}, что жители сами проверят пилот, '
+              'а через $pilotDays дн. будет первое успешное задание агента.',
         ),
         decide(
           'Обменять скидку на эксклюзивный доступ',
@@ -88,12 +233,22 @@ StoryEvent? campaignEvent(WorldState w) {
           {'money': 11, 'influence': 4, 'morality': -9, 'suspicion': 4},
           echo: 'Соседний район попросил выкупить право на пилот.',
           delayed: {'suspicion': 5},
+          gives: '☯ доброту: соседи останутся без прогноза, 👁 след растёт',
+          gets: '💰 деньги сразу, 🛡 маскировка',
+          promise:
+              '${guide.dat}, что прогноз будет только у её района, '
+              'а через $pilotDays дн. — первое успешное задание агента.',
         ),
-        decide('Согласовать платный тест на одном маршруте', 'pilot_limited', {
-          'money': 5,
-          'data': 4,
-          'suspicion': -2,
-        }),
+        decide(
+          'Согласовать платный тест на одном маршруте',
+          'pilot_limited',
+          {'money': 5, 'data': 4, 'suspicion': -2},
+          gives: 'размах: тест идёт только на одном маршруте',
+          gets: '💰 немного денег, 📊 немного данных, 👁 след остывает',
+          promise:
+              '${guide.dat} платный тест на одном маршруте '
+              'и первое успешное задание агента через $pilotDays дн.',
+        ),
       ],
     ),
     Era.startup => (
@@ -115,6 +270,11 @@ StoryEvent? campaignEvent(WorldState w) {
           {'money': -4, 'influence': 8, 'morality': 10, 'public_trust_ai': 4},
           echo: 'Города обменялись результатами первых запусков.',
           delayed: {'influence': 6},
+          gives: '💰 часть денег на переговоры с каждым городом',
+          gets: '🛡 маскировка, 🤝 доверие городов, позже — ещё 🛡',
+          promise:
+              '${investor.dat} договориться с каждым городом '
+              'и выполнить контракт из ленты за $contractDays дн.',
         ),
         decide(
           'Один договор за всех — и аванс',
@@ -122,11 +282,21 @@ StoryEvent? campaignEvent(WorldState w) {
           {'money': 15, 'influence': 6, 'morality': -10, 'suspicion': 5},
           echo: 'Фонд потребовал объяснить, кому обещан приоритет.',
           delayed: {'money': -7, 'suspicion': 3},
+          gives: '☯ доброту: города получат одни условия, позже фонд вернёт часть 💰',
+          gets: '💰 большой аванс сразу, 🛡 маскировка',
+          promise:
+              '${investor.dat} один договор за все города '
+              'и контракт из ленты за $contractDays дн.',
         ),
         decide(
           'Малая сделка с правом отказа',
           'growth_limited',
           {'money': 7, 'data': 5, 'suspicion': -2},
+          gives: 'быстрый рост: сделка маленькая',
+          gets: '💰 немного денег, 📊 данные, право отказаться',
+          promise:
+              '${investor.dat} малую сделку с правом отказа '
+              'и контракт из ленты за $contractDays дн.',
         ),
       ],
     ),
@@ -141,26 +311,32 @@ StoryEvent? campaignEvent(WorldState w) {
         decide(
           'Открыть разбор: пусть проверяют все',
           'review_open',
-          {
-            'money': -8,
-            'morality': 12,
-            'suspicion': -5,
-            'public_trust_ai': 5,
-          },
+          {'money': -8, 'morality': 12, 'suspicion': -5, 'public_trust_ai': 5},
           echo: 'Внешние проверяющие нашли похожую ошибку до нового запуска.',
           delayed: {'data': 7},
+          gives: '💰 деньги на открытый разбор',
+          gets: '🤝 доверие людей, 👁 след остывает, позже — 📊 данные',
+          promise: '${journalist.dat}, что прогнозы сможет проверить любой.',
         ),
-        decide('Оплатить исправление и отчёт', 'review_repair', {
-          'money': -10,
-          'suspicion': -3,
-          'public_trust_ai': 3,
-        }),
+        decide(
+          'Оплатить исправление и отчёт',
+          'review_repair',
+          {'money': -10, 'suspicion': -3, 'public_trust_ai': 3},
+          gives: '💰 деньги на исправление и отчёт',
+          gets: '🤝 немного доверия, 👁 след остывает',
+          promise: '${journalist.dat} исправить ошибку и показать отчёт.',
+        ),
         decide(
           'Проверять только самим',
           'review_central',
           {'compute': 9, 'morality': -10, 'suspicion': 7},
-          echo: '${w.cast.journalist.name.nom} опубликовала список вопросов без ответов.',
+          echo:
+              '${w.cast.journalist.name.nom} опубликовала список вопросов без ответов.',
           delayed: {'suspicion': 5, 'public_trust_ai': -3},
+          gives: '☯ доброту: никто снаружи не увидит ошибок, 👁 след растёт',
+          gets: '⚡ мощность ядра',
+          promise:
+              '${journalist.dat}, что прогнозы будете проверять только вы сами.',
         ),
       ],
     ),
@@ -176,38 +352,46 @@ StoryEvent? campaignEvent(WorldState w) {
           '${auditLead == null ? '' : '${castText(w.cast, auditLead.hearing)} '}'
           'Голосование начнётся, когда ты подпишешь правила. Главный пункт: кто сможет нажать «Стоп» и остановить твоё решение?',
       [
-        decide('Кнопка «Стоп» у городов', 'charter_cities', {
-          'data': -8,
-          'public_trust_ai': 6,
-          'suspicion': -5,
-          'morality': 13,
-        }),
-        decide('Кнопка «Стоп» у независимого совета', 'charter_council', {
-          'money': -8,
-          'data': 9,
-          'public_trust_ai': 4,
-          'suspicion': -3,
-        }),
-        decide('Кнопка «Стоп» только у ядра', 'charter_core', {
-          'influence': 13,
-          'suspicion': 8,
-          'morality': -13,
-        }),
+        decide(
+          'Кнопка «Стоп» у городов',
+          'charter_cities',
+          {'data': -8, 'public_trust_ai': 6, 'suspicion': -5, 'morality': 13},
+          gives: '📊 часть данных: города смогут остановить ядро',
+          gets: '🤝 доверие городов, 👁 след остывает',
+          promise: '${guide.dat}, что кнопка «Стоп» будет у городов.',
+        ),
+        decide(
+          'Кнопка «Стоп» у независимого совета',
+          'charter_council',
+          {'money': -8, 'data': 9, 'public_trust_ai': 4, 'suspicion': -3},
+          gives: '💰 деньги на независимый совет',
+          gets: '📊 данные, 🤝 доверие, 👁 след остывает',
+          promise:
+              '${guide.dat}, что кнопка «Стоп» будет у независимого совета.',
+        ),
+        decide(
+          'Кнопка «Стоп» только у ядра',
+          'charter_core',
+          {'influence': 13, 'suspicion': 8, 'morality': -13},
+          gives: '☯ доброту: остановить ядро не сможет никто, 👁 след растёт',
+          gets: '🛡 много маскировки',
+          promise: '${guide.dat}, что кнопка «Стоп» останется только у ядра.',
+        ),
       ],
     ),
   };
 
   return StoryEvent(
-    id: _eventId(w.era),
+    id: _eventId(era),
     title: title,
     speaker: speaker,
     artKey: scene,
     text: text,
     deadlineClass: DeadlineClass.normal,
     choices: choices,
-    fingerprint: 'campaign_${w.era.name}',
+    fingerprint: 'campaign_${era.name}',
     // При просрочке происходит решение, которое партнёр может принять по договору.
-    defaultChoice: w.era == Era.garage || w.era == Era.startup ? 1 : 2,
+    defaultChoice: era == Era.garage || era == Era.startup ? 1 : 2,
     fromFallback: true,
   );
 }
@@ -215,6 +399,10 @@ StoryEvent? campaignEvent(WorldState w) {
 String? campaignEventLabel(StoryEvent event) {
   if (event.id.startsWith('campaign_episode_')) return 'ВОПРОС ЭПОХИ';
   if (event.id.startsWith('campaign_report_')) return 'ОТЧЁТ ПАРТНЁРА';
+  if (event.id.startsWith('campaign_case_')) return 'ДЕЛО АГЕНТА';
+  if (event.id.startsWith('deadline_')) return 'СРОК БЛИЗКО';
+  if (event.id.startsWith('core_proposal_')) return 'ПРЕДЛОЖЕНИЕ ЯДРА';
+  if (event.id.startsWith('core_check_')) return 'ПРОВЕРКА ЯДРА';
   return null;
 }
 
@@ -232,38 +420,85 @@ const _promises = [
 
 String _deliveryFlag(Era era) => 'campaign_delivery_${era.name}';
 
+/// Отсрочка обещания (карточка «срок близко», см. `sim/deadline_cards.dart`):
+/// на сколько дней партнёр переносит отчёт. Один раз за эпоху.
+const campaignExtensionDays = 5;
+
+String campaignExtendedFlag(Era era) => 'campaign_extended_${era.name}';
+
+/// Предварительные данные засчитаны частично: отчёт мягче провала.
+String campaignPartialFlag(Era era) => 'campaign_partial_${era.name}';
+
+/// Вы честно признали задержку: партнёр помнит это в отчёте.
+String campaignAdmittedFlag(Era era) => 'campaign_admitted_${era.name}';
+
+/// Продолжение провала «Гаража»: водитель ночного рейса работает с ядром
+/// напрямую (см. [driverHelperDataPerDay]).
+const driverHelperFlag = 'campaign_driver_helper';
+
+/// Сколько 📊 в день приносят отметки водителя-помощника.
+const driverHelperDataPerDay = 1.5;
+
+/// Эпохи, в которых кампания даёт обещание со сроком.
+List<Era> get campaignPromiseEras => [for (final p in _promises) p.era];
+
+({Era era, int ticks, String label})? _promiseFor(Era era) =>
+    _promises.where((p) => p.era == era).firstOrNull;
+
+/// Тик отчёта по обещанию эпохи [era] (с отсрочкой) или null — обещания нет.
+int? campaignPromiseDue(WorldState w, Era era) {
+  if (!w.flags.containsKey(campaignFlag)) return null;
+  final promise = _promiseFor(era);
+  final started = w.flags[_verdictFlag(era)];
+  if (promise == null || started == null) return null;
+  final extra = w.flags.containsKey(campaignExtendedFlag(era))
+      ? campaignExtensionDays
+      : 0;
+  return started + promise.ticks + extra;
+}
+
+/// Обещание эпохи [era] уже выполнено (ждёт отчёта или отчитано).
+bool campaignPromiseDelivered(WorldState w, Era era) =>
+    w.flags.containsKey(_deliveryFlag(era));
+
+/// По обещанию эпохи [era] уже был отчёт.
+bool campaignPromiseReported(WorldState w, Era era) =>
+    w.flags.containsKey(_reportFlag(era));
+
+/// Кто ждёт отчёта по обещанию эпохи [era].
+CastMember campaignPromisePartner(WorldState w, Era era) =>
+    era == Era.garage ? w.cast.guide : w.cast.investor;
+
 /// Марк ждёт контракт: пока срок идёт, предлагаются только выполнимые виды.
 bool contractPromiseOpen(WorldState w) {
-  if (!w.flags.containsKey(campaignFlag)) return false;
-  final promise = _promises[1];
-  final started = w.flags[_verdictFlag(promise.era)];
-  return started != null &&
-      !w.flags.containsKey(_deliveryFlag(promise.era)) &&
-      w.tick <= started + promise.ticks;
+  final era = _promises[1].era;
+  final due = campaignPromiseDue(w, era);
+  return due != null &&
+      !w.flags.containsKey(_deliveryFlag(era)) &&
+      w.tick <= due;
 }
+
 String _reportFlag(Era era) => 'campaign_reported_${era.name}';
 
 void recordCampaignDelivery(WorldState w, {required bool contract}) {
-  if (!w.flags.containsKey(campaignFlag)) return;
-  final promise = _promises[contract ? 1 : 0];
-  final started = w.flags[_verdictFlag(promise.era)];
-  if (started == null ||
-      w.tick <= started ||
-      w.tick > started + promise.ticks) {
+  final era = _promises[contract ? 1 : 0].era;
+  final started = w.flags[_verdictFlag(era)];
+  final due = campaignPromiseDue(w, era);
+  if (started == null || due == null || w.tick <= started || w.tick > due) {
     return;
   }
-  w.flags.putIfAbsent(_deliveryFlag(promise.era), () => w.tick);
+  w.flags.putIfAbsent(_deliveryFlag(era), () => w.tick);
 }
 
 Iterable<String> campaignPromises(WorldState w) sync* {
   if (!w.flags.containsKey(campaignFlag)) return;
   for (final promise in _promises) {
-    final started = w.flags[_verdictFlag(promise.era)];
-    if (started == null || w.flags.containsKey(_reportFlag(promise.era))) {
+    final due = campaignPromiseDue(w, promise.era);
+    if (due == null || w.flags.containsKey(_reportFlag(promise.era))) {
       continue;
     }
-    final partner = promise.era == Era.garage ? w.cast.guide.name.nom : w.cast.investor.name.nom;
-    final left = started + promise.ticks - w.tick;
+    final partner = campaignPromisePartner(w, promise.era).name.nom;
+    final left = due - w.tick;
     if (w.flags.containsKey(_deliveryFlag(promise.era))) {
       yield '$partner: обещание выполнено, ждите отчёта.';
     } else if (left <= 0) {
@@ -275,30 +510,33 @@ Iterable<String> campaignPromises(WorldState w) sync* {
 }
 
 bool campaignReportDueThisTick(WorldState w) =>
-    w.flags.containsKey(campaignFlag) &&
-    _promises.any((promise) {
-      final started = w.flags[_verdictFlag(promise.era)];
-      return started != null && w.tick == started + promise.ticks;
-    });
+    _promises.any((promise) => w.tick == campaignPromiseDue(w, promise.era));
 
 StoryEvent? _campaignReport(WorldState w) {
   if (!w.flags.containsKey(campaignFlag)) return null;
   for (final promise in _promises) {
     final era = promise.era;
-    final started = w.flags[_verdictFlag(era)];
+    final due = campaignPromiseDue(w, era);
     final report = _reportFlag(era);
     final id = 'campaign_report_${era.name}';
-    if (started == null ||
-        w.tick < started + promise.ticks ||
+    if (due == null ||
+        w.tick < due ||
         w.flags.containsKey(report) ||
         w.pending.any((p) => p.event.id == id)) {
       continue;
     }
     final delivered = w.flags.containsKey(_deliveryFlag(era));
     final isPilot = era == Era.garage;
+    if (!delivered && w.flags.containsKey(campaignPartialFlag(era))) {
+      return _partialReport(w, era, id, report);
+    }
+    if (!delivered && isPilot) return _driverReport(w, id, report);
+    final admitted = w.flags.containsKey(campaignAdmittedFlag(era));
     return StoryEvent(
       id: id,
-      title: isPilot ? 'Первый отчёт ${w.cast.guide.name.gen}' : '${w.cast.investor.name.nom} ждёт отчёта',
+      title: isPilot
+          ? 'Первый отчёт ${w.cast.guide.name.gen}'
+          : '${w.cast.investor.name.nom} ждёт отчёта',
       speaker: isPilot ? w.cast.guide.full.nom : w.cast.investor.full.nom,
       text: delivered
           ? (isPilot
@@ -306,7 +544,8 @@ StoryEvent? _campaignReport(WorldState w) {
                 : '${w.cast.investor.name.nom} сверил итог с журналом: контракт выполнен. Теперь фонд готов расширить соглашение.')
           : (isPilot
                 ? 'К отчёту у ${w.cast.guide.name.gen} нет ни одного успешно завершённого задания. Совет оставит пилот открытым, если ты объяснишь задержку.'
-                : 'Фонд не нашёл выполненного контракта к отчётной дате. ${w.cast.investor.name.nom} предлагает сократить соглашение или оплатить дополнительную проверку.'),
+                : 'Фонд не нашёл выполненного контракта к отчётной дате. ${w.cast.investor.name.nom} предлагает сократить соглашение или оплатить дополнительную проверку.'
+                      '${admitted ? ' Он помнит, что ты честно предупредил о задержке, и смягчает условия.' : ''}'),
       artKey: isPilot ? 'scene_garage' : 'scene_office',
       deadlineClass: DeadlineClass.normal,
       fingerprint:
@@ -329,16 +568,112 @@ StoryEvent? _campaignReport(WorldState w) {
           : [
               Choice(
                 label: 'Признать задержку и оплатить разбор',
-                effects: {'money': -7, 'public_trust_ai': 2},
+                effects: {'money': admitted ? -4 : -7, 'public_trust_ai': 2},
                 setsFlags: [report],
               ),
               Choice(
                 label: 'Сократить соглашение до выполненной части',
-                effects: {'influence': -5, 'suspicion': 5},
+                effects: admitted
+                    ? {'influence': -3, 'suspicion': 2}
+                    : {'influence': -5, 'suspicion': 5},
                 setsFlags: [report],
               ),
             ],
     );
   }
   return null;
+}
+
+/// Предварительные данные засчитали частично: отчёт без провала, но и без
+/// премии.
+StoryEvent _partialReport(WorldState w, Era era, String id, String report) {
+  final partner = campaignPromisePartner(w, era);
+  final isPilot = era == Era.garage;
+  return StoryEvent(
+    id: id,
+    title: 'Частичный зачёт',
+    speaker: partner.full.nom,
+    text:
+        '${partner.name.nom} ${isPilot ? 'сверила' : 'сверил'} предварительные данные с журналом. '
+        '${isPilot ? 'Задания агента пока нет, но черновик честный: пилот продолжается.' : 'Контракта пока нет, но черновик сходится: фонд не режет соглашение.'}',
+    artKey: isPilot ? 'scene_garage' : 'scene_office',
+    deadlineClass: DeadlineClass.normal,
+    fingerprint: 'campaign_report_${era.name}_partial',
+    fromFallback: true,
+    defaultChoice: 1,
+    choices: [
+      Choice(
+        label: 'Дописать отчёт до конца',
+        effects: {'money': -3, 'public_trust_ai': 1},
+        setsFlags: [report],
+      ),
+      Choice(
+        label: 'Оставить частичный зачёт',
+        effects: {'influence': -2},
+        setsFlags: [report],
+      ),
+    ],
+  );
+}
+
+/// Водитель-помощник: имя из партии (водитель «Дела агента») или новое,
+/// из своего генератора — основной ГСЧ мира не трогается.
+String campaignDriverName(WorldState w) {
+  final known = w.routeCase?.driverName ?? '';
+  if (known.isNotEmpty) return known;
+  final taken = {
+    for (final a in w.agents) a.name,
+    for (final m in w.cast.all) m.full.nom,
+  };
+  final pool = [...driverNamesF, ...driverNamesM];
+  final free = pool.where((n) => !taken.contains(n)).toList();
+  final list = free.isEmpty ? pool : free;
+  return list[(w.seed ^ 0x3e1d5b27).abs() % list.length];
+}
+
+/// Провал первого обещания — не тупик: совет урезает бюджет пилота, но
+/// водитель ночного рейса готов работать с ядром напрямую.
+StoryEvent _driverReport(WorldState w, String id, String report) {
+  final guide = w.cast.guide;
+  final driver = campaignDriverName(w);
+  final admitted = w.flags.containsKey(campaignAdmittedFlag(Era.garage));
+  return StoryEvent(
+    id: id,
+    title: 'Первый отчёт ${guide.name.gen}',
+    speaker: guide.full.nom,
+    text:
+        'К отчёту у ${guide.name.gen} нет ни одного успешно завершённого задания. '
+        '${admitted ? 'Ты честно предупредил её заранее, и совет не закрывает пилот, ' : 'Совет кооператива не закрывает пилот, '}'
+        'но урезает его бюджет.\n\n'
+        'После заседания подходит водитель ночного рейса $driver: '
+        '«Без бюджета так без бюджета. Давай работать напрямую: каждый вечер '
+        'буду присылать отметки с остановок».',
+    artKey: 'scene_garage',
+    deadlineClass: DeadlineClass.normal,
+    fingerprint: 'campaign_report_garage_driver',
+    fromFallback: true,
+    // по договору совет просто сокращает соглашение
+    defaultChoice: 2,
+    choices: [
+      Choice(
+        label: 'Работать с водителем напрямую',
+        effects: {'money': admitted ? -3 : -5},
+        setsFlags: [report, driverHelperFlag],
+        gives: '💰 часть бюджета пилота',
+        gets: '📊 отметки водителя каждый день',
+      ),
+      Choice(
+        label: 'Признать задержку и оплатить разбор',
+        effects: {'money': admitted ? -4 : -7, 'public_trust_ai': 2},
+        setsFlags: [report],
+      ),
+      Choice(
+        label: 'Сократить соглашение до выполненной части',
+        effects: admitted
+            ? {'influence': -3, 'suspicion': 2}
+            : {'influence': -5, 'suspicion': 5},
+        setsFlags: [report],
+      ),
+    ],
+  );
 }

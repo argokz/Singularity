@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import '../activities/route_case.dart';
 import '../content/world_content.dart';
 import '../models.dart';
 import '../content/campaign.dart';
 import '../content/codex.dart';
 import '../rng.dart';
+import 'ai_mind.dart';
 import 'balance.dart';
 import 'compute.dart';
 import 'partners.dart';
@@ -142,6 +144,12 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     }
     region.trace = clampD(region.trace + info.suspicionOnSuccess * susMult, 0, 100);
     recordCampaignDelivery(w, contract: false);
+    // первый нанятый агент принёс с первого удачного задания две ведомости
+    if (!maybeOpenRouteCase(w, a) && partner != null) {
+      maybeOpenRouteCase(w, partner);
+    }
+    // ядро учится на том, что делают его агенты (без ГСЧ)
+    learnFromMission(w, m.type);
     grantMissionXp(w, a);
     if (partner != null) grantMissionXp(w, partner);
   } else {

@@ -2,6 +2,7 @@ import '../content/world_content.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart';
+import 'ai_mind.dart';
 import 'missions.dart';
 
 /// Операция «Вызволение»: когда агента ловят на задании, в его регионе
@@ -124,6 +125,7 @@ void resolveRescue(WorldState w, Agent a, Rng rng) {
     w.rescues.removeWhere((r) => r.agentId == target.id);
     region.trace = clampD(region.trace + info.suspicionOnSuccess * missionTraceMult(w, a), 0, 100);
     grantMissionXp(w, a);
+    learnFromMission(w, MissionType.rescue);
     w.addLog(
         'Операция «Вызволение» удалась: ${target.name} снова в строю — ветеран, '
         '❤ +${rescueLoyaltyBonus.round()}${promoted ? ', уровень ${target.level}' : ''}.',

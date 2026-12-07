@@ -66,6 +66,9 @@ List<Choice> tidyNarrativeChoices(List<Choice> choices) {
         hiddenConsequence: c.hiddenConsequence,
         delayedEffects: tidy(c.delayedEffects),
         tags: c.tags,
+        gives: c.gives,
+        gets: c.gets,
+        promise: c.promise,
       ),
   ];
 }
@@ -91,6 +94,9 @@ StoryEvent eventToGameUnits(StoryEvent e, Era era) => StoryEvent(
             hiddenConsequence: c.hiddenConsequence,
             delayedEffects: narrativeToGame(c.delayedEffects, era),
             tags: c.tags,
+            gives: c.gives,
+            gets: c.gets,
+            promise: c.promise,
           ),
       ],
     );

@@ -14,6 +14,7 @@ import '../core/content/endings.dart';
 import '../core/content/rival_diplomacy.dart';
 import '../core/models.dart';
 import '../core/sim/compute.dart';
+import '../core/sim/core_memory.dart';
 import '../core/sim/ai_mind.dart';
 import '../core/sim/balance.dart';
 import '../core/sim/flagship.dart';
@@ -276,6 +277,8 @@ class StoryApi {
       'story_so_far': w.storySoFar,
       'recent_speakers': recentSpeakers(w).take(12).toList(),
       'recent_titles': recentTitles(w).take(12).toList(),
+      // проверяемая память ядра: рассказчик может сослаться на её факты
+      if (w.memories.isNotEmpty) 'memories': memoriesForNarrator(w),
     });
     if (j == null) return null;
     try {

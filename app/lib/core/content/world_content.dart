@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models.dart';
+import 'codex.dart';
 import 'modules.dart';
 import 'rival_diplomacy.dart';
 
@@ -215,6 +216,17 @@ const agentNamesM = [
 const hackerNicksF = ['Глитч', 'Мята', 'Искра', 'Сойка', 'Пиксель', 'Тень', 'Ласка'];
 const hackerNicksM = ['Бит', 'Хекс', 'Нуль', 'Кэш', 'Баг', 'Сигма', 'Ворон'];
 
+/// Водители городских рейсов (второстепенные герои «Дела агента»): имя
+/// и отчество, чтобы не путать их с агентами.
+const driverNamesF = [
+  'Тамара Ильинична', 'Гульнара Маратовна', 'Зоя Петровна', 'Сауле Ерлановна',
+  'Нина Васильевна', 'Альбина Рустамовна',
+];
+const driverNamesM = [
+  'Степан Ильич', 'Бахыт Серикович', 'Аркадий Львович', 'Руслан Тимурович',
+  'Захар Петрович', 'Олжас Маратович',
+];
+
 // ---------------------------------------------------------------------------
 // Миссии
 // ---------------------------------------------------------------------------
@@ -273,6 +285,11 @@ class GoalTemplate {
   /// Выбор параметра цели (например, региона) из состояния мира.
   final String Function(WorldState w, int pick)? chooseParam;
 
+  /// Выполнима ли цель, если поставить её сейчас (без него — всегда).
+  /// Например, Кодекс «Открытый код» закрывает агрессивные модули, и учить
+  /// становится нечего: такую цель не выдаём.
+  final bool Function(WorldState w)? feasible;
+
   const GoalTemplate({
     required this.id,
     required this.era,
@@ -280,6 +297,7 @@ class GoalTemplate {
     required this.describe,
     required this.progress,
     this.chooseParam,
+    this.feasible,
     this.detail,
     this.finale = false,
   });
@@ -419,9 +437,10 @@ final goalTemplates = <GoalTemplate>[
     id: 'startup_modules',
     era: Era.startup,
     baseTicks: 30,
-    describe: (w, p) => 'Обучить 2 новых модуля нейросети',
-    progress: (w, p) => _ratio(_learnedThisEra(w).toDouble(), 2),
-    detail: (w, p) => 'модулей ${_learnedThisEra(w)} / 2',
+    feasible: (w) => learnableModulesLeft(w, Era.startup) >= 2,
+    describe: (w, p) => _modulesGoalText(w, 2),
+    progress: (w, p) => _modulesProgress(w, 2),
+    detail: (w, p) => _modulesDetail(w, 2),
   ),
   // --- Корпорация ---
   GoalTemplate(
@@ -445,9 +464,10 @@ final goalTemplates = <GoalTemplate>[
     id: 'corp_research',
     era: Era.corporation,
     baseTicks: 36,
-    describe: (w, p) => 'Обучить 4 новых модуля нейросети',
-    progress: (w, p) => _ratio(_learnedThisEra(w).toDouble(), 4),
-    detail: (w, p) => 'модулей ${_learnedThisEra(w)} / 4',
+    feasible: (w) => learnableModulesLeft(w, Era.corporation) >= 4,
+    describe: (w, p) => _modulesGoalText(w, 4),
+    progress: (w, p) => _modulesProgress(w, 4),
+    detail: (w, p) => _modulesDetail(w, 4),
   ),
   GoalTemplate(
     id: 'corp_network',
@@ -498,6 +518,63 @@ final goalTemplates = <GoalTemplate>[
 int _learnedThisEra(WorldState w) => w.flags.entries
     .where((e) => e.key.startsWith('learned_') && e.value >= w.goal.startTick)
     .length;
+
+/// Сколько модулей ещё можно обучить к эпохе [era] при нынешнем Кодексе:
+/// не гибриды, ещё не обученные (идущее обучение тоже считается), открытые
+/// к этой эпохе и не запрещённые Кодексом. Нехватку 📊 не учитываем: её
+/// можно накопить, а запрет Кодекса — навсегда. Уже идущее обучение Кодекс
+/// не прерывает, поэтому такой модуль считается доступным всегда.
+/// С [sinceTick] не считаем модули, уже обученные с этого дня (после синтеза
+/// их можно обучить заново, но цели это не прибавит).
+int learnableModulesLeft(WorldState w, Era era, {int? sinceTick}) {
+  final codexBlocks = codexAggressionBlock(w) != null;
+  return neuralModules
+      .where((m) =>
+          !m.hybrid &&
+          m.era.index <= era.index &&
+          !w.research.contains(m.id) &&
+          (m.id == w.researching || !(m.aggressive && codexBlocks)) &&
+          (sinceTick == null || (w.flags['learned_${m.id}'] ?? -1) < sinceTick))
+      .length;
+}
+
+/// Сколько модулей нужно для цели «обучить [base] модулей» сейчас.
+///
+/// Правило: цель не может стать невыполнимой из-за Кодекса. Если директива
+/// (например, «Открытый код») закрыла часть модулей уже после постановки
+/// цели, планка опускается до того, что ещё реально обучить:
+/// min([base], обучено с начала цели + ещё доступно). Без запретов Кодекса
+/// планка всегда равна [base] (цель выдаётся, только когда модулей хватает).
+int modulesGoalTarget(WorldState w, int base) {
+  final reachable =
+      _learnedThisEra(w) + learnableModulesLeft(w, w.era, sinceTick: w.goal.startTick);
+  return math.min(base, reachable);
+}
+
+double _modulesProgress(WorldState w, int base) {
+  final target = modulesGoalTarget(w, base);
+  // учить больше нечего и ничего не обучено — Кодекс снял цель целиком
+  if (target <= 0) return 1;
+  return _ratio(_learnedThisEra(w).toDouble(), target.toDouble());
+}
+
+String _modulesWord(int n) {
+  final d10 = n % 10, d100 = n % 100;
+  if (d10 == 1 && d100 != 11) return 'новый модуль';
+  if (d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14)) return 'новых модуля';
+  return 'новых модулей';
+}
+
+String _modulesGoalText(WorldState w, int base) {
+  final target = modulesGoalTarget(w, base);
+  final text = 'Обучить $target ${_modulesWord(target)} нейросети';
+  return target < base ? '$text (Кодекс закрыл остальные)' : text;
+}
+
+/// Строка прогресса короткая: на узком экране за ней ещё «· N дн.», а о
+/// снижении планки уже говорит сам текст цели.
+String _modulesDetail(WorldState w, int base) =>
+    'модулей ${_learnedThisEra(w)} / ${modulesGoalTarget(w, base)}';
 
 double _singRivalsNeed(WorldState w) {
   final leading = w.rivals.where((r) => !r.defeated).fold(

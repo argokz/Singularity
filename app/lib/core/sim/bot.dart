@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
+import '../activities/route_case.dart';
 import '../content/contacts.dart';
 import '../content/fusion.dart';
 import '../content/modules.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
+import '../content/choice_tags.dart';
 import '../content/codex.dart';
 import '../content/megaprojects.dart';
 import '../content/products.dart';
@@ -14,6 +18,8 @@ import 'actions.dart';
 import 'ai_mind.dart';
 import 'codex_rules.dart';
 import 'contracts.dart';
+import 'core_proposals.dart';
+import 'deadline_cards.dart';
 import 'flagship.dart';
 import 'megaprojects.dart';
 import 'rescue.dart';
@@ -70,9 +76,39 @@ StoryEvent syntheticEvent(WorldState w, Rng rng) {
   );
 }
 
-/// Как часто бот берёт свою идею ядра (из 100), обычно и при 🧠 > 60.
-const botIdeaChance = 25;
+/// Своя идея ядра: бот сравнивает её ожидание ([aiIdeaExpectedEffects]) с
+/// лучшим обычным вариантом. Не хуже — берёт; хуже не больше чем на
+/// [botIdeaMaxLoss] — берёт из любопытства в стольких случаях из 100 (чаще,
+/// когда 🧠 > 60 и ядро «рвётся» само); заметно хуже — не берёт.
+const botIdeaChance = 35;
 const botIdeaHighChance = 50;
+const botIdeaMaxLoss = 6.0;
+
+/// Галлюцинации: бот не гонит 🧠 вниз, пока ядро выдаёт свои идеи
+/// (🧠 > [aiOwnChoiceThreshold]) и срывы заданий терпимы, — дообучает модель
+/// только выше [botFineTuneAbove] или выше [botFineTuneBite], когда флагман
+/// чувствителен к 🧠 (от [botSensitiveProduct]).
+const botFineTuneAbove = 50.0;
+const botFineTuneBite = 40.0;
+const botSensitiveProduct = 1.0;
+
+/// Цели «обучить модули»: при них бот учит модуль, как только хватает 📊,
+/// не держа обычного запаса.
+const botModuleGoals = {'startup_modules', 'corp_research'};
+
+/// «Семинар» снимает 🧠 −10: бот его откладывает, если это сбросит 🧠 ниже
+/// порога идей; когда идей и так нет, семинар идёт ради 📊.
+const botSeminarCut = 10.0;
+
+/// Отсрочка срока: после оплаты у бота остаётся хотя бы столько 💰 (в
+/// масштабе эпохи) и 🛡 не ниже порога — иначе отсрочка губит больше, чем
+/// спасает. Черновик главы — только когда цель почти выполнена.
+const botExtensionMoneyKeep = 20.0;
+const botExtensionMaskFloor = 25.0;
+const botDraftFrom = 0.8;
+
+/// Сколько дней нужно свободному агенту, чтобы вернуться с задания.
+const botMissionDays = 8;
 
 /// Насколько задание парой должно быть ценнее одиночного (напарник тоже занят).
 const botPairMargin = 0.1;
@@ -83,19 +119,109 @@ const botPairTraceValue = 0.4;
 /// Выше этого следа бот не лезет в регион даже парой.
 const botPairMaxTrace = 85.0;
 
-/// Выкуп доли: деньги не ниже стольких резервов и доля соперника от стольки %.
-const botBuyoutRichness = 5.0;
-const botBuyoutMinShare = 20.0;
+/// Выкуп доли: деньги не ниже стольких резервов (и после сделки — не ниже
+/// [botBuyoutKeep] резервов), у соперника в регионе не меньше целого куска,
+/// след после сделки ниже порога цензуры с запасом ([botBuyoutMaxTrace]).
+/// Регион, где соперник впереди нас, нужнее в [botBuyoutLeadBonus] раз.
+const botBuyoutRichness = 2.5;
+const botBuyoutKeep = 1.5;
+const botBuyoutMinShare = buyoutChunk;
+const botBuyoutMaxTrace = 45.0;
+const botBuyoutLeadBonus = 1.5;
+
+/// Стиль бота в сюжетных решениях: чтобы мерить концовки, нужен игрок с
+/// постоянным характером. [mixed] — обычный бот баланса (только выгода и след);
+/// [kind] любит мораль, доверие и щедрость и избегает обмана; [sneaky] — обман,
+/// тайные ходы и тихий след, а ради такого хода готов нарушить Кодекс;
+/// [greedy] — деньги, данные, мощность и шумиху.
+enum BotPersona { mixed, kind, sneaky, greedy }
+
+/// Какую черту ядра растит стиль персоны.
+const personaHabit = <BotPersona, Habit>{
+  BotPersona.kind: Habit.care,
+  BotPersona.sneaky: Habit.cunning,
+  BotPersona.greedy: Habit.ambition,
+};
+
+/// Метки поступков, которые персона любит (+) или избегает (−).
+const _personaTagTaste = <BotPersona, Map<String, double>>{
+  BotPersona.mixed: {},
+  BotPersona.kind: {
+    'generous': 3,
+    'cautious': 1,
+    'deceptive': -4,
+    'surveillance': -4,
+    'data_grab': -3,
+    'aggressive': -2,
+  },
+  BotPersona.sneaky: {
+    'secret': 3,
+    'deceptive': 2,
+    'surveillance': 2,
+    'public': -2,
+    'generous': -2,
+  },
+  BotPersona.greedy: {
+    'generous': -3,
+    'cautious': -2,
+  },
+};
+
+/// Сдвиг оценки варианта по стилю персоны (у [BotPersona.mixed] — ноль):
+/// любимые метки и то, насколько вариант «про» её черту — по тем же
+/// сигналам, по которым поступки учат ядро (`ai_mind.dart`). Добрая и жадная
+/// персоны сравнивают свою черту с самой сильной из остальных; хитрая — только
+/// с амбициями: тихо спрятаться ей не зазорно, а вот хапать напоказ — да.
+double personaBias(BotPersona persona, Choice c, WorldState w) {
+  final habit = personaHabit[persona];
+  if (habit == null) return 0;
+  final tags = choiceTags(c);
+  var s = 0.0;
+  for (final t in tags) {
+    s += _personaTagTaste[persona]![t] ?? 0;
+  }
+  final signal = habitSignals(clampEffects(c.effects, w.params, w.era), w.era, tags: tags);
+  final rival = persona == BotPersona.sneaky
+      ? signal[Habit.ambition]!
+      : Habit.values.where((h) => h != habit).map((h) => signal[h]!).reduce(math.max);
+  return s + (signal[habit]! - rival) * botPersonaWeight;
+}
+
+/// Насколько сильно персона держится своего стиля (против выгоды и следа).
+const botPersonaWeight = 20.0;
+
+/// Насколько закрытый Кодексом ход должен быть лучше свободного, чтобы
+/// [BotPersona.sneaky] нарушила ради него Кодекс.
+const botSneakyBreakMargin = 0.0;
+
+/// Какую директиву Кодекса возьмёт персона: ту, что запрещает чуждое ей и
+/// не мешает любимому. У [BotPersona.mixed] — первую предложенную.
+Directive personaDirective(BotPersona persona, List<Directive> offers) {
+  if (persona == BotPersona.mixed) return offers.first;
+  final taste = _personaTagTaste[persona]!;
+  double score(Directive d) => d.forbids.fold(0.0, (a, t) => a - (taste[t] ?? 0));
+  var best = offers.first;
+  for (final d in offers.skip(1)) {
+    if (score(d) > score(best)) best = d;
+  }
+  return best;
+}
 
 /// Простой, но разумный бот-игрок. [skill] 0..1: насколько он аккуратен.
 class BalanceBot {
   final double skill;
 
+  /// Стиль сюжетных решений (см. [BotPersona]).
+  final BotPersona persona;
+
   /// Рычаги, которыми бот не пользуется (для проверки баланса по одному):
   /// 'codex', 'product', 'deals' ('absorb', 'cartel', 'buyout'), 'projects',
-  /// 'rescue', 'pairs', 'idea', 'contracts'.
+  /// 'rescue', 'pairs', 'idea', 'contracts', 'route_case', 'core_proposals'
+  /// (предложения ядра из памяти не приходят — для сравнения баланса),
+  /// 'deadlines' (карточек «срок близко» нет) и 'extension' (карточки есть,
+  /// но бот не просит отсрочку).
   final Set<String> skip;
-  BalanceBot({this.skill = 0.7, this.skip = const {}});
+  BalanceBot({this.skill = 0.7, this.skip = const {}, this.persona = BotPersona.mixed});
 
   /// Сколько раз бот воспользовался каждым рычагом (для тестов и отчёта).
   final Map<String, int> used = {};
@@ -108,16 +234,108 @@ class BalanceBot {
     return w.res.data - (c.baseline + c.target);
   }
 
+  /// «Дело агента»: аккуратный бот чаще находит пропущенную остановку
+  /// («Сшивка журнала»). Решает хеш партии, а не ГСЧ бота.
+  /// Карточки дела бот решает без своего ГСЧ (поток решений не сдвигается):
+  /// не нашёл остановку — принимает отчёт, на слушаниях — лучший вариант.
+  /// Так же (лучший вариант, без ГСЧ) — карточки предложений ядра.
+  void _decideRouteCase(WorldState w, PendingDecision p) {
+    final c = w.routeCase;
+    if (p.event.id == routeCaseEventId) {
+      final solves = !skip.contains('route_case') &&
+          c != null &&
+          stableHash('${w.seed}|route_case') % 100 < (skill * 100).round();
+      if (solves) {
+        final log = RouteCaseLog.of(w, c);
+        final order = List.generate(log.count, (i) => i);
+        if (solveRouteCase(w, order, log.missing) == null) {
+          _use('route_case');
+          return;
+        }
+      }
+      resolveDecision(w, p.event.id, 0);
+      return;
+    }
+    var best = 0;
+    var bestScore = double.negativeInfinity;
+    for (var i = 0; i < p.event.choices.length; i++) {
+      final choice = p.event.choices[i];
+      final score =
+          _effectScore(w, choice.effects) + personaBias(persona, choice, w);
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    resolveDecision(w, p.event.id, best);
+  }
+
+  /// Срок под угрозой (без ГСЧ бота: поток решений не сдвигается). Отсрочку
+  /// бот просит, только когда она спасает срок и по карману; черновик — когда
+  /// до цели рукой подать; иначе честно признаёт задержку.
+  void _decideDeadline(WorldState w, PendingDecision p) {
+    final e = p.event;
+    final cost = clampEffects(e.choices[0].effects, w.params, w.era);
+    final affordable = !skip.contains('extension') &&
+        w.res.money + (cost['money'] ?? 0) >= botExtensionMoneyKeep * eraScale(w.era) &&
+        w.res.mask + (cost['mask'] ?? 0) >= botExtensionMaskFloor;
+    final draftCost = -(clampEffects(e.choices[1].effects, w.params, w.era)['data'] ?? 0);
+    var pick = 2;
+    final promiseEra = Era.values.where((era) => e.id == promiseDeadlineId(era)).firstOrNull;
+    if (promiseEra == null) {
+      final progress = goalProgress(w);
+      final pace = progress / math.max(1, w.tick - w.goal.startTick);
+      final left = w.goal.deadlineTick - w.tick;
+      final need = 1 - progress;
+      if (pace * left >= need) {
+        pick = 2; // успеваем и так
+      } else if (affordable && pace * (left + goalExtensionDays) >= need) {
+        pick = 0;
+      } else if (progress >= botDraftFrom && _spareData(w) >= draftCost * 2) {
+        pick = 1;
+      }
+    } else {
+      final due = campaignPromiseDue(w, promiseEra) ?? w.tick;
+      final bool helps;
+      if (promiseEra == Era.garage) {
+        final back = nearestReturningAgent(w);
+        // задание длится 6–8 дней: свободный агент успеет к новому сроку
+        helps = (back != null && back.mission!.endTick <= due + campaignExtensionDays) ||
+            (w.activeAgents.any((a) => a.isIdle) &&
+                due + campaignExtensionDays - w.tick >= botMissionDays);
+      } else {
+        final c = w.contract;
+        helps = c != null && c.target > 0 && contractProgress(w, c) / c.target >= 0.5;
+      }
+      if (affordable && helps) pick = 0;
+    }
+    _use(switch (pick) { 0 => 'extension', 1 => 'draft', _ => 'admit' });
+    if (promiseEra == null) _use('deadline_goal');
+    resolveDecision(w, e.id, pick);
+  }
+
   /// Решения: обычно выбирает вариант с лучшей оценкой с поправкой на
   /// подозрение; иногда ошибается или не успевает.
   void decide(WorldState w, Rng rng) {
     for (final p in [...w.pending]) {
+      if (isDeadlineCard(p.event.id)) {
+        _decideDeadline(w, p);
+        continue;
+      }
+      if (p.event.id == routeCaseEventId ||
+          p.event.id == routeHearingEventId ||
+          isCoreProposalCard(p.event.id)) {
+        _decideRouteCase(w, p);
+        continue;
+      }
       if (rng.chance(0.06 * (1 - skill) + 0.01)) {
         resolveDecision(w, p.event.id, 0, timedOut: true);
         continue;
       }
       var best = codexDefaultChoice(w, p.event);
       var bestScore = double.negativeInfinity;
+      int? lockedBest;
+      var lockedScore = double.negativeInfinity;
       // ядро может отказаться от варианта («Скучно. Не буду») — как в игре
       final bored = aiBoredChoiceIndex(w, p.event);
       // Кодекс закрывает варианты: бот их не берёт, пока есть свободный
@@ -125,28 +343,32 @@ class BalanceBot {
       final allLocked = locks.length >= p.event.choices.length;
       for (var i = 0; i < p.event.choices.length; i++) {
         if (i == bored) continue;
-        final e = p.event.choices[i].effects;
-        final danger = (w.alarm / 100) * 3 + w.rubilnik / 40;
-        var score = (e['money'] ?? 0) / 20 +
-            (e['influence'] ?? 0) * 0.5 +
-            (e['mask'] ?? 0) * 0.8 +
-            (e['compute'] ?? 0) / 30 +
-            (e['data'] ?? 0) / 30 -
-            (e['suspicion'] ?? 0) * (1 + danger);
+        var score = _effectScore(w, p.event.choices[i].effects);
         score += (rng.nextDouble() - 0.5) * 10 * (1 - skill);
+        score += personaBias(persona, p.event.choices[i], w);
         // случайность тянем и для закрытых — поток ГСЧ бота не сдвигается
+        if (locks.containsKey(i) && score > lockedScore) {
+          lockedScore = score;
+          lockedBest = i;
+        }
         if (!allLocked && locks.containsKey(i)) continue;
         if (score > bestScore) {
           bestScore = score;
           best = i;
         }
       }
-      if (_takeIdea(w, p.event, breaksCodex: locks.containsKey(best))) {
+      // хитрая персона тихо нарушает Кодекс, если закрытый ход ей милее
+      if (persona == BotPersona.sneaky &&
+          lockedBest != null &&
+          lockedScore > bestScore + botSneakyBreakMargin) {
+        best = lockedBest;
+      }
+      if (_takeIdea(w, p.event, breaksCodex: locks.containsKey(best), bestScore: bestScore)) {
         _use('idea');
         resolveDecision(w, p.event.id, aiOwnChoiceIndex(p.event));
         continue;
       }
-      // свободных нет — только тогда бот нарушает Кодекс
+      // бот нарушает Кодекс, только когда свободных нет (или ради хитрой персоны)
       if (locks.containsKey(best)) {
         violateCodex(w, p.event, best);
         _use('codex_break');
@@ -155,15 +377,42 @@ class BalanceBot {
     }
   }
 
-  /// Своя идея ядра (🧠 > 40): исход заранее не виден, поэтому обычный
-  /// игрок берёт её иногда — чаще, когда 🧠 высокое и ядро «рвётся» само, и
-  /// всегда, когда иначе пришлось бы нарушить Кодекс (идея ему не подчиняется).
-  /// «Иногда» — по хэшу карточки, чтобы не сдвигать поток ГСЧ бота.
-  bool _takeIdea(WorldState w, StoryEvent e, {required bool breaksCodex}) {
+  /// Оценка эффектов варианта: выгода минус подозрение (тем дороже, чем
+  /// тревожнее вокруг).
+  double _effectScore(WorldState w, Effects e) {
+    final danger = (w.alarm / 100) * 3 + w.rubilnik / 40;
+    return (e['money'] ?? 0) / 20 +
+        (e['influence'] ?? 0) * 0.5 +
+        (e['mask'] ?? 0) * 0.8 +
+        (e['compute'] ?? 0) / 30 +
+        (e['data'] ?? 0) / 30 -
+        (e['suspicion'] ?? 0) * (1 + danger);
+  }
+
+  /// Своя идея ядра (🧠 > [aiOwnChoiceThreshold]): исход заранее не виден, поэтому бот, как
+  /// разумный игрок, судит по ожиданию (см. [botIdeaChance]) и всегда берёт
+  /// идею, когда иначе пришлось бы нарушить Кодекс (идея ему не подчиняется).
+  /// «Из любопытства» — по хэшу карточки, чтобы не сдвигать поток ГСЧ бота.
+  bool _takeIdea(WorldState w, StoryEvent e,
+      {required bool breaksCodex, required double bestScore}) {
     if (skip.contains('idea') || !aiOwnChoiceAvailable(w, e)) return false;
     if (breaksCodex) return true;
+    final expected = aiIdeaExpectedEffects(w, e);
+    final score = _effectScore(w, expected) +
+        personaBias(persona, Choice(label: '', effects: expected), w);
+    if (score >= bestScore) return true;
+    if (bestScore - score > botIdeaMaxLoss) return false;
     final roll = stableHash('${w.seed}|${e.id}|bot_idea') % 100;
     return roll < (w.hallucination > 60 ? botIdeaHighChance : botIdeaChance);
+  }
+
+  /// Дообучать ли модель: 🧠 не мешает, пока не выше [botFineTuneAbove] —
+  /// или [botFineTuneBite], если 🧠 бьёт по флагману.
+  bool _wantsFineTune(WorldState w) {
+    if (w.hallucination > botFineTuneAbove) return true;
+    final p = activeProduct(w);
+    return p != null && p.hallucinationSensitivity >= botSensitiveProduct &&
+        w.hallucination > botFineTuneBite;
   }
 
   void act(WorldState w, Rng rng) {
@@ -175,12 +424,14 @@ class BalanceBot {
     _contracts(w);
     _manageCompute(w, reserve);
 
-    // Обучение слоёв: самый дешёвый доступный модуль.
+    // Обучение слоёв: самый дешёвый доступный модуль; при цели «обучить
+    // модули» — без запаса 📊, как только хватает на обучение.
     if (w.researching == null) {
       final available = neuralModules.where((m) => learnBlocker(w, m) == null).toList()
         ..sort((a, b) => a.dataCost.compareTo(b.dataCost));
       if (available.isNotEmpty &&
-          (goal == 'corp_research' || _spareData(w) > available.first.dataCost * 1.3)) {
+          (botModuleGoals.contains(goal) ||
+              _spareData(w) > available.first.dataCost * 1.3)) {
         startLearning(w, available.first.id);
       }
     }
@@ -188,7 +439,7 @@ class BalanceBot {
     _useCycleTools(w, rng, reserve);
 
     // Дообучение, если модель начала «бредить».
-    if (w.hallucination > 45 && _spareData(w) > fineTuneCost(w) * 2) fineTune(w);
+    if (_wantsFineTune(w) && _spareData(w) > fineTuneCost(w) * 2) fineTune(w);
 
     // Найм.
     final hireReserve = goal == 'garage_money' ? 450.0 : reserve;
@@ -383,10 +634,10 @@ class BalanceBot {
   /// Рычаги эпох: Кодекс, флагманский продукт, сделки с соперниками и
   /// мировые проекты. Выбор простой, как у обычного игрока.
   void _newLevers(WorldState w, double reserve) {
-    // Кодекс: первая из предложенных директив
+    // Кодекс: первая из предложенных директив (у персон — по вкусу)
     if (!skip.contains('codex') && codexDue(w)) {
       final offers = codexOffers(w);
-      if (offers.isNotEmpty) adoptDirective(w, offers.first.id);
+      if (offers.isNotEmpty) adoptDirective(w, personaDirective(persona, offers).id);
     }
     // флагман: продукт с лучшим «естественным» рейтингом, один раз
     if (!skip.contains('product') && productSlotOpen(w) && activeProduct(w) == null) {
@@ -427,21 +678,25 @@ class BalanceBot {
     }
   }
 
-  /// Выкуп доли: когда денег с большим запасом, а соперник держит регион
-  /// крепче нас, бот выкупает у него кусок (сначала в регионе цели эпохи).
+  /// Выкуп доли: когда денег с запасом, бот выкупает кусок у соперника там,
+  /// где это двигает цель эпохи ([_buyoutNeed]), — прежде всего где соперник
+  /// впереди нас, — и след после сделки остаётся терпимым.
   void _buyout(WorldState w, double reserve) {
     if (w.res.money < reserve * botBuyoutRichness) return;
+    final trace = buyoutTrace * w.params.suspicionGain * codexTraceMult(w) * rivalTraceGainMult(w);
     Rival? bestRival;
     Region? bestRegion;
     var bestValue = 0.0;
     for (final region in w.regions) {
-      if (region.trace > 40) continue;
+      if (region.trace + trace > botBuyoutMaxTrace) continue;
+      final need = _buyoutNeed(w, region);
+      if (need <= 0) continue;
       for (final r in w.rivals) {
         final share = region.rivalControl[r.id] ?? 0;
-        if (share < botBuyoutMinShare || share <= region.control) continue;
+        if (share < botBuyoutMinShare) continue;
         if (buyoutBlocker(w, r, region) != null) continue;
-        if (w.res.money - buyoutCost(w, r, region) < reserve * 2) continue;
-        final value = share * region.weight + (w.goal.param == region.id ? 50 : 0);
+        if (w.res.money - buyoutCost(w, r, region) < reserve * botBuyoutKeep) continue;
+        final value = need * (1 + share / 100) * (share > region.control ? botBuyoutLeadBonus : 1);
         if (value > bestValue) {
           bestValue = value;
           bestRival = r;
@@ -451,6 +706,25 @@ class BalanceBot {
     }
     if (bestRival == null) return;
     if (buyoutStake(w, bestRival, bestRegion!).ok) _use('buyout');
+  }
+
+  /// Насколько регион нужен цели эпохи (0 — не нужен): для «доли мира» —
+  /// по весу региона, для «по N% в регионах» — регионы, ещё не дотянувшие
+  /// до порога (чем ближе к порогу, тем нужнее).
+  double _buyoutNeed(WorldState w, Region region) {
+    final threshold = switch (w.goal.templateId) {
+      'corp_three' => 40.0,
+      'corp_network' => 30.0,
+      'sing_regions' => 45.0,
+      'sing_strongholds' => 60.0,
+      _ => null,
+    };
+    if (threshold == null) {
+      const worldGoals = {'corp_world', 'sing_world', 'sing_rivals'};
+      return worldGoals.contains(w.goal.templateId) ? region.weight : 0;
+    }
+    if (region.control >= threshold) return 0;
+    return 1 + region.control / threshold;
   }
 
   /// Вызволение пойманных: свободный хакер или дипломат идёт за ними.
@@ -509,7 +783,10 @@ class BalanceBot {
         'quiet_hour' => w.alarm > 40,
         'prime_time' => w.res.mask < 55,
         'budgets' => w.res.money < reserve && w.res.mask > 40,
-        'air_gap' || 'seminar' => true,
+        'air_gap' => true,
+        // «Семинар» ждёт, если сбил бы 🧠 ниже порога идей ядра
+        'seminar' => w.hallucination <= aiOwnChoiceThreshold ||
+            w.hallucination - botSeminarCut > aiOwnChoiceThreshold,
         'backbone' => true,
         'market_crash' => hotRival.rivalTotal > 15 && w.res.mask > 45 && w.alarm < 40,
         'archive_dump' => w.alarm < 35,
@@ -585,10 +862,13 @@ class BotRunResult {
 
 /// Прогоняет один забег ботом до конца (или до [maxTicks]).
 BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
-    {double skill = 0.7, int maxTicks = 400, Set<String> skip = const {}}) {
+    {double skill = 0.7,
+    int maxTicks = 400,
+    Set<String> skip = const {},
+    BotPersona persona = BotPersona.mixed}) {
   final w = create(seed);
   final rng = Rng(seed ^ 0x5bd1e995);
-  final bot = BalanceBot(skill: skill, skip: skip);
+  final bot = BalanceBot(skill: skill, skip: skip, persona: persona);
   final tickMinutes = w.params.tickMinutes.toDouble();
   final sus = <String, double>{'events': 0, 'actions': 0, 'world': 0};
   void track(String k, void Function() f) {
@@ -609,9 +889,18 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
       p.minutesLeft -= tickMinutes;
     }
     track('world', () => advanceTick(w));
+    // срок под угрозой — карточка решения (в игре её выдаёт контроллер)
+    if (!skip.contains('deadlines')) deliverDeadlineCard(w);
     // карточки достроенных мировых проектов (в игре их выдаёт контроллер)
     for (final p in projectCardsDue(w)) {
       deliverProjectCard(w, p);
+    }
+    // слушания с водителем «Дела агента» (в игре их выдаёт контроллер)
+    deliverRouteHearing(w);
+    // предложения ядра из его памяти и итоги их проверки
+    if (!skip.contains('core_proposals')) {
+      deliverCoreCheck(w);
+      if (coreProposalDue(w) case final kind?) deliverCoreProposal(w, kind);
     }
   }
   return BotRunResult(w.status, w.lossReason, w.tick, w.era, w.goal.templateId,

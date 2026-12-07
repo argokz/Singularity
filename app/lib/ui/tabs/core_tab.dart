@@ -73,6 +73,20 @@ class CoreTab extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ],
+                // ответы на вопросы эпох: что именно вы пообещали героям
+                if (w.promises.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('ВАШИ ОБЕЩАНИЯ', style: Manga.label),
+                  for (final MapEntry(key: id, value: said)
+                      in w.promises.entries) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '🤝 $said',
+                      key: ValueKey('core-promise-$id'),
+                      style: const TextStyle(fontSize: 14, height: 1.3),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -158,6 +172,10 @@ class CoreTab extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _HabitsPanel(w: w),
+        if (w.memories.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _MemoryPanel(w: w),
+        ],
         const SizedBox(height: 16),
         _ComputePanel(w: w),
         const SizedBox(height: 16),
@@ -170,6 +188,41 @@ class CoreTab extends StatelessWidget {
   static const _statHelp =
       'Логика — учёные · Креатив — маркетинг и блогеры · '
       'Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее';
+}
+
+/// Память ядра: последние факты, которые ядро записало само (на них оно
+/// ссылается в своих предложениях — «Почему?»).
+class _MemoryPanel extends StatelessWidget {
+  final WorldState w;
+  const _MemoryPanel({required this.w});
+
+  static const _shown = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = w.memories.reversed.take(_shown).toList();
+    return MangaPanel(
+      key: const ValueKey('core-memory'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ПАМЯТЬ ЯДРА', style: Manga.label),
+          const SizedBox(height: 4),
+          const Text(
+            'Ядро записывает ключевые факты партии и ссылается на них.',
+            style: TextStyle(fontSize: 12, color: Manga.muted),
+          ),
+          for (final m in last) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${m.pinned ? '📌 ' : ''}День ${m.tick}: ${m.text}',
+              style: const TextStyle(fontSize: 13, height: 1.3),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Характер ядра: привычки, которые складываются из решений игрока.
@@ -218,9 +271,11 @@ class _HabitsPanel extends StatelessWidget {
               ),
             ),
           Text(
-            top == null
-                ? 'Характер ещё не сложился: он растёт из ваших решений в событиях.'
-                : 'Ядро складывается из ваших решений. Сейчас в нём больше всего: ${habitTitles[top]!.toLowerCase()}.',
+            top != null
+                ? 'Ядро складывается из ваших решений и дел агентов. Сейчас в нём больше всего: ${habitTitles[top]!.toLowerCase()}.'
+                : habitsGrown(w)
+                    ? 'Характер в равновесии: ни одна черта не перевешивает. Черты — доли одного характера: когда растёт одна, другие понемногу уступают.'
+                    : 'Характер ещё не сложился: он растёт из ваших решений в событиях.',
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],

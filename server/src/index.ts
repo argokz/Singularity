@@ -17,9 +17,16 @@ const ipLimiter = new RateLimiter({ perMinute: config.ratePerMinute * 3, perDay:
 
 // Голос ИИ — только при ключе OpenRouter; лимит строже: озвучка платная.
 const voice = config.openRouterKey
-  ? new Voice({ apiKey: config.openRouterKey, cacheDir: config.voiceCacheDir })
+  ? new Voice({
+      apiKey: config.openRouterKey,
+      cacheDir: config.voiceCacheDir,
+      cacheMaxFiles: config.voiceCacheMaxFiles,
+      cacheMaxBytes: config.voiceCacheMaxBytes,
+    })
   : undefined;
-const voiceLimiter = new RateLimiter({ perMinute: 6, perDay: config.voicePerDay });
+voice?.startCacheJanitor();
+const voiceLimiter = new RateLimiter({ perMinute: config.voicePerMinute, perDay: config.voicePerDay });
+const voiceIpLimiter = new RateLimiter({ perMinute: config.voiceIpPerMinute, perDay: config.voiceIpPerDay });
 
 const app = buildApp({
   claude,
@@ -28,6 +35,8 @@ const app = buildApp({
   ipLimiter,
   voice,
   voiceLimiter,
+  voiceIpLimiter,
+  trustProxy: config.trustProxy,
   timeoutMs: config.timeoutMs,
   model: config.model,
   logLevel: config.logLevel,
@@ -39,6 +48,7 @@ const stopNews = config.newsAutoRefresh
 
 const shutdown = async () => {
   stopNews();
+  voice?.stopCacheJanitor();
   await app.close();
   store.close();
   process.exit(0);

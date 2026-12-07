@@ -218,6 +218,29 @@ const coreStatTitles = {
 /// игрока в сюжетных событиях (см. `sim/ai_mind.dart`), 0..100 каждая.
 enum Habit { cunning, care, ambition }
 
+/// Общий запас характера: сумма трёх привычек не больше этого (привычки —
+/// доли характера, а не независимые счётчики; см. `sim/ai_mind.dart`).
+const habitBudget = 120.0;
+
+/// Привычки из сохранения: 0..100 и в пределах [habitBudget]. В мирах до
+/// «долей характера» привычки обычно упирались в 100 все вместе, а различал
+/// их рост без потолка (`habitDrive`): берём его у «упёршихся» и сжимаем всё
+/// в общий запас — главная черта остаётся главной.
+Map<Habit, double> habitsFromJson(Object? habits, Object? legacyDrive) {
+  final out = <Habit, double>{};
+  for (final h in Habit.values) {
+    final raw = habits is Map ? habits[h.name] : null;
+    var v = raw is num && raw.isFinite ? raw.toDouble() : 0.0;
+    v = clampD(v, 0, 100);
+    final drive = legacyDrive is Map ? legacyDrive[h.name] : null;
+    if (v >= 99.5 && drive is num && drive.isFinite && drive > v) v = drive.toDouble().clamp(0.0, 1000.0);
+    out[h] = v;
+  }
+  final sum = out.values.fold(0.0, (a, b) => a + b);
+  final k = sum > habitBudget ? habitBudget / sum : 1.0;
+  return {for (final h in Habit.values) h: clampD(out[h]! * k, 0, 100)};
+}
+
 const habitTitles = {
   Habit.cunning: 'Хитрость',
   Habit.care: 'Забота',
@@ -509,6 +532,214 @@ class Rescue {
         agentId: _s(j['agentId']),
         regionId: _s(j['regionId']),
         untilTick: _i(j['untilTick']),
+      );
+}
+
+/// Как закончилось «дело агента» про две ведомости ночного рейса
+/// (см. `activities/route_case.dart`): ещё открыто, журнал сшит и
+/// остановка найдена, или отчёт приняли как есть.
+enum RouteCaseStatus { open, found, accepted }
+
+/// Чем кончились слушания с водителем: ещё не было, остановку вернули
+/// или отчёт оставили.
+enum RouteHearing { none, restored, kept }
+
+/// «Дело агента»: первый нанятый агент вернулся с первого удачного задания
+/// с двумя несовпадающими ведомостями. Итог дела помнит ядро.
+class RouteCase {
+  final String agentId;
+
+  /// Имя и род агента на момент дела (агент может потом уйти).
+  final String agentName;
+  final Gender agentGender;
+  final int openedTick;
+
+  /// Сложность «Сшивки журнала» (0..1: 4 или 5 полос).
+  final int hardness;
+
+  /// Остановка, которой нет в отчёте диспетчера.
+  final String missingStop;
+
+  RouteCaseStatus status;
+  int resolvedTick;
+
+  /// Водитель вечернего рейса (если отчёт приняли как есть) и день слушаний.
+  String driverName;
+  Gender driverGender;
+  int hearingTick;
+  bool hearingDelivered;
+  RouteHearing hearing;
+
+  RouteCase({
+    required this.agentId,
+    required this.agentName,
+    this.agentGender = Gender.m,
+    required this.openedTick,
+    this.hardness = 0,
+    this.missingStop = '',
+    this.status = RouteCaseStatus.open,
+    this.resolvedTick = 0,
+    this.driverName = '',
+    this.driverGender = Gender.m,
+    this.hearingTick = 0,
+    this.hearingDelivered = false,
+    this.hearing = RouteHearing.none,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'agentId': agentId,
+        'agentName': agentName,
+        'agentGender': agentGender.name,
+        'openedTick': openedTick,
+        'hardness': hardness,
+        'missingStop': missingStop,
+        'status': status.name,
+        'resolvedTick': resolvedTick,
+        if (driverName.isNotEmpty) 'driverName': driverName,
+        if (driverName.isNotEmpty) 'driverGender': driverGender.name,
+        if (hearingTick > 0) 'hearingTick': hearingTick,
+        if (hearingDelivered) 'hearingDelivered': true,
+        if (hearing != RouteHearing.none) 'hearing': hearing.name,
+      };
+
+  factory RouteCase.fromJson(Map<String, dynamic> j) => RouteCase(
+        agentId: _s(j['agentId']),
+        agentName: _s(j['agentName']),
+        agentGender: _enum(Gender.values, j['agentGender'], Gender.m),
+        openedTick: _i(j['openedTick']),
+        hardness: clampI(_i(j['hardness']), 0, 1),
+        missingStop: _s(j['missingStop']),
+        status: _enum(RouteCaseStatus.values, j['status'], RouteCaseStatus.open),
+        resolvedTick: _i(j['resolvedTick']),
+        driverName: _s(j['driverName']),
+        driverGender: _enum(Gender.values, j['driverGender'], Gender.m),
+        hearingTick: _i(j['hearingTick']),
+        hearingDelivered: j['hearingDelivered'] == true,
+        hearing: _enum(RouteHearing.values, j['hearing'], RouteHearing.none),
+      );
+}
+
+/// Городской маршрут, открытый ядром: навсегда рисуется на карте у своего
+/// региона.
+class CityRoute {
+  final String regionId;
+  final String title;
+  final int sinceTick;
+
+  CityRoute({required this.regionId, required this.title, required this.sinceTick});
+
+  Map<String, dynamic> toJson() =>
+      {'regionId': regionId, 'title': title, 'sinceTick': sinceTick};
+
+  factory CityRoute.fromJson(Map<String, dynamic> j) => CityRoute(
+        regionId: _s(j['regionId']),
+        title: _s(j['title']),
+        sinceTick: _i(j['sinceTick']),
+      );
+}
+
+/// Что за факт запомнило ядро: обещание кампании, итог дела агента,
+/// решённая головоломка, Кодекс, крупное решение или итог предложения ядра.
+enum MemoryKind { promise, agent, puzzle, codex, decision, proposal }
+
+/// Проверяемая память ядра (см. `sim/core_memory.dart`): один факт партии
+/// с днём, видом, текстом от лица ядра и метками ([refs]) — по ним ядро
+/// находит факты для своих предложений. Закреплённые ([pinned]) факты не
+/// вытесняются новыми.
+class CoreMemory {
+  final int tick;
+  final MemoryKind kind;
+  final String text;
+  final List<String> refs;
+  bool pinned;
+
+  CoreMemory({
+    required this.tick,
+    required this.kind,
+    required this.text,
+    this.refs = const [],
+    this.pinned = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'tick': tick,
+        'kind': kind.name,
+        'text': text,
+        if (refs.isNotEmpty) 'refs': refs,
+        if (pinned) 'pinned': true,
+      };
+
+  factory CoreMemory.fromJson(Map<String, dynamic> j) => CoreMemory(
+        tick: _i(j['tick']),
+        kind: _enum(MemoryKind.values, j['kind'], MemoryKind.decision),
+        text: _s(j['text']),
+        refs: (j['refs'] is List ? j['refs'] as List : const [])
+            .whereType<String>()
+            .toList(),
+        pinned: j['pinned'] == true,
+      );
+}
+
+/// Предложение ядра на основе его памяти (см. `sim/core_proposals.dart`).
+/// open — карточка ждёт решения; checking — идёт проверка; checked —
+/// карточка с итогом проверки ждёт решения; accepted — сделали, как
+/// предлагало ядро; overruled — игрок отменил предложение под свою
+/// ответственность; dropped — проверка не подтвердила, и от него отказались.
+enum ProposalStatus { open, checking, checked, accepted, overruled, dropped }
+
+/// Чем кончилась проверка предложения: ещё не было, подтвердила, опровергла.
+enum ProposalCheck { none, confirmed, refuted }
+
+class CoreProposal {
+  /// Вид предложения (имя `CoreProposalKind`).
+  final String kind;
+  final int tick;
+
+  /// Факты памяти, на которые ядро сослалось (копии на день предложения:
+  /// «Почему?» цитирует их буква в букву, даже если память потом сменилась).
+  final List<CoreMemory> facts;
+  ProposalStatus status;
+  ProposalCheck check;
+  int checkTick;
+  int resolvedTick;
+
+  CoreProposal({
+    required this.kind,
+    required this.tick,
+    required this.facts,
+    this.status = ProposalStatus.open,
+    this.check = ProposalCheck.none,
+    this.checkTick = 0,
+    this.resolvedTick = 0,
+  });
+
+  bool get settled =>
+      status == ProposalStatus.accepted ||
+      status == ProposalStatus.overruled ||
+      status == ProposalStatus.dropped;
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind,
+        'tick': tick,
+        'facts': facts.map((f) => f.toJson()).toList(),
+        'status': status.name,
+        if (check != ProposalCheck.none) 'check': check.name,
+        if (checkTick > 0) 'checkTick': checkTick,
+        if (resolvedTick > 0) 'resolvedTick': resolvedTick,
+      };
+
+  factory CoreProposal.fromJson(Map<String, dynamic> j) => CoreProposal(
+        kind: _s(j['kind']),
+        tick: _i(j['tick']),
+        facts: (j['facts'] is List ? j['facts'] as List : const [])
+            .whereType<Map>()
+            .map((e) => CoreMemory.fromJson(e.cast<String, dynamic>()))
+            .where((m) => m.text.isNotEmpty)
+            .toList(),
+        status: _enum(ProposalStatus.values, j['status'], ProposalStatus.open),
+        check: _enum(ProposalCheck.values, j['check'], ProposalCheck.none),
+        checkTick: _i(j['checkTick']),
+        resolvedTick: _i(j['resolvedTick']),
       );
 }
 
@@ -836,6 +1067,15 @@ class Choice {
   /// тогда игра выводит метки из эффектов.
   final List<String>? tags;
 
+  /// Цена простыми словами (вопросы кампании): что игрок отдаёт, что
+  /// получает и что обещает. Пусто — цену выведет игра из эффектов.
+  final String gives;
+  final String gets;
+
+  /// Что игрок обещает — продолжение фразы «Вы пообещали …» («Динаре, что
+  /// …»). После выбора фраза запоминается в [WorldState.promises].
+  final String promise;
+
   Choice({
     required this.label,
     required this.effects,
@@ -843,6 +1083,9 @@ class Choice {
     this.hiddenConsequence = '',
     this.delayedEffects = const {},
     this.tags,
+    this.gives = '',
+    this.gets = '',
+    this.promise = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -852,6 +1095,9 @@ class Choice {
         'hidden_consequence': hiddenConsequence,
         'delayed_effects': delayedEffects,
         if (tags != null) 'tags': tags,
+        if (gives.isNotEmpty) 'gives': gives,
+        if (gets.isNotEmpty) 'gets': gets,
+        if (promise.isNotEmpty) 'promise': promise,
       };
 
   factory Choice.fromJson(Map<String, dynamic> j) => Choice(
@@ -864,6 +1110,10 @@ class Choice {
         delayedEffects: _effects(j['delayed_effects']),
         // старые карточки и ответы без меток — null (метки выведет игра)
         tags: j['tags'] is List ? cleanChoiceTags(j['tags'] as List) : null,
+        // карточки до «Цены ответа» — без цены и обещания
+        gives: _s(j['gives']),
+        gets: _s(j['gets']),
+        promise: _s(j['promise']),
       );
 }
 
@@ -1183,14 +1433,9 @@ class WorldState {
   /// «Кодекс ИИ»: принятые директивы, эпоха (имя) → id директивы.
   final Map<String, String> codex;
 
-  /// Привычки ядра 0..100: из решений игрока складывается его характер.
+  /// Привычки ядра 0..100 (в сумме не больше [habitBudget]): из решений
+  /// игрока складывается его характер.
   final Map<Habit, double> habits;
-
-  /// Те же привычки без потолка 100 (тот же прирост и то же выцветание).
-  /// Привычки часто упираются в 100 вместе, а по этим значениям видно,
-  /// какая всё-таки сильнее: от них характер ядра в финале
-  /// (`content/endings.dart`).
-  final Map<Habit, double> habitDrive;
 
   /// Нарушения Кодекса: id директивы → сколько раз её нарушили, и id → тик
   /// последнего нарушения (от него считается пауза её сильной стороны).
@@ -1213,6 +1458,21 @@ class WorldState {
 
   /// Открытые операции «Вызволение» (см. `sim/rescue.dart`).
   final List<Rescue> rescues;
+
+  /// Обещания кампании по порядку: id вопроса эпохи → фраза
+  /// «Вы пообещали …» (см. `content/campaign.dart`).
+  final Map<String, String> promises;
+
+  /// «Дело агента» про две ведомости (null — ещё не открыто).
+  RouteCase? routeCase;
+
+  /// Маршруты, которые ядро открыло в городах (рисуются на карте).
+  final List<CityRoute> routes;
+
+  /// Проверяемая память ядра: факты партии по порядку (см.
+  /// `sim/core_memory.dart`), и предложения ядра, выросшие из неё.
+  final List<CoreMemory> memories;
+  final List<CoreProposal> proposals;
 
   static const saveVersion = 2;
 
@@ -1283,7 +1543,6 @@ class WorldState {
     List<Contact>? contacts,
     Map<String, String>? codex,
     Map<Habit, double>? habits,
-    Map<Habit, double>? habitDrive,
     Map<String, int>? codexBreaks,
     Map<String, int>? codexBrokenAt,
     this.product = '',
@@ -1293,11 +1552,19 @@ class WorldState {
     this.projectActive = '',
     this.projectProgress = 0,
     List<Rescue>? rescues,
+    Map<String, String>? promises,
+    this.routeCase,
+    List<CityRoute>? routes,
+    List<CoreMemory>? memories,
+    List<CoreProposal>? proposals,
   })  : rescues = rescues ?? [],
+        routes = routes ?? [],
+        memories = memories ?? [],
+        proposals = proposals ?? [],
+        promises = promises ?? {},
         projectStages = projectStages ?? {},
         contacts = contacts ?? [],
         habits = {for (final h in Habit.values) h: habits?[h] ?? 0},
-        habitDrive = {for (final h in Habit.values) h: habitDrive?[h] ?? habits?[h] ?? 0},
         codex = codex ?? {},
         codexBreaks = codexBreaks ?? {},
         codexBrokenAt = codexBrokenAt ?? {},
@@ -1446,7 +1713,6 @@ class WorldState {
         'contacts': contacts.map((c) => c.toJson()).toList(),
         'codex': codex,
         'habits': {for (final e in habits.entries) e.key.name: e.value},
-        'habitDrive': {for (final e in habitDrive.entries) e.key.name: e.value},
         if (codexBreaks.isNotEmpty) 'codexBreaks': codexBreaks,
         if (codexBrokenAt.isNotEmpty) 'codexBrokenAt': codexBrokenAt,
         if (product.isNotEmpty) 'product': product,
@@ -1456,6 +1722,11 @@ class WorldState {
         if (projectActive.isNotEmpty) 'projectActive': projectActive,
         if (projectActive.isNotEmpty) 'projectProgress': projectProgress,
         if (rescues.isNotEmpty) 'rescues': rescues.map((r) => r.toJson()).toList(),
+        if (promises.isNotEmpty) 'promises': promises,
+        if (routeCase != null) 'routeCase': routeCase!.toJson(),
+        if (routes.isNotEmpty) 'routes': routes.map((r) => r.toJson()).toList(),
+        if (memories.isNotEmpty) 'memories': memories.map((m) => m.toJson()).toList(),
+        if (proposals.isNotEmpty) 'proposals': proposals.map((p) => p.toJson()).toList(),
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -1552,20 +1823,9 @@ class WorldState {
         for (final e in ((j['codex'] as Map?) ?? const {}).entries)
           if (e.key is String && e.value is String) e.key as String: e.value as String,
       },
-      // миры до «Собственного мнения» — без привычек
-      habits: {
-        for (final h in Habit.values)
-          h: clampD(_d((j['habits'] as Map?)?[h.name]), 0, 100),
-      },
-      // миры до характера в финале — без «двигателя» привычек: берём сами
-      // привычки (конструктор подставит их вместо пропусков)
-      habitDrive: j['habitDrive'] is Map
-          ? {
-              for (final h in Habit.values)
-                if ((j['habitDrive'] as Map)[h.name] is num)
-                  h: _d((j['habitDrive'] as Map)[h.name]).clamp(0.0, 1000.0),
-            }
-          : null,
+      // миры до «Собственного мнения» — без привычек; до «долей характера» —
+      // с привычками у потолка и ростом без потолка (`habitDrive`)
+      habits: habitsFromJson(j['habits'], j['habitDrive']),
       // миры до «Цены нарушения» — Кодекс не нарушался
       codexBreaks: _intMap(j['codexBreaks']),
       codexBrokenAt: _intMap(j['codexBrokenAt']),
@@ -1582,6 +1842,29 @@ class WorldState {
       projectProgress: _d(j['projectProgress']),
       // миры до «Вызволения» — без открытых операций
       rescues: list('rescues').map(Rescue.fromJson).toList(),
+      // миры до «Цены ответа» — обещаний ещё не записывали
+      promises: {
+        for (final e in ((j['promises'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is String && (e.value as String).isNotEmpty)
+            e.key as String: e.value as String,
+      },
+      // миры до «Дела агента» — без дела и без городских маршрутов
+      routeCase: j['routeCase'] is Map
+          ? RouteCase.fromJson((j['routeCase'] as Map).cast<String, dynamic>())
+          : null,
+      routes: list('routes')
+          .map(CityRoute.fromJson)
+          .where((r) => r.regionId.isNotEmpty)
+          .toList(),
+      // миры до «Памяти ядра» — без памяти и без предложений ядра
+      memories: list('memories')
+          .map(CoreMemory.fromJson)
+          .where((m) => m.text.isNotEmpty)
+          .toList(),
+      proposals: list('proposals')
+          .map(CoreProposal.fromJson)
+          .where((p) => p.kind.isNotEmpty)
+          .toList(),
     );
   }
 }

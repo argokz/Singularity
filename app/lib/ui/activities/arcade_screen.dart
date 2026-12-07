@@ -126,11 +126,13 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
         ),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            // по бокам 12 dp: семь полос «Сшивки журнала» и поле 7×7
+            // «Сборки нейросети» на телефоне 360 dp — по 48 dp на палец
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
             child: _result != null
                 ? _ResultView(result: _result!, record: _record, accent: accent)
                 : !started
-                ? Column(
+                ? FillScroll(
                     children: [
                       const Spacer(),
                       if (widget.challenge)
@@ -171,7 +173,9 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
                   )
                 : Column(
                     children: [
-                      hud(context),
+                      // шапка плотная: крупный шрифт растёт в ней не выше
+                      // DenseText.maxScale, чтобы поле игры не сжималось
+                      DenseText(child: hud(context)),
                       const SizedBox(height: 8),
                       Expanded(child: playfield(context)),
                     ],

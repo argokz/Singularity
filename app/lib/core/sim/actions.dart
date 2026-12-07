@@ -1,3 +1,6 @@
+import '../activities/route_case.dart';
+import '../content/campaign.dart';
+import '../content/choice_tags.dart';
 import '../content/codex.dart';
 import '../content/world_content.dart';
 import '../content/contacts.dart';
@@ -9,6 +12,9 @@ import 'ai_mind.dart';
 import 'codex_rules.dart';
 import 'balance.dart';
 import 'compute.dart';
+import 'core_memory.dart';
+import 'core_proposals.dart';
+import 'deadline_cards.dart';
 import '../content/modules.dart';
 import 'missions.dart';
 import 'partners.dart';
@@ -294,10 +300,19 @@ ActionResult adoptDirective(WorldState w, String directiveId) {
   if (d == null || !codexOffers(w).any((o) => o.id == d.id)) {
     return const ActionResult.fail('Этой директивы нет среди предложенных');
   }
+  final goal = goalTemplate(w.goal.templateId);
+  final goalBefore = goal.describe(w, w.goal.param);
   w.codex[w.era.name] = d.id;
   w.flags['codex_${d.id}'] = w.tick;
   w.res.maskFloor = codexMaskFloor(w);
   w.addLog('Кодекс ИИ: директива «${d.title}» принята навсегда.', LogKind.decision);
+  rememberCodexAdopted(w, d);
+  // Цель главы подстраивается под запреты Кодекса (см. modulesGoalTarget):
+  // если планка опустилась, говорим об этом сразу.
+  final goalAfter = goal.describe(w, w.goal.param);
+  if (goalAfter != goalBefore) {
+    w.addLog('Кодекс изменил цель главы: $goalAfter.', LogKind.decision);
+  }
   if (d.forbidsAggressive) {
     final off = activeModulesOf(w).where((m) => m.aggressive).toList();
     for (final m in off) {
@@ -382,10 +397,23 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   final applied = clampEffects(choice.effects, w.params, w.era);
   applyEffects(w, applied);
   // привычки ядра: решение по таймауту ядро приняло само — след слабее
-  updateHabits(w, applied, weight: timedOut ? 0.5 : 1);
+  // карточка срока — о расписании, а не о характере: привычки не учит
+  if (!isDeadlineCard(event.id)) {
+    updateHabits(w, applied, weight: timedOut ? 0.5 : 1, tags: choiceTags(choice));
+  }
   for (final f in choice.setsFlags) {
     w.flags[f] = w.tick;
   }
+  // ответ на вопрос эпохи: обещание видно на вкладке «Ядро»
+  if (own == null) recordCampaignPromise(w, event, choice);
+  // «Дело агента»: принятый отчёт зовёт водителя, слушания меняют карту
+  recordRouteCaseDecision(w, event, choice);
+  // срок под угрозой: отсрочка, черновик или честное признание
+  recordDeadlineDecision(w, event, choice);
+  // предложения ядра: согласие, проверка или отмена под ответственность
+  recordCoreProposalDecision(w, event, choice);
+  // память ядра: обещания, крупные решения, решения по таймауту
+  rememberDecision(w, event, choice, timedOut: timedOut, ownIdea: own != null);
   if (choice.hiddenConsequence.isNotEmpty || choice.delayedEffects.isNotEmpty) {
     _withRng(w, (rng) {
       w.echoes.add(Echo(

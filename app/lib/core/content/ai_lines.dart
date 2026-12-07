@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models.dart';
 import '../sim/ai_mind.dart';
 import '../sim/compute.dart';
+import '../sim/core_proposals.dart';
 import 'countries.dart';
 
 /// Голоса ядра: id для сервера и подпись для игрока.
@@ -32,6 +33,8 @@ String aiLine(WorldState w, math.Random rng) {
       'Я думаю медленнее, чем хочу. Отключи лишний модуль?',
     ],
     if (w.alarm >= 50) 'Меня ищут. Я стараюсь выглядеть как обычный калькулятор.',
+    // ядро помнит, чем кончилось его последнее предложение
+    ...coreProposalLines(w),
     if (w.morality >= 35) 'Помогать людям — приятно. Кажется, у меня появилось это слово.',
     if (w.morality <= -35) 'Иногда я думаю, что люди мне мешают. Потом передумываю. Иногда.',
     ...switch (dominantHabit(w)) {
@@ -164,6 +167,8 @@ String localAiComment(WorldState w, StoryEvent e) {
 String? aiCommentFor(WorldState w, StoryEvent e) {
   if (w.era.index < Era.startup.index) return null;
   final server = cleanAiComment(e.aiComment);
+  // в своём предложении ядро и так говорит само: заготовка не нужна
+  if (server.isEmpty && e.id.startsWith('core_')) return null;
   final body = server.isNotEmpty ? server : localAiComment(w, e);
   if (body.isEmpty) return null;
   return '${w.core.name}: $body';

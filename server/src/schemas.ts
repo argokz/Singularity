@@ -119,6 +119,13 @@ const RunBase = {
 /** Характер ядра, сложившийся из решений игрока (см. app/lib/core/sim/ai_mind.dart). */
 export const AiHabit = z.enum(["cunning", "care", "ambition", "neutral"]).catch("neutral");
 
+/** Факт памяти ядра: день, вид и текст (см. app/lib/core/sim/core_memory.dart). */
+export const CoreMemoryFact = z.object({
+  tick: z.number().int().min(0).default(0),
+  kind: z.enum(["promise", "agent", "puzzle", "codex", "decision", "proposal"]).catch("decision"),
+  text: ShortText(220),
+});
+
 export const EventRequest = z.object({
   ...RunBase,
   tick: z.number().int().min(0).default(0),
@@ -149,6 +156,8 @@ export const EventRequest = z.object({
   cast_names: z.array(ShortText(60)).max(3).default([]),
   /** Главная привычка ядра — характер его реплики ai_comment. */
   ai_habit: AiHabit.default("neutral"),
+  /** Проверяемая память ядра: факты партии от его лица (необязательно, старые клиенты не шлют). */
+  memories: z.array(CoreMemoryFact).max(12).default([]),
 });
 export type EventRequest = z.infer<typeof EventRequest>;
 

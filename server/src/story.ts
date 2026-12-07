@@ -234,6 +234,8 @@ export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise
     cast: req.cast,
     cast_names: req.cast_names,
     ai_habit: req.ai_habit,
+    // память ядра — только если клиент её прислал
+    ...(req.memories.length ? { memories: req.memories } : {}),
     twist,
   };
   const ask = (avoid?: string) =>

@@ -121,13 +121,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
                 : !_started
                     ? _Rules(onStart: _start)
                     : Column(children: [
-                    Row(children: [
-                      Text('✔ $_correct', style: Manga.title(20, color: Manga.teal)),
-                      const SizedBox(width: 16),
-                      Text('✘ $_wrong', style: Manga.title(20, color: Manga.danger)),
-                      const Spacer(),
-                      Text('${(_left / 10).toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
-                    ]),
+                    HitMissBar(hits: _correct, misses: _wrong, secondsLeft: _left / 10),
                     const SizedBox(height: 8),
                     InkBar(_left / (_seconds * 10), color: Manga.acid),
                     Expanded(
@@ -155,9 +149,19 @@ class _DataSortScreenState extends State<DataSortScreen> {
                                             : _drag < -30
                                                 ? Manga.danger
                                                 : Manga.acid,
-                                        child: Center(
-                                          child: Text(_deck[_index].text,
-                                              textAlign: TextAlign.center, style: Manga.title(22)),
+                                        // крупный шрифт: текст карточки прокручивается внутри неё
+                                        child: FillScroll(
+                                          children: [
+                                            const Spacer(),
+                                            // куда летит карточка — словами, не только цветом тени
+                                            if (_drag.abs() > 30)
+                                              Text(_drag > 0 ? 'ОБУЧИТЬ →' : '← КОРЗИНА',
+                                                  style: Manga.title(16,
+                                                      color: _drag > 0 ? Manga.teal : Manga.danger)),
+                                            Text(_deck[_index].text,
+                                                textAlign: TextAlign.center, style: Manga.title(22)),
+                                            const Spacer(),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -198,7 +202,7 @@ class _Rules extends StatelessWidget {
   const _Rules({required this.onStart});
 
   @override
-  Widget build(BuildContext context) => Column(children: [
+  Widget build(BuildContext context) => FillScroll(children: [
         const Spacer(),
         Text('Как играть', style: Manga.title(24, color: Manga.acid)),
         const SizedBox(height: 14),

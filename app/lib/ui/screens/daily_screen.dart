@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/daily.dart';
+import '../../core/content/name_filter.dart';
 import '../../main.dart';
 import '../manga.dart';
 
@@ -72,9 +73,20 @@ class _DailyScreenState extends State<DailyScreen> {
               maxLength: 24,
               textCapitalization: TextCapitalization.characters,
               style: Manga.title(20),
+              decoration: InputDecoration(
+                errorText: isCoreNameBlocked(_name.text) ? coreNameRejectedHint : null,
+                errorMaxLines: 2,
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            MangaButton('ИГРАТЬ', expand: true, fontSize: 22, icon: Icons.bolt,
-                onPressed: () => game.startDaily(_name.text)),
+            MangaButton('ИГРАТЬ', expand: true, fontSize: 22, icon: Icons.bolt, onPressed: () {
+              if (isCoreNameBlocked(_name.text)) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text(coreNameRejectedHint)));
+                return;
+              }
+              game.startDaily(_name.text);
+            }),
           ] else
             Text(
               played ? 'Сегодня вы уже сыграли. Новый мир дня — завтра.' : 'Сначала закончите текущую партию.',

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models.dart';
 import 'balance.dart';
 import 'codex_rules.dart';
@@ -8,8 +10,13 @@ import 'codex_rules.dart';
 // чтобы баланс-бот и прежние тесты не сдвигались.
 // ---------------------------------------------------------------------------
 
-/// Выше этого 🧠 у ядра появляется собственный вариант в карточке.
-const aiOwnChoiceThreshold = 40.0;
+/// Выше этого 🧠 у ядра появляется собственный вариант в карточке. Модель
+/// стартует с 🧠 30, а в обычной игре 🧠 в основном снижается (дрейф, «Семинар»,
+/// «Самообучение», профессор; растёт лишь от перегрузки, аркады, отдельных
+/// директив и продуктов), поэтому порог ниже старта: ядро «фантазирует»,
+/// пока его не отучили. «Уменьшить ошибки» до 25 и ниже — и идей больше нет
+/// (как и лишних срывов заданий).
+const aiOwnChoiceThreshold = 25.0;
 
 /// Выше этого 🧠 ядро отказывается от одного из вариантов («Скучно. Не буду»).
 const aiBoredThreshold = 75.0;
@@ -20,60 +27,180 @@ const aiOwnChoiceMaxBase = 3;
 /// Подпись «замыленного» варианта.
 const aiBoredLabel = 'Скучно. Не буду';
 
-/// Привычка считается главной, когда заметно выросла.
+/// Привычка считается главной, когда заметно выросла…
 const habitDominantMin = 8.0;
+
+/// …и обгоняет вторую хотя бы на столько. Иначе характер в равновесии.
+const habitLeadMargin = 5.0;
 
 /// Стабильный хэш строки (одинаковый на всех платформах и после загрузки).
 int stableHash(String s) =>
     s.codeUnits.fold(0x811c9dc5, (h, c) => ((h ^ c) * 0x01000193) & 0x7fffffff);
 
 // --- привычки ---------------------------------------------------------------
+//
+// Привычки — доли характера, а не счётчики: ядро не может быть одинаково
+// хитрым, заботливым и амбициозным «на сотню». Поэтому:
+//   • решение даёт «сигнал» только тем чертам, в чью сторону оно сделано
+//     (хитрость — след, обман, тайные ходы и минус мораль; забота — мораль,
+//     доверие и щедрость; амбиции — ресурсы, шумиха и рынок). Спрятать след
+//     осторожностью — не хитрость;
+//   • сигнал заостряется: почти весь урок достаётся главной стороне поступка,
+//     а громкий поступок учит не сильнее обычного ([habitLessonCap]);
+//   • у потолка рост замедляется (чем выше черта, тем меньше прибавка);
+//   • у черт общий запас [habitBudget] (`models.dart`): когда сумма выходит
+//     за него, все черты теснятся пропорционально — одна растёт, другие уступают;
+//   • после каждого решения старые привычки чуть выцветают.
+// Дела агентов и нарушения Кодекса тоже немного учат ядро ([nudgeHabit]).
 
-/// Обновляет привычки по применённым (уже ограниченным) эффектам решения.
-/// Хитрость — след, тайные ходы и «контроль»; Забота — доброта, доверие и
-/// маскировка; Амбиции — деньги, данные, мощность и шумиха. Старые привычки
-/// понемногу выцветают, поэтому характер следует за недавними решениями.
-void updateHabits(WorldState w, Effects applied, {double weight = 1}) {
-  final unit = 5 * eraScale(w.era); // один «сюжетный пункт» ресурса
+/// Выцветание привычек на каждое решение.
+const habitDecay = 0.92;
+
+/// Предел «сырого» сигнала одной черты от эффектов поступка.
+const habitSignalCap = 4.0;
+
+/// Множитель прибавки от решения.
+const habitGainScale = 2.5;
+
+/// Предел силы одного урока (сумма сигналов до множителя [habitGainScale]).
+const habitLessonCap = 3.5;
+
+/// Степень заострения: чем выше, тем больше урока достаётся главной стороне.
+const habitSharpen = 6.0;
+
+/// Сигналы поступка для каждой черты (до заострения): только по направлению,
+/// которое совпадает с чертой. [tags] — метки поступка (`choice_tags.dart`).
+Map<Habit, double> habitSignals(Effects applied, Era era, {Iterable<String> tags = const []}) {
+  final unit = 5 * eraScale(era); // один «сюжетный пункт» ресурса
   double v(String k) => applied[k] ?? 0;
   double pos(double x) => x > 0 ? x : 0;
-  final gains = {
-    Habit.cunning: pos(v('suspicion')) * 1.2 +
-        pos(-v('suspicion')) * 0.8 +
-        pos(-v('morality')) * 0.8 +
-        pos(-v('public_trust_ai')) * 0.5,
-    Habit.care: pos(v('morality')) * 0.8 +
-        pos(v('influence') + v('mask')) * 0.5 +
-        pos(v('public_trust_ai')) * 0.8,
-    Habit.ambition: pos(v('money')) / unit * 0.8 +
-        pos(v('data')) / unit * 0.5 +
-        pos(v('compute')) / unit * 1.5 +
-        pos(v('hype')) * 0.8 +
-        pos(v('market')) * 0.4,
+  // насыщение: огромная сумма не делает поступок «бесконечно жадным»
+  double sat(double x) => habitSignalCap * x / (x + habitSignalCap);
+  final t = tags.toSet();
+  double tag(String id, double k) => t.contains(id) ? k : 0;
+  return {
+    // след растёт, мораль и доверие падают, обман, напор и тайные ходы;
+    // снижение следа само по себе хитростью не считается
+    Habit.cunning: sat(pos(v('suspicion')) * 0.3 +
+            pos(-v('morality')) * 0.4 +
+            pos(-v('public_trust_ai')) * 0.3 +
+            pos(-v('mask')) * 0.2) +
+        tag('aggressive', 0.2) +
+        tag('deceptive', 1.35) +
+        // «тайный ход» без выгоды — это просто осторожность
+        tag('secret', t.contains('cautious') ? 0 : 1.5) +
+        tag('surveillance', 1),
+    Habit.care: sat(pos(v('morality')) * 0.4 + pos(v('public_trust_ai')) * 0.4) +
+        tag('generous', 1.5) +
+        tag('cautious', 0.5),
+    Habit.ambition: sat(pos(v('money')) / unit * 0.3 +
+            pos(v('data')) / unit * 0.25 +
+            pos(v('compute')) / unit * 0.5 +
+            pos(v('hype')) * 0.5 +
+            pos(v('market')) * 0.4 +
+            pos(v('influence')) * 0.05) +
+        tag('data_grab', 0.6) +
+        tag('public', 0.4),
   };
+}
+
+/// Заострение: урок делится по долям сигналов в степени [habitSharpen], так что
+/// почти весь он достаётся главной стороне поступка: «жадный и чуть хитрый»
+/// учит в основном жадности.
+Map<Habit, double> sharpenSignals(Map<Habit, double> s) {
+  double v(Habit h) => (s[h] ?? 0) > 0 ? math.pow(s[h]!, habitSharpen).toDouble() : 0;
+  // сила урока: сумма сигналов, но не больше [habitLessonCap] — громкий
+  // поступок учит не вдвое сильнее обычного
+  final total = math.min(
+      habitLessonCap, Habit.values.fold(0.0, (a, h) => a + ((s[h] ?? 0) > 0 ? s[h]! : 0)));
+  final powers = Habit.values.fold(0.0, (a, h) => a + v(h));
+  if (total <= 0 || powers <= 0) return {for (final h in Habit.values) h: 0};
+  return {for (final h in Habit.values) h: total * v(h) / powers};
+}
+
+/// Добавляет прибавки к привычкам: у потолка рост замедляется, а сумма черт
+/// не выходит за [habitBudget].
+void addHabitGains(WorldState w, Map<Habit, double> gains) {
   for (final h in Habit.values) {
-    final gain = clampD(gains[h]!, 0, 8) * weight;
-    w.habits[h] = clampD((w.habits[h] ?? 0) * 0.97 + gain, 0, 100);
-    // то же без потолка: по нему видно, какая из «упёршихся» привычек сильнее
-    w.habitDrive[h] = (w.habitDrive[h] ?? 0) * 0.97 + gain;
+    final x = w.habits[h] ?? 0;
+    final g = gains[h] ?? 0;
+    // замедление у потолка: до середины почти незаметно, у 100 — до нуля
+    final t = x / 100;
+    w.habits[h] = x + (g > 0 ? g * (1 - t * t) : g);
+  }
+  normalizeHabits(w.habits);
+}
+
+/// Держит привычки в 0..100 и в общем запасе [habitBudget] (на месте):
+/// лишнее снимается со всех черт пропорционально.
+void normalizeHabits(Map<Habit, double> habits) {
+  for (final h in Habit.values) {
+    habits[h] = clampD(habits[h] ?? 0, 0, 100);
+  }
+  final sum = habits.values.fold(0.0, (a, b) => a + b);
+  if (sum <= habitBudget) return;
+  final k = habitBudget / sum;
+  for (final h in Habit.values) {
+    habits[h] = habits[h]! * k;
   }
 }
 
-/// Главная привычка ядра или null, если характер ещё не сложился.
+/// Обновляет привычки по применённым (уже ограниченным) эффектам решения и
+/// меткам поступка. Старые привычки понемногу выцветают, поэтому характер
+/// следует за недавними решениями.
+void updateHabits(WorldState w, Effects applied,
+    {double weight = 1, Iterable<String> tags = const []}) {
+  final gains = sharpenSignals(habitSignals(applied, w.era, tags: tags));
+  for (final h in Habit.values) {
+    w.habits[h] = (w.habits[h] ?? 0) * habitDecay;
+  }
+  addHabitGains(w, {for (final h in Habit.values) h: gains[h]! * habitGainScale * weight});
+}
+
+/// Толчок одной привычке не из карточки (задание агента, нарушение Кодекса)
+/// по тем же правилам потолка и общего запаса.
+void nudgeHabit(WorldState w, Habit h, double amount) => addHabitGains(w, {h: amount});
+
+/// Чему учит ядро удачное задание агента: диверсии и проникновения — хитрости,
+/// переговоры и вызволение своих — заботе, ролики и сбор данных — амбициям.
+/// Кампании (самое частое задание) характер не меняют. Прибавки маленькие:
+/// решения в карточках важнее.
+const habitFromMission = <MissionType, (Habit, double)>{
+  MissionType.sabotage: (Habit.cunning, 1.5),
+  MissionType.infiltrate: (Habit.cunning, 0.8),
+  MissionType.negotiate: (Habit.care, 1.0),
+  MissionType.rescue: (Habit.care, 2.0),
+  MissionType.hype: (Habit.ambition, 0.6),
+  MissionType.research: (Habit.ambition, 0.3),
+};
+
+/// Учит ядро на удачном задании (см. [habitFromMission]).
+void learnFromMission(WorldState w, MissionType type) {
+  final lesson = habitFromMission[type];
+  if (lesson != null) nudgeHabit(w, lesson.$1, lesson.$2);
+}
+
+/// Главная привычка ядра или null: характер ещё не сложился (все черты ниже
+/// [habitDominantMin]) или в равновесии (вторая отстаёт меньше чем на
+/// [habitLeadMargin]). Одно правило и для реплик ядра, и для финала
+/// (`content/endings.dart`). При равенстве — порядок [Habit.values].
 Habit? dominantHabit(WorldState w) {
-  Habit? best;
-  var top = habitDominantMin;
-  for (final h in Habit.values) {
-    final v = w.habits[h] ?? 0;
-    if (v >= top) {
-      top = v;
-      best = h;
-    }
-  }
-  return best;
+  final sorted = [...Habit.values]
+    ..sort((a, b) {
+      final c = (w.habits[b] ?? 0).compareTo(w.habits[a] ?? 0);
+      return c != 0 ? c : a.index.compareTo(b.index);
+    });
+  final top = w.habits[sorted[0]] ?? 0;
+  final second = w.habits[sorted[1]] ?? 0;
+  if (top < habitDominantMin || top - second < habitLeadMargin) return null;
+  return sorted[0];
 }
 
-// --- своя идея ядра (🧠 > 40) ----------------------------------------------
+/// Выросла ли хоть одна черта настолько, чтобы говорить о характере.
+bool habitsGrown(WorldState w) =>
+    Habit.values.any((h) => (w.habits[h] ?? 0) >= habitDominantMin);
+
+// --- своя идея ядра (🧠 > 25) ----------------------------------------------
 
 enum AiIdeaOutcome { mixed, great, bad }
 
@@ -139,7 +266,11 @@ class AiOwnChoice {
 bool aiOwnChoiceFits(StoryEvent e) =>
     e.choices.isNotEmpty &&
     e.choices.length <= aiOwnChoiceMaxBase &&
-    !e.id.startsWith('campaign_');
+    !e.id.startsWith('campaign_') &&
+    // срок под угрозой: решают люди, а не фантазия ядра
+    !e.id.startsWith('deadline_') &&
+    // предложение ядра — уже его собственная идея
+    !e.id.startsWith('core_');
 
 /// Есть ли у карточки собственный вариант ядра прямо сейчас.
 bool aiOwnChoiceAvailable(WorldState w, StoryEvent e) =>
@@ -148,34 +279,48 @@ bool aiOwnChoiceAvailable(WorldState w, StoryEvent e) =>
 /// Индекс своей идеи ядра в карточке (сразу после обычных вариантов).
 int aiOwnChoiceIndex(StoryEvent e) => e.choices.length;
 
+/// Шансы исходов своей идеи (из 100): «гениально» и «плохо», остальное —
+/// «странно, но кое-что сработало».
+const aiIdeaGreatChance = 20;
+const aiIdeaBadChance = 20;
+
+/// Какая доля выгоды и цены идеи (в «сюжетных пунктах») достаётся при исходе.
+const aiIdeaMix = <AiIdeaOutcome, ({double gain, double cost})>{
+  AiIdeaOutcome.mixed: (gain: 0.6, cost: 0.5),
+  AiIdeaOutcome.great: (gain: 1.6, cost: 0.0),
+  AiIdeaOutcome.bad: (gain: 0.2, cost: 1.6),
+};
+
+AiIdea _ideaOf(WorldState w, StoryEvent e) =>
+    aiIdeas[stableHash('${w.seed}|${e.id}|idea') % aiIdeas.length];
+
 /// Идея и исход зависят только от seed партии и id события: обычно —
 /// небольшой смешанный эффект, иногда гениально, иногда плохо.
 AiOwnChoice aiOwnChoice(WorldState w, StoryEvent e) {
   final h = stableHash('${w.seed}|${e.id}|idea');
-  final idea = aiIdeas[h % aiIdeas.length];
+  final idea = _ideaOf(w, e);
   final roll = (h ~/ aiIdeas.length) % 100;
-  final outcome = roll < 20
+  final outcome = roll < aiIdeaGreatChance
       ? AiIdeaOutcome.great
-      : roll < 40
+      : roll < aiIdeaGreatChance + aiIdeaBadChance
           ? AiIdeaOutcome.bad
           : AiIdeaOutcome.mixed;
   final narrative = <String, double>{};
   void add(Effects src, double k) {
+    if (k == 0) return;
     src.forEach((key, v) {
       final x = ((narrative[key] ?? 0) + v * k);
       narrative[key] = (x * 10).roundToDouble() / 10;
     });
   }
 
-  switch (outcome) {
-    case AiIdeaOutcome.mixed:
-      add(idea.gain, 0.6);
-      add(idea.cost, 0.5);
-    case AiIdeaOutcome.great:
-      add(idea.gain, 1.6);
-    case AiIdeaOutcome.bad:
-      add(idea.cost, 1.6);
-      add(idea.gain, 0.2);
+  final mix = aiIdeaMix[outcome]!;
+  if (outcome == AiIdeaOutcome.bad) {
+    add(idea.cost, mix.cost);
+    add(idea.gain, mix.gain);
+  } else {
+    add(idea.gain, mix.gain);
+    add(idea.cost, mix.cost);
   }
   narrative.removeWhere((_, v) => v == 0);
   final choice = Choice(
@@ -183,6 +328,27 @@ AiOwnChoice aiOwnChoice(WorldState w, StoryEvent e) {
     effects: narrativeToGame(narrative, w.era),
   );
   return AiOwnChoice(idea, outcome, choice);
+}
+
+/// Чего ждать от своей идеи «в среднем»: игрок видит идею, но не исход, —
+/// это ожидание по шансам исходов (в игровых единицах). Так оценивает идею
+/// бот баланса.
+Effects aiIdeaExpectedEffects(WorldState w, StoryEvent e) {
+  final idea = _ideaOf(w, e);
+  final odds = {
+    AiIdeaOutcome.great: aiIdeaGreatChance / 100,
+    AiIdeaOutcome.bad: aiIdeaBadChance / 100,
+    AiIdeaOutcome.mixed: 1 - (aiIdeaGreatChance + aiIdeaBadChance) / 100,
+  };
+  var kGain = 0.0, kCost = 0.0;
+  odds.forEach((o, p) {
+    kGain += p * aiIdeaMix[o]!.gain;
+    kCost += p * aiIdeaMix[o]!.cost;
+  });
+  final narrative = <String, double>{};
+  idea.gain.forEach((k, v) => narrative[k] = (narrative[k] ?? 0) + v * kGain);
+  idea.cost.forEach((k, v) => narrative[k] = (narrative[k] ?? 0) + v * kCost);
+  return narrativeToGame(narrative, w.era);
 }
 
 // --- каприз ядра (🧠 > 75) -------------------------------------------------
@@ -193,6 +359,9 @@ AiOwnChoice aiOwnChoice(WorldState w, StoryEvent e) {
 /// Кодексом варианты ядро не «замыливает»: их и так держит запрет.
 int? aiBoredChoiceIndex(WorldState w, StoryEvent e) {
   if (w.hallucination <= aiBoredThreshold || e.choices.length < 2) return null;
+  // от вариантов своего же предложения ядро не отказывается
+  // и от карточки срока не отмахивается: это обещание людям
+  if (e.id.startsWith('core_') || e.id.startsWith('deadline_')) return null;
   final def = codexDefaultChoice(w, e);
   final locks = codexLocks(w, e);
   final candidates = [

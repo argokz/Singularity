@@ -26,6 +26,10 @@ void main() {
     final catalog = find.text('МИНИ-ИГРЫ');
     await waitFor(t, catalog);
     final game = GameScope.read(t.element(catalog));
+    // партия открыта заново и стоит на паузе: запускаем часы, чтобы
+    // проверить, что мини-игра сама их останавливает
+    expect(game.pauseReason, 'resume');
+    game.setSpeed(1);
     final data = game.world!.res.data;
     final rentCount = game.world!.rent.length;
     await t.tap(catalog);

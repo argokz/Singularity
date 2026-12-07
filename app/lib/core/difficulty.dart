@@ -92,7 +92,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 4,
-    eraDeadlineMultiplier: 1.6,
+    eraDeadlineMultiplier: 1.45,
     leverCostMult: 1.0,
   ),
   Difficulty.engineer: DifficultyParams(
@@ -111,7 +111,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 3,
-    eraDeadlineMultiplier: 1.4,
+    eraDeadlineMultiplier: 1.35,
     leverCostMult: 1.2,
   ),
   Difficulty.architect: DifficultyParams(

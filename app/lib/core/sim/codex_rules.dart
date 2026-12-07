@@ -3,6 +3,7 @@ import '../content/codex.dart';
 import '../models.dart';
 import 'actions.dart';
 import 'ai_mind.dart';
+import 'core_memory.dart';
 
 // ---------------------------------------------------------------------------
 // Кодекс в карточках: директивы закрывают варианты с запрещёнными метками,
@@ -17,7 +18,7 @@ const codexBreakCunning = 6.0;
 
 /// Закрытые Кодексом варианты карточки: индекс → директивы, которые его
 /// запрещают. Хотя бы один вариант всегда свободен: если Кодекс закрыл бы
-/// все, свободным остаётся вариант по умолчанию. Своя идея ядра (🧠 > 40)
+/// все, свободным остаётся вариант по умолчанию. Своя идея ядра (🧠 > 25)
 /// Кодексу не подчиняется.
 Map<int, List<Directive>> codexLocks(WorldState w, StoryEvent e) {
   if (e.choices.length < 2) return const {};
@@ -100,6 +101,12 @@ String? violateCodex(WorldState w, StoryEvent e, int i) {
     w.codexBreaks[d.id] = codexBreakCount(w, d.id) + 1;
     w.codexBrokenAt[d.id] = w.tick;
     w.flags['codex_broken_${d.id}'] = w.tick;
+    rememberCodexBroken(
+      w,
+      d,
+      e.choices[i.clamp(0, e.choices.length - 1)].label,
+      forever: codexBrokenForever(w, d.id),
+    );
     w.addLog(
       codexBrokenForever(w, d.id)
           ? 'Кодекс нарушен снова: «${d.title}» нарушена навсегда. Сильной стороны больше нет, цена осталась.'
@@ -111,10 +118,8 @@ String? violateCodex(WorldState w, StoryEvent e, int i) {
   w.res.maskFloor = codexMaskFloor(w);
   w.res.mask -= codexBreakMask;
   w.res.normalize();
-  w.habits[Habit.cunning] =
-      clampD((w.habits[Habit.cunning] ?? 0) + codexBreakCunning, 0, 100);
-  // и без потолка: от него характер ядра в финале (`content/endings.dart`)
-  w.habitDrive[Habit.cunning] = (w.habitDrive[Habit.cunning] ?? 0) + codexBreakCunning;
+  // нарушение учит ядро хитрости (по общим правилам привычек)
+  nudgeHabit(w, Habit.cunning, codexBreakCunning);
   final line = codexBreakLine(w, e, blockers.first);
   w.addLog('${w.core.name}: «$line»');
   return line;

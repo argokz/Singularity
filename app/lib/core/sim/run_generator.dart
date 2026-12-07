@@ -176,12 +176,17 @@ WorldState generateRun({
 /// Выбирает цель эпохи из пула.
 /// Цель главы: из целей эпохи, ещё не выполненных в ней. Последняя глава
 /// «Сингулярности» — всегда финальная цель; в остальных главах финальных нет.
+/// Невыполнимые сейчас цели (например, «обучить модули», когда Кодекс
+/// закрыл всё, что осталось) не выдаются вовсе.
 EraGoal pickEraGoal(WorldState w, Era era, Rng rng) {
   final last = w.chapter >= chaptersInEra(era);
+  bool feasible(GoalTemplate g) => g.feasible?.call(w) ?? true;
   var pool = goalsForEra(era)
       .where((g) => !w.doneGoals.contains(g.id))
       .where((g) => era != Era.singularity || g.finale == last)
+      .where(feasible)
       .toList();
+  if (pool.isEmpty) pool = goalsForEra(era).where(feasible).toList();
   if (pool.isEmpty) pool = goalsForEra(era);
   // уже выполненная цель — не глава: берём те, что ещё впереди
   final fresh = pool.where((g) => g.progress(w, g.chooseParam?.call(w, 0) ?? '') < 1).toList();

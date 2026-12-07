@@ -10,6 +10,7 @@ import '../core/content/contacts.dart';
 import '../core/content/ai_lines.dart';
 import '../core/content/countries.dart';
 import '../core/content/fusion.dart';
+import '../core/content/name_filter.dart';
 import '../core/content/rival_diplomacy.dart';
 import '../core/sim/operations.dart';
 import '../core/activities/activities.dart';
@@ -17,6 +18,7 @@ import '../core/activities/arcade.dart';
 import '../core/activities/city_pilots.dart';
 import '../core/activities/night_route.dart';
 import '../core/activities/route_audit.dart';
+import '../core/activities/route_case.dart';
 import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
 import '../core/models.dart';
@@ -24,6 +26,9 @@ import '../core/sim/actions.dart';
 import '../core/sim/ai_mind.dart';
 import '../core/sim/codex_rules.dart';
 import '../core/sim/contracts.dart';
+import '../core/sim/core_memory.dart';
+import '../core/sim/core_proposals.dart';
+import '../core/sim/deadline_cards.dart';
 import '../core/sim/flagship.dart';
 import '../core/content/megaprojects.dart';
 import '../core/sim/megaprojects.dart';
@@ -90,8 +95,45 @@ class GameController extends ChangeNotifier {
   int speed = 1;
   int _resumeSpeed = 1;
 
-  /// Почему игра стоит: 'user', 'event', 'cycle', 'codex' или null.
+  /// Почему игра стоит: 'user', 'event', 'cycle', 'codex', 'resume'
+  /// (партия открыта заново или приложение вернулось из фона) или null.
   String? pauseReason;
+
+  /// Строка «с возвращением»: что вы обещали, кто в пути, какой срок ближе
+  /// всего (см. [resumeLine]). Пропадает, когда часы снова пошли.
+  String? resumeNote;
+
+  /// Сколько нужно пробыть в фоне, чтобы при возвращении напомнить, где вы.
+  static const resumeNoteAfter = Duration(minutes: 3);
+
+  /// Часы для учёта фона (в тестах подменяются).
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+  DateTime? _backgroundAt;
+
+  void dismissResumeNote() {
+    if (resumeNote == null) return;
+    resumeNote = null;
+    notifyListeners();
+  }
+
+  /// Партия снова на экране: в «Сессии» часы стоят, пока игрок не нажмёт ▶.
+  void _pauseForReturn(WorldState w) {
+    if (w.mode != GameMode.session || !w.isAlive || speed == 0) return;
+    _pauseFor('resume');
+    _holdForReturn = true;
+  }
+
+  /// Пауза «с возвращением» уступила место решению или Кодексу: когда они
+  /// приняты, часы не идут сами — снова пауза 'resume' до ▶.
+  bool _holdForReturn = false;
+
+  /// Решения приняты: если партию открыли заново, ждём ▶, а не запускаем часы.
+  bool _holdAfterReturn() {
+    if (!_holdForReturn) return false;
+    pauseReason = 'resume';
+    return true;
+  }
   double _dayAccumulator = 0;
   DateTime? _lastFrame;
 
@@ -119,6 +161,9 @@ class GameController extends ChangeNotifier {
       speed = s.clamp(1, 3);
       _resumeSpeed = speed;
       pauseReason = null;
+      _holdForReturn = false;
+      // часы пошли — игрок вернулся в партию, напоминание больше не нужно
+      resumeNote = null;
     }
     notifyListeners();
   }
@@ -144,6 +189,7 @@ class GameController extends ChangeNotifier {
       pauseReason = 'cycle';
       return;
     }
+    if (_holdAfterReturn()) return;
     speed = _resumeSpeed;
     pauseReason = null;
     _lastFrame = DateTime.now();
@@ -163,6 +209,7 @@ class GameController extends ChangeNotifier {
         return;
       }
     }
+    if (_holdAfterReturn()) return;
     speed = _resumeSpeed;
     pauseReason = null;
     _lastFrame = DateTime.now();
@@ -193,6 +240,15 @@ class GameController extends ChangeNotifier {
     _lastFrame = now;
     if (w == null || !w.isAlive || !isSession || _deciding || _closing) return;
     final before = (speed, pauseReason);
+    // вернулись в партию, а она ждёт Кодекса или решения: пауза становится
+    // их паузой — после выбора часы пойдут, как обычно
+    if (pauseReason == 'resume') {
+      if (codexDue(w)) {
+        pauseReason = 'codex';
+      } else if (w.pending.isNotEmpty && _eventsPause(w)) {
+        pauseReason = 'event';
+      }
+    }
     // новая эпоха ждёт директиву Кодекса — стоим на любой сложности
     if (speed > 0 && codexDue(w)) {
       _pauseFor('codex');
@@ -204,6 +260,11 @@ class GameController extends ChangeNotifier {
     if (speed == 0) {
       if (before != (speed, pauseReason)) notifyListeners();
       return;
+    }
+    // часы идут — напоминание о перерыве больше не нужно
+    if (resumeNote != null) {
+      resumeNote = null;
+      notifyListeners();
     }
     final dt = now.difference(last).inMilliseconds / 1000.0;
     _dayAccumulator += dt.clamp(0.0, 1.0) * speed;
@@ -221,7 +282,10 @@ class GameController extends ChangeNotifier {
         if (profile.cyclePause) _pauseFor('cycle');
       }
     }
-    if (changed) _deliverProjectCards(w);
+    if (changed) {
+      _deliverProjectCards(w);
+      _deliverCaseCards(w);
+    }
     if (changed) unawaited(saves.saveRun(w));
     if (!w.isAlive) unawaited(_loadFinale());
     dayProgress.value = dayFraction;
@@ -283,7 +347,8 @@ class GameController extends ChangeNotifier {
       );
       return;
     }
-    final mp3 = await api.voice(line, voice);
+    // имя старого сохранения, не прошедшее фильтр, не уходит на сервер
+    final mp3 = await api.voice(voiceSafeLine(line, w.core.name), voice);
     if (mp3 != null && !_disposed && identical(world, w)) await audio.speak(mp3);
   }
 
@@ -324,6 +389,9 @@ class GameController extends ChangeNotifier {
       // Приложение могли убить между «зафиксировать» и «применить».
       applyLockedDecisions(w);
       await saves.saveRun(w);
+      // партия открыта заново: часы сессии стоят, строка напоминает, где вы
+      c._pauseForReturn(w);
+      c.resumeNote = resumeLine(w);
     }
     c._updateSoundtrack();
     c.addListener(c._updateSoundtrack);
@@ -350,7 +418,9 @@ class GameController extends ChangeNotifier {
   void _updateSoundtrack() {
     audio.selectFor(
       world,
-      planningPause: pauseReason == 'user' || pauseReason == 'cycle',
+      planningPause: pauseReason == 'user' ||
+          pauseReason == 'cycle' ||
+          pauseReason == 'resume',
     );
     final signal = _rubilnikWatch.update(world);
     if (signal != null) audio.rubilnik(signal);
@@ -405,6 +475,7 @@ class GameController extends ChangeNotifier {
       if (_deciding) return;
       _advance(w);
       _deliverProjectCards(w);
+      _deliverCaseCards(w);
       if (refreshStory && w.isAlive) {
         unawaited(_maybeFetchNews(w));
         unawaited(_prefetch());
@@ -544,7 +615,8 @@ class GameController extends ChangeNotifier {
     if (!difficultyUnlocked(d, profile.pastRuns)) return;
     if (mode == GameMode.live && !liveModeUnlocked(profile.pastRuns)) mode = GameMode.session;
     final seed = DateTime.now().microsecondsSinceEpoch ^ Random.secure().nextInt(1 << 30);
-    final name = aiName.trim().isEmpty ? 'ВОСХОД' : aiName.trim();
+    // экран не пускает неподходящее имя; если оно всё же дошло — «ВОСХОД»
+    final name = safeCoreName(aiName);
     world = generateRun(
       seed: seed & 0x7fffffff,
       difficulty: d,
@@ -553,7 +625,7 @@ class GameController extends ChangeNotifier {
       founders: profile.unlockedFounders,
       country: country,
       founder: founder,
-      coreName: name.length > 24 ? name.substring(0, 24) : name,
+      coreName: name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
     if (look != null) {
@@ -563,6 +635,8 @@ class GameController extends ChangeNotifier {
     aiSaid = null;
     chronicle = null;
     ending = null;
+    resumeNote = null;
+    _holdForReturn = false;
     speed = 1;
     _resumeSpeed = 1;
     pauseReason = null;
@@ -610,20 +684,22 @@ class GameController extends ChangeNotifier {
   Future<void> startDaily(String aiName) async {
     if (!dailyAvailable || _closing) return;
     final date = todayDaily;
-    final name = aiName.trim().isEmpty ? 'ВОСХОД' : aiName.trim();
+    final name = safeCoreName(aiName);
     world = generateRun(
       seed: dailySeed(date),
       difficulty: Difficulty.engineer,
       mode: GameMode.session,
       daily: date,
       dailyMod: dailyModFor(date).id,
-      coreName: name.length > 24 ? name.substring(0, 24) : name,
+      coreName: name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
     profile.dailyPlayed = date;
     dailyOpen = false;
     chronicle = null;
     ending = null;
+    resumeNote = null;
+    _holdForReturn = false;
     speed = 1;
     _resumeSpeed = 1;
     pauseReason = null;
@@ -657,6 +733,8 @@ class GameController extends ChangeNotifier {
     }
     chronicle = null;
     ending = null;
+    resumeNote = null;
+    _holdForReturn = false;
     _endingWorld = null;
     _runEnding = null;
     if (daily) {
@@ -839,8 +917,9 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> _submitCampaignActivity(
     String eventId,
     String closedMessage,
-    ActionResult Function(WorldState) submit,
-  ) async {
+    ActionResult Function(WorldState) submit, {
+    GameCue cue = GameCue.success,
+  }) async {
     final result = await _act((w) {
       _advance(w);
       if (!w.isAlive || !w.pending.any((item) => item.event.id == eventId)) {
@@ -848,7 +927,7 @@ class GameController extends ChangeNotifier {
       }
       return submit(w);
     });
-    if (result.ok) audio.play(GameCue.success, tactile: true);
+    if (result.ok) audio.play(cue, tactile: true);
     return result;
   }
 
@@ -868,8 +947,31 @@ class GameController extends ChangeNotifier {
           w.flags[nightRouteSolved] = w.tick;
           w.res.data += nightRouteData;
           w.addLog('${w.cast.guide.name.nom} приняла ночной маршрут. Данные +8.', LogKind.good);
+          final hub = NightRoute.forSeed(w.seed).first[inbound].hub;
+          rememberPuzzle(
+            w,
+            'Мы с ${w.cast.guide.name.ins} собрали ночной маршрут с пересадкой '
+            'у остановки «$hub»: после десяти из района теперь можно уехать.',
+            'night_route',
+            refs: ['route', 'stop:$hub'],
+            pinned: true,
+          );
           return const ActionResult.ok();
         },
+      );
+
+  /// «Сшивка журнала» в «Деле агента»: [order] — порядок полос журнала,
+  /// [picked] — позиция остановки, которой нет в отчёте диспетчера.
+  Future<ActionResult> submitRouteCase(List<int> order, int picked) =>
+      _submitCampaignActivity(
+        routeCaseEventId,
+        'Дело о ведомостях уже закрыто.',
+        (w) => switch (solveRouteCase(w, order, picked)) {
+          final error? => ActionResult.fail(error),
+          null => const ActionResult.ok(),
+        },
+        // остановка зажглась: мотив впервые звучит целиком
+        cue: motifCue(MotifMoment.litStop),
       );
 
   Future<ActionResult> submitCityPilots(Set<CityPilot> cities) {
@@ -894,6 +996,12 @@ class GameController extends ChangeNotifier {
         w.addLog(
           '${w.cast.investor.name.nom} утвердил план: $names. ${package.reward}.',
           LogKind.good,
+        );
+        rememberPuzzle(
+          w,
+          'Мы подобрали городские пилоты: $names. '
+          '${w.cast.investor.name.nom} утвердил план.',
+          'city_pilots',
         );
         return const ActionResult.ok();
       },
@@ -920,6 +1028,12 @@ class GameController extends ChangeNotifier {
       w.addLog(
         '${w.cast.journalist.name.nom} подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',
         LogKind.good,
+      );
+      rememberPuzzle(
+        w,
+        'Мы с ${w.cast.journalist.name.ins} нашли, почему рейс пропал из '
+        'моего прогноза. Причину подтвердили.',
+        'route_audit',
       );
       return const ActionResult.ok();
     },
@@ -985,6 +1099,91 @@ class GameController extends ChangeNotifier {
     }
     if (!_current(w) || _closing) return;
     deliverProjectCard(w, p, narrated: e);
+    if (e != null) profile.addFingerprint(e.fingerprint);
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
+  }
+
+  /// Слушания «Дела агента» сейчас пишет рассказчик.
+  bool _narratingHearing = false;
+
+  /// Пора звать водителя на слушания: текст — от рассказчика, если он
+  /// подключён, иначе сразу авторская карточка.
+  void _deliverCaseCards(WorldState w) {
+    // срок под угрозой: не молчаливый таймер, а карточка решения
+    deliverDeadlineCard(w);
+    _deliverCoreProposals(w);
+    if (!routeHearingDue(w)) return;
+    if (!api.configured || !_foreground) {
+      deliverRouteHearing(w);
+    } else if (!_narratingHearing) {
+      _narratingHearing = true;
+      unawaited(_narrateHearing(w));
+    }
+  }
+
+  /// Предложение ядра сейчас пишет рассказчик.
+  bool _narratingProposal = false;
+
+  /// Предложения ядра из его памяти: текст — от рассказчика (ему уходят
+  /// факты памяти), иначе сразу авторская карточка. Итог проверки — всегда
+  /// авторский: он цитирует уже решённый исход.
+  void _deliverCoreProposals(WorldState w) {
+    deliverCoreCheck(w);
+    final kind = coreProposalDue(w);
+    if (kind == null) return;
+    if (!api.configured || !_foreground) {
+      deliverCoreProposal(w, kind);
+    } else if (!_narratingProposal) {
+      _narratingProposal = true;
+      unawaited(_narrateProposal(w, kind));
+    }
+  }
+
+  Future<void> _narrateProposal(WorldState w, CoreProposalKind kind) async {
+    StoryEvent? e;
+    try {
+      final known = profile.fingerprints
+          .skip(max(0, profile.fingerprints.length - 40))
+          .toList();
+      e = await api.fetchEvent(
+        w,
+        fingerprints: known,
+        plan: StoryPlan(
+          kind == CoreProposalKind.nightRoute ? 'region' : 'opportunity',
+          coreProposalFocus(w, kind),
+        ),
+      );
+    } catch (_) {
+      e = null;
+    } finally {
+      _narratingProposal = false;
+    }
+    if (!_current(w) || _closing) return;
+    deliverCoreProposal(w, kind, narrated: e);
+    if (e != null) profile.addFingerprint(e.fingerprint);
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
+  }
+
+  Future<void> _narrateHearing(WorldState w) async {
+    StoryEvent? e;
+    try {
+      final known = profile.fingerprints
+          .skip(max(0, profile.fingerprints.length - 40))
+          .toList();
+      e = await api.fetchEvent(
+        w,
+        fingerprints: known,
+        plan: StoryPlan('region', routeHearingFocus(w)),
+      );
+    } catch (_) {
+      e = null;
+    } finally {
+      _narratingHearing = false;
+    }
+    if (!_current(w) || _closing) return;
+    deliverRouteHearing(w, narrated: e);
     if (e != null) profile.addFingerprint(e.fingerprint);
     await saves.saveRun(w);
     if (_current(w)) notifyListeners();
@@ -1227,10 +1426,13 @@ class GameController extends ChangeNotifier {
   Future<void> onPaused() async {
     if (!_foreground) return;
     _foreground = false;
+    _backgroundAt = clock();
     audio.setForeground(false);
     _timer?.cancel();
     final revision = ++_lifecycleRevision;
     final w = world;
+    // сессия замирает вместе с приложением и после возвращения стоит на паузе
+    if (w != null) _pauseForReturn(w);
     if (w == null || !w.isAlive || w.mode == GameMode.session) {
       // В сессии мир замирает вместе с приложением — уведомления не нужны.
       await notifications.cancelAll();
@@ -1243,12 +1445,23 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> onResumed() async {
+    if (_foreground) return;
     _foreground = true;
+    final away = _backgroundAt == null
+        ? Duration.zero
+        : clock().difference(_backgroundAt!);
+    _backgroundAt = null;
     audio.setForeground(true);
     ++_lifecycleRevision;
     _startLoop();
     await notifications.cancelAll();
     await sync();
+    final w = world;
+    // долгий перерыв: одна строка возвращает смысл (после досчёта «Живого мира»)
+    if (w != null && _current(w) && away >= resumeNoteAfter) {
+      resumeNote = resumeLine(w);
+      notifyListeners();
+    }
   }
 
   List<PlannedNotification> plannedNotifications(WorldState w, DateTime now) =>

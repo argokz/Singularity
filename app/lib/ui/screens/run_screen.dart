@@ -152,39 +152,54 @@ class _RunScreenState extends State<RunScreen> {
           bottom: false,
           child: Column(
             children: [
-              ResourceStrip(w),
-              if (w.mode == GameMode.session) _SessionControls(onCycle: _openCycle),
-              _Header(w: w),
-              if (w.pending.isNotEmpty)
-                _PendingBanner(onOpen: _open)
-              else if (w.challenge.isNotEmpty)
-                _ChallengeBanner(w: w)
-              else if (showReplay)
-                Material(
-                  color: Manga.paper,
-                  child: ListTile(
-                    dense: true,
-                    title: Text(latest.text, style: const TextStyle(fontSize: 13)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CutsceneLink.replay(
-                          latest.replay!,
-                          title: latest.text,
-                          onPaper: true,
-                          iconOnly: true,
+              // шапка плотная и постоянной высоты: крупный системный шрифт в ней
+              // ограничен, вкладки ниже масштабируются как обычно
+              DenseText(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ResourceStrip(w),
+                    if (w.mode == GameMode.session) _SessionControls(onCycle: _openCycle),
+                    _Header(w: w),
+                    // после перерыва: одна строка о том, где вы остановились
+                    if (game.resumeNote case final note?)
+                      _ResumeBanner(note: note, onClose: game.dismissResumeNote),
+                    if (w.pending.isNotEmpty)
+                      _PendingBanner(onOpen: _open)
+                    else if (w.challenge.isNotEmpty)
+                      _ChallengeBanner(w: w)
+                    else if (showReplay)
+                      Material(
+                        color: Manga.paper,
+                        child: ListTile(
+                          dense: true,
+                          title: Text(latest.text,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CutsceneLink.replay(
+                                latest.replay!,
+                                title: latest.text,
+                                onPaper: true,
+                                iconOnly: true,
+                              ),
+                              IconButton(
+                                tooltip: 'Скрыть событие',
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () => setState(() => _dismissedReplay = latest),
+                              ),
+                            ],
+                          ),
                         ),
-                        IconButton(
-                          tooltip: 'Скрыть событие',
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setState(() => _dismissedReplay = latest),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
-                _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
+                      )
+                    else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
+                      _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
+                  ],
+                ),
+              ),
               // вкладки живут в стеке: не теряют прокрутку и не пересоздают карту
               Expanded(
                 child: IndexedStack(
@@ -199,10 +214,12 @@ class _RunScreenState extends State<RunScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _BottomBar(
-        index: _tab,
-        badge: w.pending.length,
-        onTap: (i) => setState(() => _tab = i),
+      bottomNavigationBar: DenseText(
+        child: _BottomBar(
+          index: _tab,
+          badge: w.pending.length,
+          onTap: (i) => setState(() => _tab = i),
+        ),
       ),
     );
   }
@@ -220,6 +237,10 @@ class _Header extends StatelessWidget {
     final next = game.nextWindow;
     final left = w.goal.deadlineTick - w.tick;
     final progress = goalProgress(w);
+    final done = progress >= 1 && awaitingCampaignDecision(w);
+    // цель занимает ровно две строки: шапка не прыгает, когда цель меняется
+    const goalStyle = TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800);
+    final goalHeight = MediaQuery.textScalerOf(context).scale(goalStyle.fontSize!) * goalStyle.height! * 2;
     return Container(
       decoration: const BoxDecoration(
         color: Manga.paper,
@@ -254,35 +275,46 @@ class _Header extends StatelessWidget {
                 ]),
                 if (w.flags.containsKey(campaignFlag)) ...[
                   const SizedBox(height: 6),
-                  Text(campaignChapter(w.era), style: Manga.title(15)),
+                  Text(campaignChapter(w.era),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: Manga.title(15)),
                 ],
                 const SizedBox(height: 8),
-                Row(children: [
-                  const Icon(Icons.flag, size: 18),
-                  const SizedBox(width: 4),
-                  Expanded(
-                      child: Text(describeGoal(w),
-                          style: const TextStyle(fontWeight: FontWeight.w800))),
-                ]),
+                SizedBox(
+                  height: goalHeight,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.flag, size: 18),
+                    const SizedBox(width: 4),
+                    Expanded(child: _GoalText(describeGoal(w), style: goalStyle)),
+                  ]),
+                ),
                 const SizedBox(height: 5),
+                // подсказка «цель выполнена» встаёт на место счётчика, а не
+                // добавляет строку: кнопки ниже не сдвигаются
                 Row(children: [
-                  Expanded(flex: 2, child: InkBar(progress, color: Manga.teal)),
+                  Expanded(flex: done ? 1 : 2, child: InkBar(progress, color: Manga.teal)),
                   const SizedBox(width: 8),
                   Flexible(
-                    flex: 3,
-                    child: Text('${goalDetail(w)} · $left дн.',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: Manga.title(13, color: left < 5 ? Manga.danger : Manga.ink)),
+                    flex: done ? 4 : 3,
+                    child: done
+                        ? Semantics(
+                            label: 'Цель выполнена. Чтобы перейти в новую эпоху, ответьте на «Вопрос эпохи».',
+                            excludeSemantics: true,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Готово! Ответьте на «Вопрос эпохи»',
+                                    maxLines: 1, style: Manga.title(13, color: Manga.teal)),
+                              ),
+                            ),
+                          )
+                        : Text('${goalDetail(w)} · $left дн.',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: Manga.title(13, color: left < 5 ? Manga.danger : Manga.ink)),
                   ),
                 ]),
-                if (progress >= 1 && awaitingCampaignDecision(w))
-                  const Padding(
-                    padding: EdgeInsets.only(top: 5),
-                    child: Text('Цель выполнена. Чтобы перейти в новую эпоху, ответьте на «Вопрос эпохи».',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
               ],
             ),
           ),
@@ -315,6 +347,36 @@ class _Header extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Текст цели в двух строках постоянной высоты: длинная цель (имя соперника,
+/// оговорка Кодекса) не обрезается, а чуть ужимает шрифт — до 80%.
+class _GoalText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  const _GoalText(this.text, {required this.style});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    var size = style.fontSize!;
+    final min = size * 0.8;
+    while (size > min) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: base.copyWith(fontSize: size)),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 2,
+      )..layout(maxWidth: box.maxWidth);
+      final fits = !painter.didExceedMaxLines;
+      painter.dispose();
+      if (fits) break;
+      size -= 0.5;
+    }
+    return Text(text,
+        maxLines: 2, overflow: TextOverflow.ellipsis, style: style.copyWith(fontSize: size));
+  });
 }
 
 class _PendingBanner extends StatelessWidget {
@@ -475,6 +537,7 @@ class _SessionControls extends StatelessWidget {
       'codex' => 'Кодекс ИИ',
       'cycle' => 'конец цикла',
       'user' => 'пауза',
+      'resume' => 'пауза: нажмите ▶, когда будете готовы',
       _ => 'до конца цикла ${daysToCycleEnd(w)} дн.',
     };
     return Container(
@@ -501,7 +564,12 @@ class _SessionControls extends StatelessWidget {
                   color: Manga.teal,
                   border: Border.all(color: Manga.paper, width: 2),
                 ),
-                child: Text('СИНТЕЗ · СВЯЗИ', style: Manga.title(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                // кнопка постоянной высоты: надпись не переносится, а ужимается
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('СИНТЕЗ · СВЯЗИ', maxLines: 1, style: Manga.title(12)),
+                ),
               ),
             ),
           ),
@@ -515,7 +583,10 @@ class _SessionControls extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(reason, style: Manga.title(11, color: Manga.paper)),
+          Flexible(
+            child: Text(reason,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: Manga.title(11, color: Manga.paper)),
+          ),
         ]),
       ]),
     );
@@ -572,6 +643,44 @@ class _Glossary extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// «С возвращением»: что вы обещали, кто из агентов в пути и ближайший срок.
+/// Пропадает, когда вы снова запускаете часы или закрываете её.
+class _ResumeBanner extends StatelessWidget {
+  final String note;
+  final VoidCallback onClose;
+  const _ResumeBanner({required this.note, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) => Material(
+    key: const Key('resume-note'),
+    color: Manga.teal,
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Manga.ink, width: 3)),
+      ),
+      child: Row(children: [
+        const ExcludeSemantics(child: Icon(Icons.history, size: 20, color: Manga.ink)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            note,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Manga.ink),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Скрыть напоминание',
+          icon: const Icon(Icons.close, size: 18, color: Manga.ink),
+          onPressed: onClose,
+        ),
+      ]),
+    ),
+  );
 }
 
 /// «Срочная новость»: два дня после выхода висит над вкладками.

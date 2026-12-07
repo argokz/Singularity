@@ -33,3 +33,37 @@ class ActivityResult extends StatelessWidget {
         ],
       );
 }
+
+/// Шапка быстрой мини-игры: попадания ✔, промахи ✘ и остаток времени.
+/// Значки различаются формой, а не только цветом; при крупном шрифте
+/// счёт ужимается, но время справа видно всегда.
+class HitMissBar extends StatelessWidget {
+  final int hits;
+  final int misses;
+  final double secondsLeft;
+  const HitMissBar({super.key, required this.hits, required this.misses, required this.secondsLeft});
+
+  @override
+  Widget build(BuildContext context) => DenseText(
+    child: Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('✔ $hits', style: Manga.title(20, color: Manga.teal)),
+                const SizedBox(width: 16),
+                Text('✘ $misses', style: Manga.title(20, color: Manga.danger)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text('${secondsLeft.toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
+      ],
+    ),
+  );
+}

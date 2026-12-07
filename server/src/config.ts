@@ -24,7 +24,38 @@ export interface Config {
   /** Ключ OpenRouter для озвучки (пусто — голос ИИ выключен). */
   openRouterKey: string;
   voiceCacheDir: string;
+  /** Лимит озвучки на устройство (x-device-id). */
+  voicePerMinute: number;
   voicePerDay: number;
+  /** Лимит озвучки на IP: x-device-id легко менять, адрес — труднее. */
+  voiceIpPerMinute: number;
+  voiceIpPerDay: number;
+  /** Предел кеша озвучки: число файлов и объём в байтах. */
+  voiceCacheMaxFiles: number;
+  voiceCacheMaxBytes: number;
+  /**
+   * Доверять ли заголовкам X-Forwarded-* (опция trustProxy в Fastify).
+   * ВНИМАНИЕ: включайте, только если сервер стоит за своим обратным прокси
+   * (nginx, Caddy). Без прокси `true` позволяет любому клиенту подставить
+   * чужой IP в X-Forwarded-For и обойти лимиты по IP.
+   */
+  trustProxy: TrustProxy;
+}
+
+export type TrustProxy = boolean | string[];
+
+/**
+ * TRUST_PROXY: пусто, `0`, `false` — не доверять (по умолчанию); `1`, `true` —
+ * доверять любому прокси; список адресов или подсетей через запятую
+ * (`127.0.0.1,10.0.0.0/8`) — доверять только им. Это безопаснее, чем `true`.
+ */
+export function parseTrustProxy(raw: string | undefined): TrustProxy {
+  const v = raw?.trim().toLowerCase() ?? "";
+  if (v === "" || v === "0" || v === "false" || v === "no" || v === "off") return false;
+  if (v === "1" || v === "true" || v === "yes" || v === "on") return true;
+  if (/^\d+$/.test(v)) return false; // число звеньев не поддерживаем — не доверяем
+  const list = v.split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length > 0 ? list : false;
 }
 
 export function loadConfig(): Config {
@@ -41,7 +72,13 @@ export function loadConfig(): Config {
     logLevel: process.env.LOG_LEVEL?.trim() || "info",
     openRouterKey: process.env.OPENROUTER_API_KEY?.trim() || "",
     voiceCacheDir: process.env.VOICE_CACHE_DIR?.trim() || "./data/voice",
+    voicePerMinute: int("VOICE_PER_MINUTE", 6),
     voicePerDay: int("VOICE_PER_DAY", 60),
+    voiceIpPerMinute: int("VOICE_IP_PER_MINUTE", 6),
+    voiceIpPerDay: int("VOICE_IP_PER_DAY", 120),
+    voiceCacheMaxFiles: int("VOICE_CACHE_MAX_FILES", 3000),
+    voiceCacheMaxBytes: int("VOICE_CACHE_MAX_MB", 300) * 1024 * 1024,
+    trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   };
 }
 

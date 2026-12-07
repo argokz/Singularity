@@ -15,6 +15,7 @@ import 'package:voskhod/main.dart';
 import 'package:voskhod/ui/manga.dart';
 
 import 'app_smoke_test.dart' show waitFor;
+import 'minigame_access_ui_test.dart' show expectTapTargets;
 
 void main() {
   testWidgets('София связывает пилот Марка с расследованием ночного рейса', (
@@ -59,6 +60,8 @@ void main() {
     await tapVisible(open);
     final correct = find.widgetWithText(MangaButton, AuditTheory.dayOnly.label);
     await waitFor(t, find.text('РАЗБОР НОЧНОГО РЕЙСА'));
+    await t.pump(const Duration(milliseconds: 500));
+    await expectTapTargets(t, 'разбор рейса');
     await t.scrollUntilVisible(
       correct,
       100,

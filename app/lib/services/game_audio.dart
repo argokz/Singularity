@@ -10,17 +10,55 @@ import '../core/sim/compute.dart' show throttle;
 
 /// Короткие звуки. [relay] — «модем» в начале нового мира, [shutdown] —
 /// глухой удар рубильника, [teletype] — джингл срочной новости.
+///
+/// Лейтмотив ночного рейса — три ноты A4 · D5 · F#5 (tool/gen_motif.py):
+/// [motifPiano] — фортепиано в гараже, когда наставница задаёт вопрос
+/// (две ноты и вопросительная третья); [motifStrings] — пульсирующие
+/// струнные на проверке «Дела агента» (снова без третьей ноты);
+/// [motifFull] — мотив целиком, впервые, когда зажглась остановка.
 enum GameCue {
-  event,
-  decision,
-  hit,
-  miss,
-  success,
-  failure,
-  relay,
-  shutdown,
-  teletype,
+  event('event'),
+  decision('decision'),
+  hit('hit'),
+  miss('miss'),
+  success('success'),
+  failure('failure'),
+  relay('relay'),
+  shutdown('shutdown'),
+  teletype('teletype'),
+  motifPiano('motif_piano'),
+  motifStrings('motif_strings'),
+  motifFull('motif_full');
+
+  const GameCue(this.file);
+  final String file;
+
+  /// Путь для [AssetSource] (без префикса `assets/`).
+  String get asset => 'audio/$file.mp3';
+
+  /// Стингер лейтмотива: звучит дольше обычного сигнала.
+  bool get isMotif => file.startsWith('motif_');
 }
+
+/// Моменты эпизода ночного рейса, в которые звучит лейтмотив.
+enum MotifMoment {
+  /// Гараж: наставница задаёт вопрос про ночной маршрут.
+  garageQuestion,
+
+  /// «Дело агента»: проверка ведомостей («Сшивка журнала»).
+  caseCheck,
+
+  /// Освещённая остановка: вечерний рейс нашли и пустили.
+  litStop,
+}
+
+/// Какой стингер звучит в момент эпизода: мотив растёт от вопроса
+/// к ответу — фортепиано, струнные, целиком.
+GameCue motifCue(MotifMoment moment) => switch (moment) {
+  MotifMoment.garageQuestion => GameCue.motifPiano,
+  MotifMoment.caseCheck => GameCue.motifStrings,
+  MotifMoment.litStop => GameCue.motifFull,
+};
 
 enum MusicTheme {
   garage,
@@ -262,6 +300,10 @@ class GameAudio {
   final _sinkTimers = <Timer>{};
   String? _lastNews;
 
+  // Лейтмотив: музыка приглушена, пока звучит стингер.
+  Timer? _motifTimer;
+  VoidCallback? _motifDuck;
+
   /// Wait for the first gesture, including on a browser that blocks autoplay.
   void activate() {
     if (!enablePlayback || _unlocked || _disposed) return;
@@ -347,6 +389,7 @@ class GameAudio {
       unawaited(_vibrate(cue));
     }
     if (!_effectsEnabled || _effectsUnavailable) return;
+    if (cue.isMotif) _duckForMotif();
     final revision = ++_effectsRevision;
     _effectsQueue = _effectsQueue.then((_) async {
       if (revision != _effectsRevision ||
@@ -360,7 +403,7 @@ class GameAudio {
         await player.stop();
         if (revision != _effectsRevision || !_foreground || _disposed) return;
         await player.play(
-          AssetSource('audio/${cue.name}.mp3'),
+          AssetSource(cue.asset),
           volume: 0.60,
           ctx: _audioContext,
         );
@@ -370,6 +413,20 @@ class GameAudio {
       }
     });
   }
+
+  /// Пока звучит стингер лейтмотива, музыка эпохи уходит на задний план.
+  void _duckForMotif() {
+    _motifTimer?.cancel();
+    _motifDuck ??= duckMusic();
+    _motifTimer = Timer(motifDuckTime, () {
+      _motifTimer = null;
+      _motifDuck?.call();
+      _motifDuck = null;
+    });
+  }
+
+  /// Сколько музыка тише под стингером лейтмотива (стингеры 3–6 с).
+  static const motifDuckTime = Duration(seconds: 5);
 
   /// Манга-удар: два средних толчка подряд. Только с включённой
   /// вибрацией и пока приложение на экране.
@@ -403,7 +460,9 @@ class GameAudio {
     try {
       if (cue == GameCue.shutdown) {
         await HapticFeedback.heavyImpact();
-      } else if (cue == GameCue.success || cue == GameCue.failure) {
+      } else if (cue == GameCue.success ||
+          cue == GameCue.failure ||
+          cue == GameCue.motifFull) {
         await HapticFeedback.lightImpact();
       } else {
         await HapticFeedback.selectionClick();
@@ -686,6 +745,7 @@ class GameAudio {
   void dispose() {
     _disposed = true;
     _blipTimer?.cancel();
+    _motifTimer?.cancel();
     _wobbleTimer?.cancel();
     for (final timer in _sinkTimers) {
       timer.cancel();

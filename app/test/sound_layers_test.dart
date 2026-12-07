@@ -126,7 +126,7 @@ void main() {
 
   test('у новых сигналов и слоя есть файлы', () {
     for (final cue in GameCue.values) {
-      expect(File('assets/audio/${cue.name}.mp3').existsSync(), isTrue, reason: cue.name);
+      expect(File('assets/${cue.asset}').existsSync(), isTrue, reason: cue.name);
     }
     expect(File('assets/audio/pressure_layer.mp3').existsSync(), isTrue);
   });

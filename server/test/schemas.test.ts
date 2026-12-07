@@ -161,6 +161,16 @@ describe("приведение события к формату клиента (
     expect(tidyTags([" secret ", 7, null])).toEqual({ tags: ["secret"] });
   });
 
+  it("memories: поле необязательное, факты проверяются", () => {
+    expect(EventRequest.parse(EVENT_REQUEST).memories).toEqual([]);
+    const fact = { tick: 12, kind: "agent", text: "Водитель показал вечерние посадки. Их не было в моих данных." };
+    expect(EventRequest.parse({ ...EVENT_REQUEST, memories: [fact] }).memories).toEqual([fact]);
+    // неизвестный вид — обычное решение, а не ошибка
+    expect(EventRequest.parse({ ...EVENT_REQUEST, memories: [{ ...fact, kind: "secret" }] }).memories[0]!.kind).toBe("decision");
+    expect(EventRequest.safeParse({ ...EVENT_REQUEST, memories: Array(13).fill(fact) }).success).toBe(false);
+    expect(EventRequest.safeParse({ ...EVENT_REQUEST, memories: [{ tick: 1, kind: "agent", text: "я".repeat(221) }] }).success).toBe(false);
+  });
+
   it("ai_habit: по умолчанию neutral, мусор → neutral", () => {
     expect(EventRequest.parse(EVENT_REQUEST).ai_habit).toBe("neutral");
     expect(EventRequest.parse({ ...EVENT_REQUEST, ai_habit: "care" }).ai_habit).toBe("care");

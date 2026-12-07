@@ -113,7 +113,7 @@ class _HackScreenState extends State<HackScreen> {
                     ),
                   )
                 : !_started
-                    ? Column(children: [
+                    ? FillScroll(children: [
                         const Spacer(),
                         Text('Как играть', style: Manga.title(24, color: Manga.acid)),
                         const SizedBox(height: 14),
@@ -127,12 +127,17 @@ class _HackScreenState extends State<HackScreen> {
                         const Spacer(),
                         MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: _start),
                       ])
+                    // подписи шапки и низа ужимаются до DenseText.maxScale,
+                    // иначе при крупном шрифте поле с узлами сжимается меньше пальца
                     : Column(children: [
-                    Row(children: [
-                      const Text('Соедините ВХОД и ВЫХОД', style: TextStyle(color: Manga.paper)),
-                      const Spacer(),
+                    DenseText(child: Row(children: [
+                      // крупный системный шрифт: подпись переносится, а не вылезает за край
+                      const Expanded(
+                        child: Text('Соедините ВХОД и ВЫХОД', style: TextStyle(color: Manga.paper)),
+                      ),
+                      const SizedBox(width: 8),
                       Text('${(_left / 10).toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
-                    ]),
+                    ])),
                     const SizedBox(height: 8),
                     InkBar(_left / (_seconds * 10), color: Manga.acid),
                     Expanded(
@@ -169,8 +174,10 @@ class _HackScreenState extends State<HackScreen> {
                         ),
                       ),
                     ),
-                    const Text('Нажмите на узел, чтобы повернуть его.',
-                        style: TextStyle(color: Manga.muted, fontSize: 13)),
+                    const DenseText(
+                      child: Text('Нажмите на узел, чтобы повернуть его.',
+                          style: TextStyle(color: Manga.muted, fontSize: 13)),
+                    ),
                   ]),
           ),
         ),

@@ -150,7 +150,15 @@ class _CutsceneScreenState extends State<CutsceneScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Manga.ink,
     appBar: AppBar(
-      title: Text(widget.title, style: Manga.title(18, color: Manga.paper)),
+      // полоса заголовка фиксированной высоты: длинное имя сцены в две строки
+      title: DenseText(
+        child: Text(
+          widget.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Manga.title(18, color: Manga.paper),
+        ),
+      ),
     ),
     body: SafeArea(
       child: Center(

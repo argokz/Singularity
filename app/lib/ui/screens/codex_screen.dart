@@ -60,25 +60,26 @@ class _CodexScreenState extends State<CodexScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Tag('ЭПОХА «${eraTitles[w.era]!.toUpperCase()}» · СЛОТ $slot/$codexSlots',
-                      color: Manga.pulse, textColor: Manga.white),
-                  const SizedBox(height: 12),
-                  Text('КОДЕКС ИИ', style: Manga.title(30, color: Manga.acid)),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Ядро «${w.core.name}» переписывает свои правила. Выберите одну директиву — '
-                    'она останется с вами до конца забега, отменить её нельзя.',
-                    style: const TextStyle(color: Manga.paper, fontSize: 14),
-                  ),
-                ]),
-              ),
+              // вступление прокручивается вместе с карточками: при крупном
+              // системном шрифте кнопка «Принять» остаётся на экране
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Tag('ЭПОХА «${eraTitles[w.era]!.toUpperCase()}» · СЛОТ $slot/$codexSlots',
+                          color: Manga.pulse, textColor: Manga.white),
+                    ),
+                    const SizedBox(height: 12),
+                    Text('КОДЕКС ИИ', style: Manga.title(30, color: Manga.acid)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Ядро «${w.core.name}» переписывает свои правила. Выберите одну директиву — '
+                      'она останется с вами до конца забега, отменить её нельзя.',
+                      style: const TextStyle(color: Manga.paper, fontSize: 14),
+                    ),
+                    const SizedBox(height: 16),
                     for (final d in offers)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),

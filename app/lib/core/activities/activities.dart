@@ -41,7 +41,7 @@ const activityInfos = {
   Activity.overheat: ActivityInfo(Activity.overheat, 'Перегрев',
       'Стойки греются — остужайте их касанием. Спасённые стойки дают ⚡ на неделю.', 8, 6),
   Activity.neuroNet: ActivityInfo(Activity.neuroNet, 'Сборка нейросети',
-      'Проведите связи между нейронами одного цвета. Снижает 🧠 галлюцинации.', 10, 8),
+      'Проведите связи между одинаковыми нейронами. Снижает 🧠 галлюцинации.', 10, 8),
   Activity.override: ActivityInfo(Activity.override, 'Протокол отмены',
       'Повторите код операторов и отсрочьте Рубильник. Открыт, когда Рубильник ≥ 30.', 14, 15),
   Activity.queueBalance: ActivityInfo(Activity.queueBalance, 'Баланс очередей',

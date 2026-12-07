@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/main.dart';
 
-import 'app_smoke_test.dart' show waitFor;
+import 'app_smoke_test.dart' show answerCampaign, waitFor;
 
 void main() {
   testWidgets('сессия: после решения «Дальше» закрывает карточку, пока часы идут', (t) async {
@@ -17,11 +17,7 @@ void main() {
     final game = GameScope.read(t.element(find.text('НОВЫЙ МИР')));
     await game.startRun(Difficulty.engineer, 'Тест');
     await waitFor(t, find.text('ВОПРОС ЭПОХИ'));
-    final choice = find.text('Дать жителям право проверять пилот');
-    await t.scrollUntilVisible(choice, 170, scrollable: find.byType(Scrollable).last);
-    await Scrollable.ensureVisible(t.element(choice), alignment: 0.5);
-    await t.pump(const Duration(milliseconds: 200));
-    await t.tap(choice);
+    await answerCampaign(t, 'Дать жителям право проверять пилот');
     await waitFor(t, find.text('РЕШЕНО!'));
     expect(game.paused, isFalse, reason: 'после решения часы идут');
     // реальное время идёт: кадры сессии перерисовывают экран

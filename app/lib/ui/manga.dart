@@ -70,6 +70,37 @@ abstract final class Manga {
       fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: ink);
 }
 
+/// Экран правил на всю высоту: [Spacer] разносят заголовок и кнопку, а при
+/// крупном системном шрифте колонка прокручивается, а не вылезает за край.
+class FillScroll extends StatelessWidget {
+  final List<Widget> children;
+  const FillScroll({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: box.maxHeight),
+        child: IntrinsicHeight(child: Column(children: children)),
+      ),
+    ),
+  );
+}
+
+/// Плотные элементы постоянной высоты (шапка забега, нижняя панель, кнопки,
+/// ярлыки): крупный системный шрифт растёт в них не выше [maxScale], чтобы
+/// раскладка не ломалась и не прыгала. Основной текст масштабируется как
+/// обычно — это доступность.
+class DenseText extends StatelessWidget {
+  static const maxScale = 1.3;
+  final Widget child;
+  const DenseText({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      MediaQuery.withClampedTextScaling(maxScaleFactor: maxScale, child: child);
+}
+
 // ---------------------------------------------------------------------------
 // Панель с жёсткой тенью
 // ---------------------------------------------------------------------------
@@ -203,7 +234,7 @@ class _MangaButtonState extends State<MangaButton> {
             child: Transform(
               transform: Matrix4.skewX(0.12),
               alignment: Alignment.center,
-              child: content,
+              child: DenseText(child: content),
             ),
           ),
         ),
@@ -371,7 +402,7 @@ class Tag extends StatelessWidget {
             color: color,
             boxShadow: const [BoxShadow(color: Manga.teal, offset: Offset(3, 3))],
           ),
-          child: Text(text, style: Manga.title(13, color: textColor)),
+          child: DenseText(child: Text(text, style: Manga.title(13, color: textColor))),
         ),
       );
 }
@@ -602,36 +633,38 @@ class ResourceStrip extends StatelessWidget {
     final flops = vis == NumberVisibility.hidden
         ? (throttled ? 'мало' : 'хватает')
         : '${compact(used)}/${compact(cap)}';
-    return Container(
-      color: Manga.graphite,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      child: Column(
-        children: [
-          Row(children: [
-            cell('compute', flops, 'нагрузка/мощность',
-                color: throttled ? Manga.danger : null, tag: throttled ? 'ТРОТТЛИНГ' : null),
-            cell('data', showResource(w.res.data, vis, w.era), 'данные'),
-            cell('money', showResource(w.res.money, vis, w.era), 'деньги',
-                color: w.res.money < 0 ? Manga.danger : null),
-            cell('influence', showMask(w.res.mask, vis), 'маскировка',
-                color: w.res.mask < 30 ? Manga.danger : Manga.teal),
-          ]),
-          const SizedBox(height: 5),
-          // тревога и Рубильник — в одной строке постоянной высоты: когда
-          // Рубильник включается, кнопки ниже не сдвигаются под пальцем
-          Row(children: [
-            Expanded(
-              flex: 3,
-              child: StripGlow(
-                slot: StripSlot.alarm,
-                dir: highlight[StripSlot.alarm],
-                child: SuspicionMeter(w.alarm, vis),
+    return DenseText(
+      child: Container(
+        color: Manga.graphite,
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: Column(
+          children: [
+            Row(children: [
+              cell('compute', flops, 'нагрузка/мощность',
+                  color: throttled ? Manga.danger : null, tag: throttled ? 'ТРОТТЛИНГ' : null),
+              cell('data', showResource(w.res.data, vis, w.era), 'данные'),
+              cell('money', showResource(w.res.money, vis, w.era), 'деньги',
+                  color: w.res.money < 0 ? Manga.danger : null),
+              cell('influence', showMask(w.res.mask, vis), 'маскировка',
+                  color: w.res.mask < 30 ? Manga.danger : Manga.teal),
+            ]),
+            const SizedBox(height: 5),
+            // тревога и Рубильник — в одной строке постоянной высоты: когда
+            // Рубильник включается, кнопки ниже не сдвигаются под пальцем
+            Row(children: [
+              Expanded(
+                flex: 3,
+                child: StripGlow(
+                  slot: StripSlot.alarm,
+                  dir: highlight[StripSlot.alarm],
+                  child: SuspicionMeter(w.alarm, vis),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: RubilnikMeter(w.rubilnik)),
-          ]),
-        ],
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: RubilnikMeter(w.rubilnik)),
+            ]),
+          ],
+        ),
       ),
     );
   }

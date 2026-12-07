@@ -103,6 +103,8 @@ void advanceTick(WorldState w) {
   data += product.data;
   data *= moduleProduct(w, (m) => m.dataMult) * kk;
   data *= codexProduct(w, (d) => d.dataMult);
+  // водитель ночного рейса присылает отметки с остановок (кампания)
+  if (w.flags.containsKey(driverHelperFlag)) data += driverHelperDataPerDay;
 
   final market = w.globals.market / 50;
   var money = (w.worldControl * 1.5 + 9 + w.res.mask * 0.05) * market;

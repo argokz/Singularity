@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/models.dart';
@@ -9,10 +11,18 @@ import 'ui/screens/hub_screen.dart';
 import 'ui/screens/menu_screen.dart';
 import 'ui/screens/run_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations(portraitOrientations(defaultTargetPlatform));
   runApp(const SingularityApp());
 }
+
+/// Игра вертикальная. Android и iPhone — только «портрет»; iOS получает и
+/// перевёрнутый портрет: Info.plist разрешает его лишь на iPad.
+List<DeviceOrientation> portraitOrientations(TargetPlatform platform) => [
+  DeviceOrientation.portraitUp,
+  if (platform == TargetPlatform.iOS) DeviceOrientation.portraitDown,
+];
 
 class SingularityApp extends StatefulWidget {
   const SingularityApp({super.key, this.enableAudio = true});

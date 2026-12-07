@@ -58,6 +58,20 @@ describe("POST /v1/event", () => {
     expect(calls[0]!.params.messages[0]!.content as string).toContain('"twist": true');
   });
 
+  it("память ядра уходит рассказчику, только если клиент её прислал", async () => {
+    const { app, calls } = makeApp(() => json(sampleEventOutput()));
+    const fact = { tick: 9, kind: "agent", text: "Водитель показал вечерние посадки на остановке «Рынок». Их не было в моих данных." };
+    expect((await post(app, "/v1/event", { ...EVENT_REQUEST, memories: [fact] })).statusCode).toBe(200);
+    const withMemory = calls[0]!.params.messages[0]!.content as string;
+    expect(withMemory).toContain('"memories"');
+    expect(withMemory).toContain("остановке «Рынок»");
+    expect((await post(app, "/v1/event", EVENT_REQUEST)).statusCode).toBe(200);
+    expect(calls[1]!.params.messages[0]!.content as string).not.toContain('"memories"');
+    // инструкция рассказчику про память ядра — в задаче карточки
+    const system = (calls[0]!.params.system as { text: string }[]).map((b) => b.text).join("\n");
+    expect(system).toContain("memories");
+  });
+
   it("refusal → 200 и fallback: true", async () => {
     const { app } = makeApp(() => message([], "refusal"));
     const res = await post(app, "/v1/event", EVENT_REQUEST);

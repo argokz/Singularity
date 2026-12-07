@@ -8,7 +8,7 @@ import 'package:voskhod/core/content/endings.dart';
 import 'package:voskhod/core/content/lore.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
-import 'package:voskhod/core/sim/ai_mind.dart' show updateHabits;
+import 'package:voskhod/core/sim/ai_mind.dart' show dominantHabit, habitLeadMargin, updateHabits;
 import 'package:voskhod/core/sim/balance.dart' show eraScale;
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/services/save_service.dart';
@@ -65,35 +65,29 @@ void main() {
       expect(coreCharacter(ended(habits: {Habit.care: 6})), isNull, reason: 'характер ещё не вырос');
     });
 
-    test('у привычек, упёршихся в 100, характер виден по росту без потолка', () {
-      final w = ended(habits: {Habit.care: 80, Habit.cunning: 100, Habit.ambition: 100});
-      w.habitDrive
-        ..[Habit.care] = 80
-        ..[Habit.cunning] = 104
-        ..[Habit.ambition] = 131;
-      expect(habitStrength(w, Habit.ambition), 131);
-      expect(habitStrength(w, Habit.care), 80, reason: 'ниже потолка — само значение привычки');
-      expect(coreCharacter(w), Habit.ambition);
-      w.habitDrive[Habit.cunning] = 128;
-      expect(coreCharacter(w), isNull, reason: 'обе «сотни» растут почти одинаково');
+    test('финал и реплики ядра читают характер по одному правилу', () {
+      for (final habits in [careCore, cunningCore, ambitionCore, balancedCore, const <Habit, double>{}]) {
+        final w = ended(habits: habits);
+        expect(coreCharacter(w), dominantHabit(w));
+      }
+      // перевес меньше порога — равновесие, ровно на пороге — характер
+      final w = ended(habits: {Habit.care: 40, Habit.cunning: 40 - habitLeadMargin + 0.5});
+      expect(coreCharacter(w), isNull);
+      w.habits[Habit.cunning] = 40 - habitLeadMargin;
+      expect(coreCharacter(w), Habit.care);
     });
 
-    test('решения копят рост без потолка, сохранение его помнит, старое — читается', () {
+    test('решения одного стиля дают характер, а привычки не упираются в 100 все вместе', () {
       final w = ended();
       for (var i = 0; i < 80; i++) {
         updateHabits(w, {'money': 40 * eraScale(w.era), 'compute': 10 * eraScale(w.era), 'suspicion': 1});
       }
-      expect(w.habits[Habit.ambition], 100);
-      expect(w.habitDrive[Habit.ambition], greaterThan(100));
-      expect(w.habitDrive[Habit.ambition], greaterThan(w.habitDrive[Habit.cunning]! + endingHabitMargin));
-      final json = w.toJson();
-      final copy = WorldState.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>);
-      expect(copy.habitDrive[Habit.ambition], closeTo(w.habitDrive[Habit.ambition]!, 1e-9));
-      // сохранение до характера в финале: рост без потолка равен привычкам
-      final old = jsonDecode(jsonEncode(json)) as Map<String, dynamic>..remove('habitDrive');
-      final legacy = WorldState.fromJson(old);
-      expect(legacy.habitDrive[Habit.ambition], 100);
-      expect(legacy.habitDrive[Habit.care], legacy.habits[Habit.care]);
+      expect(coreCharacter(w), Habit.ambition);
+      expect(w.habits[Habit.ambition], lessThan(100), reason: 'у потолка рост замедляется');
+      expect(w.habits.values.fold(0.0, (a, b) => a + b), lessThanOrEqualTo(habitBudget + 1e-9));
+      final copy = WorldState.fromJson(jsonDecode(jsonEncode(w.toJson())) as Map<String, dynamic>);
+      expect(copy.habits[Habit.ambition], closeTo(w.habits[Habit.ambition]!, 1e-9));
+      expect(w.toJson().containsKey('habitDrive'), isFalse, reason: 'рост без потолка больше не нужен');
     });
 
     test('стиль игрока: мораль, хартия и нарушения Кодекса', () {
@@ -126,8 +120,13 @@ void main() {
       (endingQuietVeto, ended(habits: careCore, morality: -60), true),
       (endingDoubleBottom, ended(habits: cunningCore, charter: 'cities'), true),
       (endingBigDream, ended(habits: ambitionCore, morality: 70), true),
-      (endingGuardian, ended(habits: balancedCore, morality: 60), false),
-      (endingEmperor, ended(habits: balancedCore, charter: 'core'), false),
+      // ядро в равновесии — «Технократ» при любом стиле игрока: «Хранитель»
+      // и «Император» требуют заботливого и амбициозного ядра
+      (endingTechnocrat, ended(habits: balancedCore, morality: 60), false),
+      (endingTechnocrat, ended(habits: balancedCore, charter: 'core'), false),
+      // характер не сложился вовсе — ядро повторяет за игроком
+      (endingGuardian, ended(morality: 60), false),
+      (endingEmperor, ended(charter: 'core'), false),
     ];
     for (final (id, w, mismatch) in cases) {
       test('$id (несовпадение: $mismatch)', () {

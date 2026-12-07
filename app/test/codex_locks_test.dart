@@ -255,13 +255,12 @@ void main() {
       final e = _event('g');
       enqueueEvent(w, e);
       final cunning = w.habits[Habit.cunning]!;
-      final drive = w.habitDrive[Habit.cunning]!;
+      expect(cunning, 0, reason: 'новый мир: хитрость растёт с нуля без замедления');
       final line = violateCodex(w, e, 1);
       expect(line, isNotNull);
       expect(line, isNotEmpty);
       expect(w.res.mask, 52);
       expect(w.habits[Habit.cunning], cunning + codexBreakCunning);
-      expect(w.habitDrive[Habit.cunning], drive + codexBreakCunning);
       expect(w.codexBreaks, {'open_source': 1});
       expect(codexBoonPauseLeft(w, 'open_source'), codexBreakPauseDays);
       // сильной стороны нет, цена осталась

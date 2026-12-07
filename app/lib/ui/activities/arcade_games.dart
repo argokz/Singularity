@@ -258,9 +258,19 @@ class _Rack extends StatelessWidget {
               color: burnt ? const Color(0xFF111111) : Manga.ink.withValues(alpha: 0.55),
             ),
           const Spacer(),
+          // красная зона видна не только цветом: значок тревоги у градусов
           burnt
               ? const Icon(Icons.local_fire_department, color: Manga.danger, size: 28)
-              : Text('${heat.round()}°', style: Manga.title(20, color: Manga.ink)),
+              : FittedBox(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (heat >= OverheatSim.danger)
+                        const Icon(Icons.warning_amber_rounded, color: Manga.ink, size: 20),
+                      Text('${heat.round()}°', style: Manga.title(20, color: Manga.ink)),
+                    ],
+                  ),
+                ),
         ],
       ),
     );
@@ -299,7 +309,7 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
   bool get realtime => false;
   @override
   String get rules =>
-      'Ведите пальцем от нейрона к нейрону того же цвета.\n'
+      'Ведите пальцем от нейрона к нейрону с той же фигуркой и цветом.\n'
       'Линии не должны пересекаться.\n'
       'Займите линиями всё поле — получите ★★★.';
   @override
@@ -435,7 +445,7 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
         MangaButton('ЗАБРАТЬ ${'★' * p.stars}', expand: true, onPressed: finish),
       ] else
         Text(
-          p.linked == 0 && p.hints == 0 ? 'Начните с любого нейрона' : 'Одинаковые цвета — одна линия',
+          p.linked == 0 && p.hints == 0 ? 'Начните с любого нейрона' : 'Одинаковые фигурки — одна линия',
           style: const TextStyle(color: Manga.muted, fontSize: 14),
         ),
     ],
@@ -703,6 +713,7 @@ class _OverrideState extends ArcadeState<OverrideScreen> {
           children: [
             for (var i = 0; i < OverrideGame.ports; i++)
               GestureDetector(
+                key: ValueKey('override-port-$i'),
                 onTapDown: (_) => _press(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 90),
@@ -714,11 +725,21 @@ class _OverrideState extends ArcadeState<OverrideScreen> {
                         ? [BoxShadow(color: _colors[i].withValues(alpha: 0.7), blurRadius: 24)]
                         : null,
                   ),
+                  // номер порта и фигура горения: порядок запоминается
+                  // не только по цвету
                   child: Center(
-                    child: Icon(
-                      Icons.power_settings_new,
-                      color: _lit == i ? Manga.ink : _colors[i],
-                      size: 34,
+                    child: FittedBox(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _lit == i ? Icons.bolt : Icons.power_settings_new,
+                            color: _lit == i ? Manga.ink : _colors[i],
+                            size: _lit == i ? 40 : 30,
+                          ),
+                          Text('${i + 1}', style: Manga.title(22, color: _lit == i ? Manga.ink : _colors[i])),
+                        ],
+                      ),
                     ),
                   ),
                 ),
