@@ -32,9 +32,11 @@ class CycleScreen extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: Manga.ink,
           foregroundColor: Manga.paper,
-          title: Text(
-            w.mode == GameMode.session ? 'ИТОГИ ЦИКЛА ${w.tick ~/ cycleDays} · ДЕНЬ ${w.tick}' : 'СИНТЕЗ И СВЯЗИ',
-            style: Manga.title(18, color: Manga.acid),
+          // длинный заголовок на узком телефоне ужимается, а не обрезается
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(cycleScreenTitle(w), style: Manga.title(18, color: Manga.acid)),
           ),
           bottom: const TabBar(
             isScrollable: true,
@@ -65,6 +67,14 @@ class CycleScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Заголовок экрана паузы. Пока первый цикл не закончился, итогов ещё нет:
+/// «ТАКТИЧЕСКАЯ ПАУЗА · ДЕНЬ 4», а не «ИТОГИ ЦИКЛА 0».
+String cycleScreenTitle(WorldState w) {
+  if (w.mode != GameMode.session) return 'СИНТЕЗ И СВЯЗИ';
+  final finished = w.tick ~/ cycleDays;
+  return finished < 1 ? 'ТАКТИЧЕСКАЯ ПАУЗА · ДЕНЬ ${w.tick}' : 'ИТОГИ ЦИКЛА $finished · ДЕНЬ ${w.tick}';
 }
 
 void _toast(BuildContext context, String? message) {
@@ -137,23 +147,7 @@ class _Summary extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('СЛЕД ПО РЕГИОНАМ', style: Manga.label),
             const SizedBox(height: 8),
-            for (final r in hot)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(children: [
-                  SizedBox(width: 150, child: Text(r.name, style: const TextStyle(fontSize: 13))),
-                  Expanded(
-                      child: InkBar(r.trace / 100,
-                          height: 10, color: r.trace >= 50 ? Manga.danger : Manga.teal)),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 56,
-                    child: Text(r.closed ? 'ЦЕНЗУРА' : '${r.trace.round()}%',
-                        textAlign: TextAlign.right,
-                        style: Manga.title(11, color: r.closed ? Manga.danger : Manga.ink)),
-                  ),
-                ]),
-              ),
+            for (final r in hot) RegionTraceRow(region: r),
             const Text('50% — регион закрывает границы, 100% — зачистка серверов.',
                 style: TextStyle(fontSize: 12, color: Manga.muted)),
           ]),
@@ -412,25 +406,61 @@ class _Comic extends StatelessWidget {
           Text('ЦИКЛ ${recap.cycle} В ТРЁХ КАДРАХ', style: Manga.label),
           const SizedBox(height: 8),
           for (final (i, p) in recap.panels.indexed) ...[
-            Transform.rotate(
-              angle: i.isEven ? -0.008 : 0.008,
-              child: MangaPanel(
-                padding: EdgeInsets.zero,
-                child: Stack(children: [
-                  SceneArt(artKey: p.artKey, height: 150),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: Container(
-                      color: Manga.acid,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      child: Text(p.caption, style: Manga.title(12)),
+            CycleComicPanel(panel: p, index: i),
+            const SizedBox(height: 10),
+          ],
+          MangaPageButton(data: () => mangaPageFromRecap(w, recap)),
+        ],
+      );
+}
+
+/// Кадр комикса цикла: картинка на всю ширину, жёлтая подпись сверху
+/// (переносится: при обычном шрифте 90 знаков — три строки, при крупном
+/// до [captionMaxLines]) и облачко реплики снизу. Кадр не ниже
+/// [minHeight] и растёт вместе с текстом — при крупном шрифте ничего
+/// не обрезается и не вылезает за рамку.
+class CycleComicPanel extends StatelessWidget {
+  final RecapPanel panel;
+  final int index;
+  static const minHeight = 150.0;
+
+  /// Кадр растёт вместе с текстом, поэтому подпись в 90 знаков видна
+  /// целиком и при крупном шрифте (2.0 — до шести строк).
+  static const captionMaxLines = 6;
+  const CycleComicPanel({super.key, required this.panel, required this.index});
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        key: ValueKey('cycle_comic_panel_$index'),
+        angle: index.isEven ? -0.008 : 0.008,
+        child: MangaPanel(
+          padding: EdgeInsets.zero,
+          child: Stack(children: [
+            Positioned.fill(child: SceneArt(artKey: panel.artKey, height: double.infinity)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: minHeight),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (panel.caption.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 24),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          key: ValueKey('cycle_comic_caption_$index'),
+                          color: Manga.acid,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          child: Text(panel.caption,
+                              maxLines: captionMaxLines, overflow: TextOverflow.ellipsis, style: Manga.title(12)),
+                        ),
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 10,
+                  // окно на картинку между подписью и облачком
+                  const SizedBox(height: 48),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(10, 6, 10, 7),
                       decoration: BoxDecoration(
@@ -439,17 +469,59 @@ class _Comic extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Text.rich(TextSpan(children: [
-                        TextSpan(text: '${p.speaker}: ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                        TextSpan(text: p.line),
+                        if (panel.speaker.isNotEmpty)
+                          TextSpan(text: '${panel.speaker}: ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        TextSpan(text: panel.line),
                       ]), style: const TextStyle(fontSize: 13)),
                     ),
                   ),
-                ]),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-          ],
-          MangaPageButton(data: () => mangaPageFromRecap(w, recap)),
-        ],
+          ]),
+        ),
       );
+}
+
+/// Строка «След по регионам»: название, шкала и процент. Между названием и
+/// шкалой всегда есть зазор; длинное название переносится на вторую строку,
+/// а не упирается в шкалу.
+class RegionTraceRow extends StatelessWidget {
+  final Region region;
+  const RegionTraceRow({super.key, required this.region});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = region;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(children: [
+        Expanded(
+          flex: 3,
+          child: Text(r.name,
+              key: ValueKey('region_trace_name_${r.id}'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, height: 1.15)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+            flex: 2,
+            child: InkBar(r.trace / 100,
+                key: ValueKey('region_trace_bar_${r.id}'),
+                height: 10,
+                color: r.trace >= 50 ? Manga.danger : Manga.teal)),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 56,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(r.closed ? 'ЦЕНЗУРА' : '${r.trace.round()}%',
+                style: Manga.title(11, color: r.closed ? Manga.danger : Manga.ink)),
+          ),
+        ),
+      ]),
+    );
+  }
 }

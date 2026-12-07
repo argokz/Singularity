@@ -4,6 +4,7 @@ import '../../core/content/codex.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/content/modules.dart';
 import '../../core/sim/compute.dart';
+import '../../core/sim/flagship.dart';
 import '../../core/difficulty.dart';
 import '../../core/content/campaign.dart';
 import '../../core/models.dart';
@@ -12,6 +13,7 @@ import '../../core/sim/ai_mind.dart';
 import '../../main.dart';
 import '../activities/neuro_rhythm.dart';
 import '../ai_orb.dart';
+import '../habit_shift_view.dart';
 import '../manga.dart';
 import '../screens/codex_screen.dart';
 import '../screens/training_screen.dart';
@@ -91,12 +93,19 @@ class CoreTab extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        CodexPanel(w: w, compact: true),
-        const SizedBox(height: 16),
-        FlagshipPanel(w: w),
+        // рабочие панели — сразу под ядром (Кодекс и продукт — когда открыты);
+        // закрытые панели будущих эпох — одной строкой внизу
+        if (!codexLockedForNow(w)) ...[
+          const SizedBox(height: 16),
+          CodexPanel(w: w, compact: true),
+        ],
+        if (productSlotOpen(w)) ...[
+          const SizedBox(height: 16),
+          FlagshipPanel(w: w),
+        ],
         const SizedBox(height: 16),
         MangaPanel(
+          key: const ValueKey('core-training'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -132,9 +141,15 @@ class CoreTab extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Row(
                     children: [
+                      // при крупном шрифте «Скрытность» ужимается,
+                      // а не рвётся на «Скрытнос» и «ть»
                       SizedBox(
-                        width: 96,
-                        child: Text(coreStatTitles[s]!, style: Manga.title(15)),
+                        width: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3).scale(96),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(coreStatTitles[s]!, maxLines: 1, style: Manga.title(15)),
+                        ),
                       ),
                       Expanded(child: InkBar(w.core[s] / 100)),
                       SizedBox(
@@ -171,15 +186,29 @@ class CoreTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        _ComputePanel(w: w),
+        const SizedBox(height: 16),
+        _Modules(w: w),
+        const SizedBox(height: 16),
         _HabitsPanel(w: w),
         if (w.memories.isNotEmpty) ...[
           const SizedBox(height: 16),
           _MemoryPanel(w: w),
         ],
-        const SizedBox(height: 16),
-        _ComputePanel(w: w),
-        const SizedBox(height: 16),
-        _Modules(w: w),
+        if (lockedLaterLine(w) case final later?) ...[
+          const SizedBox(height: 12),
+          Row(
+            key: const ValueKey('core-locked-later'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.lock_outline, size: 16, color: Manga.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(later, style: const TextStyle(fontSize: 13, color: Manga.muted)),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 24),
       ],
     );
@@ -188,6 +217,30 @@ class CoreTab extends StatelessWidget {
   static const _statHelp =
       'Логика — учёные · Креатив — маркетинг и блогеры · '
       'Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее';
+}
+
+/// Кодекс ещё впереди: эпоха до первой директивы, и выбирать пока нечего.
+bool codexLockedForNow(WorldState w) =>
+    w.era.index < codexEras.first.index && w.codex.isEmpty && !codexDue(w);
+
+/// Закрытые панели будущих эпох одной строкой (null — закрытых нет):
+/// «Откроются позже, в эпоху «Стартап»: Кодекс ИИ и флагманский продукт.»
+String? lockedLaterLine(WorldState w) {
+  final items = <(String, Era)>[
+    if (codexLockedForNow(w)) ('Кодекс ИИ', codexEras.first),
+    if (!productSlotOpen(w)) ('флагманский продукт', productEra),
+  ];
+  if (items.isEmpty) return null;
+  final verb = items.length == 1 ? 'Откроется' : 'Откроются';
+  final eras = {for (final (_, era) in items) era};
+  if (eras.length == 1) {
+    final names = items.map((i) => i.$1).toList();
+    final list = names.length == 1
+        ? names.single
+        : '${names.sublist(0, names.length - 1).join(', ')} и ${names.last}';
+    return '$verb позже, в эпоху «${eraTitles[eras.single]}»: $list.';
+  }
+  return '$verb позже: ${items.map((i) => '${i.$1} (эпоха «${eraTitles[i.$2]}»)').join(', ')}.';
 }
 
 /// Память ядра: последние факты, которые ядро записало само (на них оно
@@ -230,12 +283,6 @@ class _HabitsPanel extends StatelessWidget {
   final WorldState w;
   const _HabitsPanel({required this.w});
 
-  static const _colors = {
-    Habit.cunning: Color(0xFF9B6BFF),
-    Habit.care: Color(0xFFFF9F43),
-    Habit.ambition: Manga.pulse,
-  };
-
   @override
   Widget build(BuildContext context) {
     final vis = w.params.numbers;
@@ -258,7 +305,7 @@ class _HabitsPanel extends StatelessWidget {
                       style: Manga.title(14, color: h == top ? Manga.pulse : Manga.ink),
                     ),
                   ),
-                  Expanded(child: InkBar((w.habits[h] ?? 0) / 100, color: _colors[h]!, height: 8)),
+                  Expanded(child: InkBar((w.habits[h] ?? 0) / 100, color: habitColors[h]!, height: 8)),
                   SizedBox(
                     width: 40,
                     child: Text(
@@ -308,25 +355,34 @@ class _ComputePanel extends StatelessWidget {
         children: [
           Text('МОЩНОСТЬ', style: Manga.label),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: InkBar(
-                  used / (cap <= 0 ? 1 : cap),
-                  color: k < 1 ? Manga.danger : Manga.teal,
+          // крупный шрифт: цифры переносятся, полоска остаётся видна
+          LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Expanded(
+                  child: InkBar(
+                    used / (cap <= 0 ? 1 : cap),
+                    color: k < 1 ? Manga.danger : Manga.teal,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${compact(used)} / ${compact(cap)} FLOPS',
-                style: Manga.title(14),
-              ),
-            ],
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  key: const ValueKey('core-flops'),
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                  child: Text(
+                    '${compact(used)} / ${compact(cap)} FLOPS',
+                    textAlign: TextAlign.end,
+                    style: Manga.title(14),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
             'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())}${phoneFlopsMult(w) != 1 ? '×${compact(phoneFlopsMult(w))}' : ''} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
-            '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}',
+            '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}'
+            '${teamKitFlopsOf(w) > 0 ? ' · ноутбуки команды ${teamKitFlopsOf(w).round()}' : ''}',
             style: const TextStyle(fontSize: 12),
           ),
           for (final r in w.rent.where((r) => r.untilTick >= w.tick))
@@ -365,7 +421,9 @@ class _ComputePanel extends StatelessWidget {
             runSpacing: 10,
             children: [
               MangaButton(
-                'АРЕНДА +${compact(rentAmount)} ⚡ · 💰${compact(rentCost)}',
+                // значок и число не разрываются переносом («📊» / «20»),
+                // «·» держится за цену перед ним и не начинает строку
+                'АРЕНДА +${compact(rentAmount)}\u00A0⚡\u00A0· 💰\u00A0${compact(rentCost)}',
                 color: Manga.paper,
                 fontSize: 14,
                 onPressed: w.res.money >= rentCost
@@ -373,7 +431,7 @@ class _ComputePanel extends StatelessWidget {
                     : null,
               ),
               MangaButton(
-                'УМЕНЬШИТЬ ОШИБКИ 🧠${w.hallucination.round()}% · 📊${compact(fineTuneCost(w))}',
+                'УМЕНЬШИТЬ ОШИБКИ 🧠\u00A0${w.hallucination.round()}%\u00A0· 📊\u00A0${compact(fineTuneCost(w))}',
                 color: Manga.paper,
                 fontSize: 14,
                 onPressed: w.res.data >= fineTuneCost(w) && w.hallucination > 1
@@ -503,7 +561,9 @@ class _FirstShift extends StatelessWidget {
   Widget build(BuildContext context) {
     final suggestion = switch (world.goal.templateId) {
       'garage_money' => 'Обучите «Биржевого бота» и включите его — он приносит кредиты каждый день.',
-      'garage_agents' => 'Откройте «Агенты» и соберите команду.',
+      'garage_agents' =>
+        'Откройте «Агенты» и соберите команду. Каждый агент занимает ⚡${agentFlopsAt(1).round()} мощности — '
+            'друзья уже принесли ноутбуки, на троих хватит.',
       'garage_home' =>
         'Создайте агента и отправьте на задание в домашний регион с «Карты».',
       _ => 'Попробуйте тренировку ядра. Каждая характеристика помогает в своих заданиях.',

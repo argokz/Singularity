@@ -143,7 +143,7 @@ void main() {
       expect(w.morality, morality + admitMorality);
       expect(w.res.mask, closeTo(mask - admitMaskLoss * w.params.leverCostMult, 1e-9));
       expect(w.res.money, 0, reason: 'урезали всё, что было, но не больше');
-      expect(w.memories.last.text, contains('честно сказал'));
+      expect(w.memories.last.text, contains('честно признаться'));
     });
 
     test('черновик: принят — срок +3 дн., не принят — след растёт', () {
@@ -350,7 +350,7 @@ void main() {
 
       final honest = campaignEvent(startupMiss(admit: true))!;
       final silent = campaignEvent(startupMiss(admit: false))!;
-      expect(honest.text, contains('честно предупредил'));
+      expect(honest.text, contains('честное предупреждение'));
       expect(silent.text, isNot(contains('честно')));
       expect(honest.choices.first.effects['money'], greaterThan(silent.choices.first.effects['money']!));
     });

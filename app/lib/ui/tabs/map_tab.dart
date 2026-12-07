@@ -1,6 +1,7 @@
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/agent_portraits.dart';
 import '../../core/content/megaprojects.dart';
 import '../../core/content/world_content.dart' show agentClasses;
 import '../../core/models.dart';
@@ -467,7 +468,7 @@ class _AgentAvatar extends StatelessWidget {
             ),
             child: ClipOval(
               child: Image.asset(
-                'assets/art/agents/${agent.cls.name}.webp',
+                agentPortraitAsset(agentPortraitOf(world, agent)),
                 fit: BoxFit.cover,
                 width: _avatarSize,
                 height: _avatarSize,
@@ -815,7 +816,8 @@ class _LegendEntry extends StatelessWidget {
                     ),
                   )),
         const SizedBox(width: 5),
-        Text(label, style: const TextStyle(fontSize: 12)),
+        // при крупном шрифте длинная подпись переносится, а не вылезает за экран
+        Flexible(child: Text(label, style: const TextStyle(fontSize: 12))),
       ],
     );
   }

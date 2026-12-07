@@ -14,6 +14,27 @@ const datacenterFlops = 120.0;
 /// Гаражный риг — то, с чего всё начинается.
 const baseRigFlops = 8.0;
 
+/// Учебная цель «Собрать команду из 3 агентов» приходит со своим железом:
+/// друзья приносят в гараж старые ноутбуки. Без них цель была ловушкой:
+/// стартовый модуль ⚡3 + три агента по ⚡3 = 12 при риге 8 — и сразу ТРОТТЛИНГ.
+/// Ноутбуки остаются до конца забега (флаг сохраняется вместе с миром).
+const teamKitFlag = 'team_kit';
+const teamKitFlops = 4.0;
+
+double teamKitFlopsOf(WorldState w) => w.flags.containsKey(teamKitFlag) ? teamKitFlops : 0;
+
+/// Выдаёт железо под цель эпохи, если оно ей положено (один раз за забег).
+/// Вызывается сразу после назначения новой цели.
+void grantGoalKit(WorldState w) {
+  if (w.goal.templateId != 'garage_agents' || w.flags.containsKey(teamKitFlag)) return;
+  w.flags[teamKitFlag] = 1;
+  w.addLog(
+    'Друзья принесли в гараж старые ноутбуки: +${teamKitFlops.round()} ⚡ мощности. '
+    'Каждый новый агент занимает ⚡${agentFlopsAt(1).round()} — теперь на команду из трёх хватит.',
+    LogKind.good,
+  );
+}
+
 /// Пулы узлов региона пропорциональны его весу.
 int phonePool(Region r) => (300 * r.weight).round();
 int serverPool(Region r) => (20 * r.weight).round();
@@ -40,14 +61,17 @@ double capacity(WorldState w) {
   // лунный дата-центр («Мировые проекты») — тоже узел, модули его ускоряют
   final moon = projectFlops(w);
   // Аренда и сбои уже посчитаны от полной мощности — бонус модулей к ним не применяется.
-  final raw = (baseRigFlops + nodes + moon) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
+  final raw = (baseRigFlops + teamKitFlopsOf(w) + nodes + moon) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
   return raw < 1 ? 1 : raw;
 }
 
 double moduleUpkeep(WorldState w) =>
     moduleSum(w, (m) => m.upkeep) * moduleProduct(w, (m) => m.upkeepMult);
 
-double agentFlops(Agent a) => 2.0 + a.level;
+/// Сколько ⚡ занимает агент уровня [level].
+double agentFlopsAt(int level) => 2.0 + level;
+
+double agentFlops(Agent a) => agentFlopsAt(a.level);
 
 double agentsUpkeep(WorldState w) =>
     w.agents.where((a) => a.isActive).fold(0.0, (s, a) => s + agentFlops(a)) *

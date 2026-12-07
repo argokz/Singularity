@@ -291,11 +291,78 @@ const aiIdeaMix = <AiIdeaOutcome, ({double gain, double cost})>{
   AiIdeaOutcome.bad: (gain: 0.2, cost: 1.6),
 };
 
-AiIdea _ideaOf(WorldState w, StoryEvent e) =>
-    aiIdeas[stableHash('${w.seed}|${e.id}|idea') % aiIdeas.length];
+/// Сколько последних показанных идей ядро не повторяет.
+const aiIdeaMemory = 5;
 
-/// Идея и исход зависят только от seed партии и id события: обычно —
-/// небольшой смешанный эффект, иногда гениально, иногда плохо.
+/// Первая свободная идея, начиная с места, которое задаёт хеш карточки.
+int _pickIdea(WorldState w, StoryEvent e, Set<int> taken) {
+  final start = stableHash('${w.seed}|${e.id}|idea') % aiIdeas.length;
+  for (var k = 0; k < aiIdeas.length; k++) {
+    final i = (start + k) % aiIdeas.length;
+    if (!taken.contains(i)) return i;
+  }
+  return start;
+}
+
+int _ideaIndex(String? label) =>
+    label == null ? -1 : aiIdeas.indexWhere((i) => i.label == label);
+
+/// Идея карточки в очереди: сохранённая в [PendingDecision.idea], а если её
+/// ещё нет (карточка только пришла, старое сохранение, идею переименовали) —
+/// выбирается по правилу и запоминается на карточке.
+int _fixIdea(WorldState w, PendingDecision p, Set<int> taken) {
+  final stored = _ideaIndex(p.idea);
+  if (stored >= 0) return stored;
+  final i = _pickIdea(w, p.event, taken);
+  p.idea = aiIdeas[i].label;
+  return i;
+}
+
+/// Идея карточки детерминирована состоянием мира (бот баланса видит то же,
+/// что игрок): хеш seed и id события, но без недавно показанных идей
+/// ([WorldState.recentIdeas]) и без идей карточек, стоящих в очереди раньше.
+/// Выбирается один раз и хранится на карточке в очереди: если раньше стоящая
+/// карточка истечёт по таймауту или память идей сдвинется, открытая карточка
+/// покажет и применит ту же идею.
+AiIdea _ideaOf(WorldState w, StoryEvent e) {
+  final taken = <int>{
+    for (final label in w.recentIdeas)
+      if (_ideaIndex(label) case final i when i >= 0) i,
+  };
+  for (final p in w.pending) {
+    final own = p.event.id == e.id;
+    if (aiOwnChoiceFits(p.event)) {
+      final i = _fixIdea(w, p, taken);
+      if (own) return aiIdeas[i];
+      taken.add(i);
+    } else if (own) {
+      break;
+    }
+  }
+  // карточки нет в очереди (или идея ей не положена): тот же выбор, но без
+  // записи — фиксировать не на чем
+  return aiIdeas[_pickIdea(w, e, taken)];
+}
+
+/// Зафиксировать идею карточки сразу при доставке в очередь (и идеи всех
+/// карточек перед ней): дальше показ и применение читают сохранённое.
+void fixAiIdea(WorldState w, StoryEvent e) {
+  if (aiOwnChoiceFits(e)) _ideaOf(w, e);
+}
+
+/// Запомнить показанную идею: следующие [aiIdeaMemory] карточек её не повторят.
+void rememberAiIdea(WorldState w, AiIdea idea) {
+  w.recentIdeas
+    ..remove(idea.label)
+    ..add(idea.label);
+  if (w.recentIdeas.length > aiIdeaMemory) {
+    w.recentIdeas.removeRange(0, w.recentIdeas.length - aiIdeaMemory);
+  }
+}
+
+/// Исход зависит только от seed партии и id события, идея — ещё и от
+/// недавних идей (и после выбора хранится на карточке): обычно — небольшой
+/// смешанный эффект, иногда гениально, иногда плохо.
 AiOwnChoice aiOwnChoice(WorldState w, StoryEvent e) {
   final h = stableHash('${w.seed}|${e.id}|idea');
   final idea = _ideaOf(w, e);

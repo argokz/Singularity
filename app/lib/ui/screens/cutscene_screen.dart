@@ -16,10 +16,18 @@ class CutsceneLink extends StatelessWidget {
   final bool onPaper;
   final bool iconOnly;
 
-  const CutsceneLink({super.key, required this.sceneId, required this.title})
-    : replay = null,
-      onPaper = false,
-      iconOnly = false;
+  /// Короткая ссылка «▶ Кат-сцена» для шапки карточки: не отнимает строку
+  /// у вариантов выбора.
+  final bool compact;
+
+  const CutsceneLink({
+    super.key,
+    required this.sceneId,
+    required this.title,
+    this.compact = false,
+  }) : replay = null,
+       onPaper = false,
+       iconOnly = false;
 
   const CutsceneLink.replay(
     ReplayClip this.replay, {
@@ -27,7 +35,8 @@ class CutsceneLink extends StatelessWidget {
     required this.title,
     this.onPaper = false,
     this.iconOnly = false,
-  }) : sceneId = null;
+  }) : sceneId = null,
+       compact = false;
 
   static final _manifest = AssetManifest.loadFromAssetBundle(rootBundle);
   static const _campaignScenes = {
@@ -93,6 +102,28 @@ class CutsceneLink extends StatelessWidget {
         }
         if (iconOnly) {
           return IconButton(tooltip: label, onPressed: open, icon: icon);
+        }
+        if (compact) {
+          return Tooltip(
+            message: label,
+            child: TextButton.icon(
+              key: const Key('cutscene-link'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 36),
+              ),
+              icon: icon,
+              label: Text(
+                'Кат-сцена',
+                style: TextStyle(
+                  color: onPaper ? Manga.ink : Manga.paper,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onPressed: open,
+            ),
+          );
         }
         return TextButton.icon(
           icon: icon,

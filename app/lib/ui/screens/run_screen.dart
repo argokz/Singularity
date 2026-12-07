@@ -17,6 +17,7 @@ import '../tabs/feed_tab.dart';
 import '../tabs/map_tab.dart';
 import '../../core/sim/schedule.dart';
 import '../../game/game_controller.dart';
+import '../abandon_dialog.dart';
 import 'codex_screen.dart';
 import 'cycle_screen.dart';
 import 'cutscene_screen.dart';
@@ -149,9 +150,19 @@ class _RunScreenState extends State<RunScreen> {
           child: child!,
         ),
         child: SafeArea(
+          top: false,
           bottom: false,
           child: Column(
             children: [
+              // под строкой состояния — цвет полосы ресурсов: светлые значки
+              // системы (Manga.statusBar) читаются, как и на остальных экранах
+              ColoredBox(
+                color: Manga.graphite,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: MediaQuery.paddingOf(context).top,
+                ),
+              ),
               // шапка плотная и постоянной высоты: крупный системный шрифт в ней
               // ограничен, вкладки ниже масштабируются как обычно
               DenseText(
@@ -246,7 +257,7 @@ class _Header extends StatelessWidget {
         color: Manga.paper,
         border: Border(bottom: BorderSide(color: Manga.ink, width: 3)),
       ),
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       child: Row(
         children: [
           Expanded(
@@ -322,7 +333,20 @@ class _Header extends StatelessWidget {
             icon: const Icon(Icons.more_vert),
             color: Manga.paper,
             shape: const RoundedRectangleBorder(side: BorderSide(color: Manga.ink, width: 2)),
-            onSelected: (v) {
+            onSelected: (v) async {
+              if (v == 3) {
+                // «В главное меню»: забег сохраняется, «Продолжить» вернёт его
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                await game.leaveToMenu();
+                return;
+              }
+              if (v == 4) {
+                final ok = await confirmAbandon(context, daily: w.daily.isNotEmpty);
+                if (!ok || !context.mounted) return;
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                await game.abandonRun();
+                return;
+              }
               if (v == 2) {
                 showModalBottomSheet<void>(
                   context: context,
@@ -341,6 +365,15 @@ class _Header extends StatelessWidget {
               if (w.mode == GameMode.live)
                 PopupMenuItem(value: 0, child: Text('Расписание', style: Manga.title(14))),
               PopupMenuItem(value: 1, child: Text('Настройки', style: Manga.title(14))),
+              PopupMenuItem(
+                  key: const Key('run-menu-home'),
+                  value: 3,
+                  child: Text('В главное меню', style: Manga.title(14))),
+              PopupMenuItem(
+                  key: const Key('run-menu-abandon'),
+                  value: 4,
+                  child: Text(w.daily.isNotEmpty ? 'Бросить попытку' : 'Бросить забег',
+                      style: Manga.title(14, color: Manga.danger))),
             ],
           ),
         ],

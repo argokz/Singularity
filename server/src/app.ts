@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Claude, ClaudeResult } from "./claude.js";
 import type { NewsStore } from "./db.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
-import type { TrustProxy } from "./config.js";
+import type { ProofreadConfig, TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
 import { findBanned, sanitizeName, scanDeep } from "./safety.js";
 import {
@@ -40,6 +40,13 @@ export interface AppDeps {
   /** Второй лимит — по IP: x-device-id клиент придумывает сам, его легко менять. */
   ipLimiter?: RateLimiter;
   timeoutMs: number;
+  /** Корректура текстов (по умолчанию выключена: тесты и старые сборки). */
+  proofread?: ProofreadConfig;
+  /**
+   * Сколько клиент ждёт ответа рассказчика, мс (REQUEST_BUDGET_MS). Повторы из-за
+   * рода и корректура не выходят за этот срок. Нет поля — срока нет (тесты).
+   */
+  requestBudgetMs?: number;
   model: string;
   random?: () => number;
   logLevel?: string;
@@ -64,7 +71,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     trustProxy: deps.trustProxy ?? false,
   });
 
-  const story: StoryDeps = { claude: deps.claude, timeoutMs: deps.timeoutMs, random: deps.random ?? Math.random };
+  const story: StoryDeps = {
+    claude: deps.claude,
+    timeoutMs: deps.timeoutMs,
+    random: deps.random ?? Math.random,
+    ...(deps.proofread ? { proofread: deps.proofread } : {}),
+  };
 
   // Лимит по устройству для всех /v1/*
   app.addHook("onRequest", async (request, reply) => {
@@ -96,7 +108,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   function route<Req, Out extends object>(
     path: string,
     schema: z.ZodType<Req, unknown>,
-    run: (body: Req, signal: AbortSignal) => Promise<ClaudeResult<Out>>,
+    run: (body: Req, ctx: Pick<StoryDeps, "signal" | "log" | "deadline">) => Promise<ClaudeResult<Out>>,
   ) {
     app.post(path, async (request, reply) => {
       const parsed = schema.safeParse(request.body ?? {});
@@ -114,7 +126,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       };
       reply.raw.once("close", onClose);
       try {
-        const result = await run(parsed.data, abort.signal);
+        const deadline = deps.requestBudgetMs ? Date.now() + deps.requestBudgetMs : undefined;
+        const result = await run(parsed.data, {
+          signal: abort.signal,
+          log: request.log,
+          ...(deadline !== undefined ? { deadline } : {}),
+        });
         if (abort.signal.aborted) return reply;
         return send(reply, result, request.log);
       } finally {
@@ -141,15 +158,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(200).send({ fallback: false, ...result.data });
   }
 
-  route("/v1/event", EventRequest, (b, signal) => generateEvent({ ...story, signal }, b));
-  route("/v1/agent-bio", AgentBioRequest, (b, signal) => generateAgentBio({ ...story, signal }, b));
-  route("/v1/rival-move", RivalMoveRequest, (b, signal) => generateRivalMove({ ...story, signal }, b));
-  route("/v1/turing", TuringRequest, (b, signal) => generateTuring({ ...story, signal }, b));
-  route("/v1/contact", ContactRequest, (b, signal) => generateContact({ ...story, signal }, b));
-  route("/v1/chronicle", ChronicleRequest, (b, signal) => generateChronicle({ ...story, signal }, b));
-  route("/v1/ending", EndingRequest, (b, signal) => generateEnding({ ...story, signal }, b));
-  route("/v1/recap", RecapRequest, (b, signal) => generateRecap({ ...story, signal }, b));
-  route("/v1/hub", HubRequest, (b, signal) => generateHub({ ...story, signal }, b));
+  route("/v1/event", EventRequest, (b, ctx) => generateEvent({ ...story, ...ctx }, b));
+  route("/v1/agent-bio", AgentBioRequest, (b, ctx) => generateAgentBio({ ...story, ...ctx }, b));
+  route("/v1/rival-move", RivalMoveRequest, (b, ctx) => generateRivalMove({ ...story, ...ctx }, b));
+  route("/v1/turing", TuringRequest, (b, ctx) => generateTuring({ ...story, ...ctx }, b));
+  route("/v1/contact", ContactRequest, (b, ctx) => generateContact({ ...story, ...ctx }, b));
+  route("/v1/chronicle", ChronicleRequest, (b, ctx) => generateChronicle({ ...story, ...ctx }, b));
+  route("/v1/ending", EndingRequest, (b, ctx) => generateEnding({ ...story, ...ctx }, b));
+  route("/v1/recap", RecapRequest, (b, ctx) => generateRecap({ ...story, ...ctx }, b));
+  route("/v1/hub", HubRequest, (b, ctx) => generateHub({ ...story, ...ctx }, b));
 
   // «Мир дня»: таблица лидеров без Claude.
   const deviceOf = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? "";

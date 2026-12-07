@@ -96,7 +96,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('ЧЕМУ ТВОЙ ИИ НАУЧИЛСЯ У ТЕБЯ?'), findsOneWidget);
+    expect(find.text('ЧЕМУ ВАШ ИИ НАУЧИЛСЯ У ВАС?'), findsOneWidget);
     final shaped = shapingMemories(game.world!);
     expect(shaped.length, inInclusiveRange(2, 3));
     for (final m in shaped) {

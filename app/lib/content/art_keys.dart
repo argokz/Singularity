@@ -1,10 +1,6 @@
-/// Ключи иллюстраций сцен событий. Должны совпадать с
-/// `assets/art/manifest.json` и списком в `ART_PROMPTS.md`.
+/// Ключи иллюстраций сцен событий: файлы `assets/art/scenes/<ключ>.webp`,
+/// подсказки для рисования — в `tool/gen_scenes.py`.
 /// Рассказчик (Claude) выбирает картинку только из этого списка.
-/// Сцены, для которых уже есть готовые иллюстрации (остальные — значки).
-/// Для комикса итога цикла берём только их: панель без картинки выглядит пусто.
-const scenesWithArt = <String>['scene_garage', 'scene_office', 'scene_datacenter', 'scene_singularity'];
-
 const sceneArtKeys = <String>[
   'scene_generic',
   'scene_garage',
@@ -27,3 +23,9 @@ const sceneArtKeys = <String>[
   'scene_server_room_alarm',
   'scene_singularity',
 ];
+
+/// Сцены, для которых есть готовые иллюстрации (assets/art/scenes/<ключ>.webp).
+/// Комикс итога цикла берёт ключи только отсюда: кадр без картинки выглядит
+/// пусто. Теперь нарисованы все сцены (tool/gen_scenes.py), а
+/// test/scene_art_test.dart следит, чтобы так и оставалось.
+const scenesWithArt = sceneArtKeys;

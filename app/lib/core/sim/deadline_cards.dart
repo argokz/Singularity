@@ -390,7 +390,7 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
     remember(
       w,
       MemoryKind.promise,
-      'Я попросил ${partner.name.acc} об отсрочке отчёта. Второй раз не попросишь.',
+      'Пришлось просить ${partner.name.acc} об отсрочке отчёта. Второй раз не попросишь.',
       refs: ['promise', 'deadline', e.id],
     );
     return;
@@ -404,7 +404,7 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
     remember(
       w,
       MemoryKind.decision,
-      'Я не успевал к сроку главы и попросил отсрочку: это стоило доверия.',
+      'Срок главы горел, пришлось просить отсрочку: это стоило доверия.',
       refs: ['decision', 'deadline', e.id],
     );
     return;
@@ -455,7 +455,7 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
   remember(
     w,
     MemoryKind.promise,
-    'Я честно сказал ${partner.name.dat}, что могу не успеть к сроку.',
+    'Пришлось честно признаться ${partner.name.dat}, что я могу не успеть к сроку.',
     refs: ['promise', 'deadline', e.id],
   );
 }

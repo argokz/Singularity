@@ -9,6 +9,50 @@ import '../../services/story_api.dart';
 import '../manga.dart';
 import 'activity_result.dart';
 
+/// Пары кавычек, которыми реплику иногда оборачивают целиком.
+const _quotePairs = [('«', '»'), ('„', '“'), ('“', '”'), ('"', '"')];
+
+/// Снимает внешние кавычки, если они оборачивают всю фразу,
+/// а не две цитаты подряд («да» и «нет»).
+String _unwrapQuotes(String s) {
+  var t = s;
+  while (true) {
+    final pair = _quotePairs.where((p) => t.length >= 2 && t.startsWith(p.$1) && t.endsWith(p.$2)).firstOrNull;
+    if (pair == null) return t;
+    final inner = t.substring(1, t.length - 1).trim();
+    if (pair.$1 != pair.$2) {
+      var depth = 0;
+      for (final ch in inner.split('')) {
+        if (ch == pair.$1) depth++;
+        if (ch == pair.$2 && --depth < 0) return t;
+      }
+    } else if (inner.contains(pair.$1)) {
+      return t;
+    }
+    t = inner;
+  }
+}
+
+final _letter = RegExp(r'\p{L}', unicode: true);
+
+/// Реакция судьи под ответом: «Зинаида Петровна: «Верю!»».
+/// Если реакция уже начинается с имени судьи («Зинаида смеётся: «Вот!»»),
+/// она показывается как есть — без второго имени и двойных кавычек;
+/// цитаты внутри реплики становятся „лапками“. Пустая реакция — пустая
+/// строка (экран её не показывает), а не «Имя: «»».
+String turingReactionLine(String judgeName, String reaction) {
+  final raw = reaction.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (raw.isEmpty) return '';
+  final names = judgeName
+      .split(RegExp(r'[^\p{L}-]+', unicode: true))
+      .where((w) => w.length >= 2 && w[0] != w[0].toLowerCase());
+  for (final n in names) {
+    if (raw.startsWith(n) && (raw.length == n.length || !_letter.hasMatch(raw[n.length]))) return raw;
+  }
+  final speech = _unwrapQuotes(raw).replaceAll('«', '„').replaceAll('»', '“');
+  return '$judgeName: «${speech.isEmpty ? raw : speech}»';
+}
+
 /// «Тест Тьюринга»: три раунда. Судью и вопросы пишет Claude,
 /// без сервера — запасные вопросы.
 class TuringScreen extends StatefulWidget {
@@ -84,7 +128,7 @@ class _TuringScreenState extends State<TuringScreen> {
   ];
 
   static String _reaction(int h) => h >= 70
-      ? 'Ох, как знакомо! Вы мне нравитесь.'
+      ? 'Ох, как знакомо! Ты мне нравишься.'
       : h >= 40
           ? 'Хм. Ну допустим.'
           : 'Так-так… Слишком гладко для человека.';
@@ -151,22 +195,30 @@ class _TuringScreenState extends State<TuringScreen> {
                   : ListView(
                       padding: const EdgeInsets.all(20),
                       children: [
-                        Tag(r.judgeName, color: Manga.teal, textColor: Manga.ink),
-                        const SizedBox(height: 6),
+                        // плашка по ширине имени: растянутая на весь экран,
+                        // она при повороте наезжала на строку описания
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tag(r.judgeName, color: Manga.teal, textColor: Manga.ink),
+                        ),
+                        const SizedBox(height: 12),
                         Text(r.judgePersona, style: const TextStyle(color: Manga.paper, fontSize: 13, fontStyle: FontStyle.italic)),
                         const SizedBox(height: 14),
                         MangaPanel(shadow: Manga.acid, child: Text('«${r.question}»', style: Manga.title(20))),
                         const SizedBox(height: 18),
                         for (var i = 0; i < r.options.length; i++) ...[
+                          // после ответа все кнопки неактивны: выбранная горит
+                          // цветом оценки и с галочкой, остальные приглушены,
+                          // но читаются (общий стиль неактивной MangaButton)
                           MangaButton(
                             r.options[i].text,
                             expand: true,
                             fontSize: 15,
-                            color: _picked == null
-                                ? Manga.paper
-                                : i == _picked
-                                    ? (r.options[i].humanlike >= 60 ? Manga.teal : Manga.danger)
-                                    : const Color(0xFF8A8A90),
+                            color: Manga.paper,
+                            icon: i == _picked ? Icons.check : null,
+                            disabledColor: i == _picked
+                                ? (r.options[i].humanlike >= 60 ? Manga.teal : Manga.danger)
+                                : null,
                             onPressed: !_finishing && _picked == null
                                 ? () => setState(() {
                                       _picked = i;
@@ -179,9 +231,11 @@ class _TuringScreenState extends State<TuringScreen> {
                         if (_picked != null) ...[
                           MangaPanel(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('${r.judgeName}: «${r.options[_picked!].reaction}»',
-                                  style: const TextStyle(fontStyle: FontStyle.italic)),
-                              const SizedBox(height: 6),
+                              if (turingReactionLine(r.judgeName, r.options[_picked!].reaction)
+                                  case final line when line.isNotEmpty) ...[
+                                Text(line, style: const TextStyle(fontStyle: FontStyle.italic)),
+                                const SizedBox(height: 6),
+                              ],
                               Text('Человечность: ${r.options[_picked!].humanlike}%', style: Manga.title(16)),
                             ]),
                           ),

@@ -7,6 +7,7 @@ import '../../core/content/countries.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/content/world_content.dart';
 import '../../core/models.dart';
+import '../../core/ru_plural.dart';
 import '../ai_orb.dart';
 import '../manga.dart';
 
@@ -293,6 +294,11 @@ class CountryPicker extends StatelessWidget {
 }
 
 /// Кто сидит за клавиатурой. null — случайный из доступных.
+/// «Ещё 1 основатель откроется…», «Ещё 3 основателя откроются…»,
+/// «Ещё 5 основателей откроются…».
+String lockedFoundersText(int n) =>
+    'Ещё $n ${ruPlural(n, 'основатель откроется', 'основателя откроются', 'основателей откроются')} наследием ядра.';
+
 class FounderPicker extends StatelessWidget {
   final Set<String> unlocked;
   final String? selected;
@@ -362,7 +368,7 @@ class FounderPicker extends StatelessWidget {
         ),
         if (unlocked.length < founderTraits.length)
           Text(
-            'Ещё ${founderTraits.length - unlocked.length} основателя откроются наследием ядра.',
+            lockedFoundersText(founderTraits.length - unlocked.length),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
       ],

@@ -269,7 +269,7 @@ void main() {
       final w = _world()..hallucination = 60;
       w.habits[Habit.cunning] = 33.5;
       w.habits[Habit.ambition] = 12;
-      final e = _event('save1', aiComment: 'Я бы спросил кота лично.');
+      final e = _event('save1', aiComment: 'Давай спросим кота лично.');
       enqueueEvent(w, e);
       final own = aiOwnChoice(w, e);
       lockDecision(w, e.id, aiOwnChoiceIndex(e));
@@ -278,7 +278,7 @@ void main() {
       expect(loaded.habits[Habit.cunning], 33.5);
       expect(loaded.habits[Habit.ambition], 12);
       expect(loaded.habits[Habit.care], 0);
-      expect(loaded.pending.single.event.aiComment, 'Я бы спросил кота лично.');
+      expect(loaded.pending.single.event.aiComment, 'Давай спросим кота лично.');
       // за время перезапуска 🧠 упало — зафиксированная идея всё равно применится
       loaded.hallucination = 10;
       applyLockedDecisions(loaded);

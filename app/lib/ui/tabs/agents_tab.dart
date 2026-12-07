@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/agent_portraits.dart';
 import '../../core/content/world_content.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
@@ -19,6 +20,32 @@ String chanceText(double c, NumberVisibility vis) => switch (vis) {
 class AgentsTab extends StatelessWidget {
   const AgentsTab({super.key});
 
+  /// Кнопка найма. На лимите она приглушена и объясняет, почему.
+  List<Widget> _hireButton(BuildContext context, WorldState w) {
+    final count = '${w.activeAgents.length}/${agentLimit(w)}';
+    if (w.activeAgents.length < agentLimit(w)) {
+      return [
+        MangaButton(
+          'СОЗДАТЬ АГЕНТА  ($count)',
+          expand: true,
+          icon: Icons.person_add_alt_1,
+          onPressed: () => _hireSheet(context),
+        ),
+      ];
+    }
+    return [
+      MangaButton('КОМАНДА ПОЛНАЯ  ($count)', expand: true, icon: Icons.groups),
+      const SizedBox(height: 6),
+      Text(
+        w.era == Era.singularity
+            ? 'Мест для новых агентов больше нет.'
+            : 'Новые места появятся в следующей эпохе.',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 13, color: Manga.muted),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
@@ -29,12 +56,7 @@ class AgentsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        MangaButton(
-          '+ СОЗДАТЬ АГЕНТА  (${w.activeAgents.length}/${agentLimit(w)})',
-          expand: true,
-          icon: Icons.person_add_alt_1,
-          onPressed: () => _hireSheet(context),
-        ),
+        ..._hireButton(context, w),
         const SizedBox(height: 16),
         for (final r in w.rescues) ...[
           _RescueCard(key: ValueKey('rescue_${r.agentId}'), rescue: r),
@@ -78,7 +100,7 @@ class AgentsTab extends StatelessWidget {
                 for (final a in lost)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: _AgentPortrait(cls: a.cls, size: 40),
+                    leading: _AgentPortrait(cls: agentPortraitOf(w, a), size: 40),
                     title: Text(a.name, style: Manga.title(15, color: Manga.ink)),
                     subtitle: Text(
                       a.status == AgentStatus.captured
@@ -221,7 +243,7 @@ class _AgentCard extends StatelessWidget {
               color: Manga.graphite,
               child: Row(
                 children: [
-                  _AgentPortrait(cls: a.cls, size: 96, animate: !game.profile.lightAnimations),
+                  _AgentPortrait(cls: agentPortraitOf(w, a), size: 96, animate: !game.profile.lightAnimations),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -244,20 +266,27 @@ class _AgentCard extends StatelessWidget {
               Text(a.bio, style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
             ],
             const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('❤ ', style: TextStyle(fontSize: 13)),
-                Expanded(child: InkBar(a.loyalty / 100, height: 10, color: a.loyalty < 35 ? Manga.danger : Manga.teal)),
-                const SizedBox(width: 8),
-                Text(
-                  'лояльность ${a.loyalty.round()}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: a.loyalty < 35 ? Manga.danger : Manga.ink,
+            // при крупном шрифте подпись переносится, а не вылезает за карточку
+            LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  const Text('❤ ', style: TextStyle(fontSize: 13)),
+                  Expanded(child: InkBar(a.loyalty / 100, height: 10, color: a.loyalty < 35 ? Manga.danger : Manga.teal)),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.55),
+                    child: Text(
+                      'лояльность ${a.loyalty.round()}',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: a.loyalty < 35 ? Manga.danger : Manga.ink,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             if (a.isActive && a.loyalty < 35)
               const Padding(
@@ -326,7 +355,7 @@ class _RescueCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              _AgentPortrait(cls: captured.cls, size: 56),
+              _AgentPortrait(cls: agentPortraitOf(w, captured), size: 56),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -401,7 +430,7 @@ Future<void> rescueSheet(BuildContext context, String capturedId) async {
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     enabled: blocker == null,
-                    leading: _AgentPortrait(cls: a.cls, size: 44),
+                    leading: _AgentPortrait(cls: agentPortraitOf(w, a), size: 44),
                     title: Text(a.name, style: Manga.title(16)),
                     subtitle: Text(blocker ?? '${agentClasses[a.cls]!.title} · ур. ${a.level}'),
                     trailing: blocker == null
@@ -438,7 +467,7 @@ class _AgentPortrait extends StatelessWidget {
       child: ComicReveal(
         animate: animate,
         child: Image.asset(
-          'assets/art/agents/${cls.name}.webp',
+          agentPortraitAsset(cls),
           fit: BoxFit.cover,
           cacheWidth: pixels,
           excludeFromSemantics: true,
@@ -624,7 +653,7 @@ Future<void> sendAgentToRegion(BuildContext context, String regionId) async {
         const SizedBox(height: 10),
         for (final a in idle)
           ListTile(
-            leading: _AgentPortrait(cls: a.cls, size: 44),
+            leading: _AgentPortrait(cls: agentPortraitOf(w, a), size: 44),
             title: Text(a.name, style: Manga.title(16)),
             subtitle: Text('${agentClasses[a.cls]!.title} · ур. ${a.level}'),
             onTap: () => Navigator.of(ctx).pop(a),

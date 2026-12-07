@@ -141,7 +141,7 @@ void main() {
       final added = w.memories.skip(before).map((m) => m.text).toList();
       expect(added, [
         'Твой выбор в деле «Большой выбор»: «Рискнуть».',
-        'Срок вышел, и в деле «Опоздали» я решил сам: «Как вышло».',
+        'Срок вышел, и в деле «Опоздали» решать пришлось мне: «Как вышло».',
       ]);
     });
 
@@ -316,7 +316,7 @@ void main() {
       expect(w.res.money, lessThan(money));
       expect(w.habits[Habit.care]!, greaterThan(care));
       expect(w.memories.last.kind, MemoryKind.proposal);
-      expect(w.memories.last.text, contains('как я предлагал'));
+      expect(w.memories.last.text, contains('по моему совету'));
       expect(w.memories.last.pinned, isTrue);
     });
 

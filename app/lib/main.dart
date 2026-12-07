@@ -14,6 +14,8 @@ import 'ui/screens/run_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations(portraitOrientations(defaultTargetPlatform));
+  // до первого кадра: светлые значки строки состояния над тёмной заставкой
+  SystemChrome.setSystemUIOverlayStyle(Manga.statusBar);
   runApp(const SingularityApp());
 }
 
@@ -76,15 +78,21 @@ class _SingularityAppState extends State<SingularityApp> {
       debugShowCheckedModeBanner: false,
       theme: Manga.theme(),
       // GameScope над навигатором: его видят все экраны, включая открытые через push.
-      builder: (context, child) => game == null
-          ? child!
-          : GameScope(
-              game: game,
-              child: Listener(
-                onPointerDown: (_) => game.audio.activate(),
-                child: child!,
+      // корневая разметка строки состояния: экраны без AppBar (карточка
+      // события, забег, меню) тоже получают светлые значки; AppBar и экраны
+      // со своей AnnotatedRegion перекрывают её
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: Manga.statusBar,
+        child: game == null
+            ? child!
+            : GameScope(
+                game: game,
+                child: Listener(
+                  onPointerDown: (_) => game.audio.activate(),
+                  child: child!,
+                ),
               ),
-            ),
+      ),
       home: _error != null
           ? Scaffold(
               body: Center(

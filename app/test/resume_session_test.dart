@@ -109,12 +109,32 @@ void main() {
     final w = game.world!;
     await game.decide(w.pending.single.event.id, 2);
     expect(w.pending, isEmpty);
+    expect(game.resumeNote, resumeLine(w), reason: 'строка пересчитана после решения');
     expect(game.paused, isTrue);
     expect(game.pauseReason, 'resume');
     await _frames(600);
     expect(w.tick, 5, reason: 'часы стоят до ▶');
     game.togglePause();
     expect(game.paused, isFalse);
+  });
+
+  test('после решения строка «с возвращением» не зовёт к решённой карточке', () async {
+    final saved = generateRun(seed: 61, difficulty: Difficulty.engineer)
+      ..pending.clear()
+      ..tick = 5
+      ..res.money = 400;
+    saved.goal = EraGoal(templateId: 'garage_money', startTick: 0, deadlineTick: saved.tick + 3);
+    expect(deliverDeadlineCard(saved), isTrue);
+    SharedPreferences.setMockInitialValues({'voskhod_run_v1': jsonEncode(saved.toJson())});
+    final game = await GameController.create(enableAudio: false);
+    addTearDown(game.dispose);
+    final w = game.world!;
+    final title = w.pending.single.event.title;
+    expect(game.resumeNote, contains('Ждёт решения: «$title»'));
+    await game.decide(w.pending.single.event.id, 2);
+    expect(w.pending, isEmpty);
+    expect(game.resumeNote, isNotNull);
+    expect(game.resumeNote, isNot(contains('Ждёт решения')));
   });
 
   test('ручная пауза переживает фон без подмены', () async {

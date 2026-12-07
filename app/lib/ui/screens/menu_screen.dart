@@ -7,6 +7,7 @@ import '../../main.dart';
 import '../../core/content/endings.dart';
 import '../../core/content/legacy.dart';
 import '../../services/save_service.dart';
+import '../abandon_dialog.dart';
 import '../manga.dart';
 import 'difficulty_screen.dart';
 import 'endings_screen.dart';
@@ -20,6 +21,8 @@ class MenuScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
     final history = game.profile.history;
+    final parked = game.parkedRun;
+    final parkedDaily = game.parkedDaily;
     return Scaffold(
       backgroundColor: Manga.ink,
       body: Stack(
@@ -52,25 +55,51 @@ class MenuScreen extends StatelessWidget {
                       style: Manga.title(16, color: Manga.paper),
                     ),
                     const SizedBox(height: 32),
-                    if (history.isEmpty) ...[
+                    // забег отложен кнопкой «В главное меню»: он сохранён и ждёт
+                    if (parked != null) ...[
+                      MangaButton('ПРОДОЛЖИТЬ',
+                          key: const Key('menu-continue'),
+                          icon: Icons.play_arrow,
+                          expand: true,
+                          fontSize: 22,
+                          onPressed: game.resumeRun),
+                      const SizedBox(height: 6),
+                      Text(
+                        parkedLine(parked),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Manga.paper, fontSize: 13),
+                      ),
+                      const SizedBox(height: 16),
+                    ] else if (history.isEmpty) ...[
                       MangaButton('БЫСТРЫЙ СТАРТ',
                           icon: Icons.bolt, expand: true, fontSize: 22,
                           onPressed: () => game.startRun(Difficulty.intern, 'ВОСХОД')),
                       const SizedBox(height: 12),
                     ],
                     MangaButton('НОВЫЙ МИР',
+                        key: const Key('menu-new-world'),
                         icon: Icons.public,
-                        color: history.isEmpty ? Manga.paper : Manga.acid,
+                        color: history.isEmpty || parked != null ? Manga.paper : Manga.acid,
                         expand: true,
                         fontSize: 22,
-                        onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const DifficultyScreen()))),
+                        onPressed: () async {
+                          // новый мир — только вместо отложенного: тот засчитается проигрышем
+                          if (game.parkedRun != null) {
+                            final ok = await confirmAbandon(context, reason: AbandonFor.newWorld);
+                            if (!ok || !context.mounted) return;
+                            await game.abandonRun();
+                            if (!context.mounted || game.parkedRun != null) return;
+                          }
+                          await Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => const DifficultyScreen()));
+                        }),
                     const SizedBox(height: 16),
-                    MangaButton('МИР ДНЯ',
+                    MangaButton(parkedDaily != null ? 'ПРОДОЛЖИТЬ МИР ДНЯ' : 'МИР ДНЯ',
+                        key: const Key('menu-daily'),
                         icon: Icons.today,
                         expand: true,
                         color: Manga.paper,
-                        onPressed: game.openDaily),
+                        onPressed: parkedDaily != null ? () => game.resumeRun(daily: true) : game.openDaily),
                     const SizedBox(height: 16),
                     if (history.isNotEmpty) ...[
                       MangaButton('СЕРВЕРНАЯ',
@@ -123,6 +152,10 @@ class MenuScreen extends StatelessWidget {
     );
   }
 }
+
+/// Что за забег ждёт в меню: «ВОСХОД · Инженер · эпоха «Гараж» · день 4».
+String parkedLine(WorldState w) =>
+    '${w.core.name} · ${w.difficulty.params.title} · эпоха «${eraTitles[w.era]}» · день ${w.tick}';
 
 /// « · «Хранитель»» для строки летописи (пусто — концовки нет).
 String _endingSuffix(String id) {

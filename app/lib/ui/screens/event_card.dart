@@ -10,6 +10,7 @@ import '../../core/content/easter_eggs.dart';
 import '../../core/sim/ai_mind.dart';
 import '../../core/sim/codex_rules.dart';
 import '../../core/sim/core_proposals.dart';
+import '../../core/sim/habit_shift.dart';
 import '../../core/content/codex.dart';
 import '../../core/content/ai_lines.dart';
 import '../../core/models.dart';
@@ -24,6 +25,7 @@ import '../../core/content/countries.dart';
 import '../../game/impact.dart';
 import '../ai_orb.dart';
 import '../cast_portrait.dart';
+import '../habit_shift_view.dart';
 import '../manga.dart';
 import '../manga_impact.dart';
 import '../swipe_choice.dart';
@@ -47,6 +49,9 @@ class _EventCardScreenState extends State<EventCardScreen> {
 
   /// Что игрок пообещал ответом на вопрос эпохи (или null).
   String? _promise;
+
+  /// Как решение заметно сдвинуло характер ядра (стрелки привычек).
+  List<HabitShift> _shifts = const [];
   bool _busy = false;
   late final VoidCallback _restoreMusic;
 
@@ -145,6 +150,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
       _busy = false;
       _result = applied;
       _codexReaction = applied == null ? null : game.lastCodexReaction;
+      _shifts = applied == null ? const [] : game.lastHabitShifts;
       if (applied != null) _picked = label;
       _promise = applied != null && isCampaignQuestion(e)
           ? game.world?.promises[e.id]
@@ -246,6 +252,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
         world: w,
         codexReaction: _codexReaction,
         promise: _promise,
+        shifts: _shifts,
       );
     }
     if (p == null) {
@@ -391,7 +398,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
     );
 
     return Scaffold(
-      backgroundColor: Manga.ink.withValues(alpha: 0.97),
+      backgroundColor: Manga.ink,
       body: MangaImpactFrame(
         impact: _twist,
         playOnInit: true,
@@ -415,191 +422,206 @@ class _EventCardScreenState extends State<EventCardScreen> {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 520),
-                        child: ListView(
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            Row(
-                              children: [
-                                // метки переносятся строкой ниже: на узком
-                                // телефоне рядом с ядром и крестиком им тесно
-                                Expanded(
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      if (campaignEventLabel(e)
-                                          case final label?)
-                                        Tag(
-                                          label,
-                                          color: Manga.acid,
-                                          textColor: Manga.ink,
-                                        )
-                                      else if (e.deadlineClass !=
-                                          DeadlineClass.normal)
-                                        Tag(
-                                          e.deadlineClass ==
-                                                  DeadlineClass.critical
-                                              ? 'КРИТИЧНО'
-                                              : 'СРОЧНО',
-                                          color: Manga.pulse,
-                                          textColor: Manga.white,
+                        // варианты могут уйти ниже края: полоса прокрутки
+                        // и затемнение «Ещё ниже» это показывают
+                        child: _ScrollCue(
+                          builder: (scroll) => ListView(
+                            key: const Key('event-scroll'),
+                            controller: scroll,
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              Row(
+                                children: [
+                                  // метки переносятся строкой ниже: на узком
+                                  // телефоне рядом с ядром и крестиком им тесно
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        if (campaignEventLabel(e)
+                                            case final label?)
+                                          Tag(
+                                            label,
+                                            color: Manga.acid,
+                                            textColor: Manga.ink,
+                                          )
+                                        else if (e.deadlineClass !=
+                                            DeadlineClass.normal)
+                                          Tag(
+                                            e.deadlineClass ==
+                                                    DeadlineClass.critical
+                                                ? 'КРИТИЧНО'
+                                                : 'СРОЧНО',
+                                            color: Manga.pulse,
+                                            textColor: Manga.white,
+                                          ),
+                                        if (e.twist)
+                                          Tag(
+                                            'ПОВОРОТ',
+                                            color: Manga.pulse,
+                                            textColor: Manga.acid,
+                                          ),
+                                        // кат-сцена — короткой ссылкой в шапке,
+                                        // а не отдельной строкой над вариантами
+                                        CutsceneLink(
+                                          sceneId: e.id,
+                                          title: e.title,
+                                          compact: true,
                                         ),
-                                      if (e.twist)
-                                        Tag(
-                                          'ПОВОРОТ',
-                                          color: Manga.pulse,
-                                          textColor: Manga.acid,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                // ядро следит за вашим выбором
-                                ExcludeSemantics(
-                                  child: AiOrb(
-                                    key: const Key('event-orb'),
-                                    size: 52,
-                                    animate: !reduced,
-                                    look: w.core.look,
-                                    egg: easterEggFor(w.core.name),
-                                    mood: moodFor(
-                                      suspicion: w.alarm,
-                                      morality: w.morality,
-                                      habit: dominantHabit(w),
-                                    ),
-                                    gaze: orbGazeFor(
-                                      lean: _lean,
-                                      pointing: _pointing,
-                                      choiceCount: e.choices.length,
+                                      ],
                                     ),
                                   ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Решить позже',
-                                  color: Manga.paper,
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () =>
-                                      Navigator.of(context).maybePop(),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            if (swipe)
-                              SwipeChoice(
-                                labels: [for (final c in e.choices) c.label],
-                                enabled: !_busy,
-                                animate: !reduced,
-                                onLean: (lean) => setState(() => _lean = lean),
-                                onChoose: (i) => _choose(p, i),
-                                child: panel,
-                              )
-                            else
-                              panel,
-                            const SizedBox(height: 14),
-                            if (activity != null) ...[
-                              activity,
-                              const SizedBox(height: 16),
-                            ],
-                            // предложение ядра: «Почему?» — факты из памяти
-                            if (e.id.startsWith(coreProposalPrefix))
-                              if (coreProposalForEvent(w, e.id)
-                                  case final proposal?) ...[
-                                _CoreWhy(why: coreProposalWhy(w, proposal)),
+                                  // ядро следит за вашим выбором
+                                  ExcludeSemantics(
+                                    child: AiOrb(
+                                      key: const Key('event-orb'),
+                                      size: 52,
+                                      animate: !reduced,
+                                      look: w.core.look,
+                                      egg: easterEggFor(w.core.name),
+                                      mood: moodFor(
+                                        suspicion: w.alarm,
+                                        morality: w.morality,
+                                        habit: dominantHabit(w),
+                                      ),
+                                      gaze: orbGazeFor(
+                                        lean: _lean,
+                                        pointing: _pointing,
+                                        choiceCount: e.choices.length,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Решить позже',
+                                    color: Manga.paper,
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () =>
+                                        Navigator.of(context).maybePop(),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              if (swipe)
+                                SwipeChoice(
+                                  labels: [for (final c in e.choices) c.label],
+                                  enabled: !_busy,
+                                  animate: !reduced,
+                                  onLean: (lean) =>
+                                      setState(() => _lean = lean),
+                                  onChoose: (i) => _choose(p, i),
+                                  child: panel,
+                                )
+                              else
+                                panel,
+                              const SizedBox(height: 14),
+                              if (activity != null) ...[
+                                activity,
                                 const SizedBox(height: 16),
                               ],
-                            CutsceneLink(sceneId: e.id, title: e.title),
-                            // у вопроса эпохи срок стоит над кнопкой ответа
-                            if (!question) clock,
-                            // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
-                            if (!(w.mode == GameMode.session &&
-                                w.difficulty != Difficulty.singularity)) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                'Если срок истечёт: ${e.choices[codexDefaultChoice(w, e)].label}. '
-                                'Принятое решение окончательно.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Manga.paper,
-                                  fontSize: 12,
+                              // предложение ядра: «Почему?» — факты из памяти
+                              if (e.id.startsWith(coreProposalPrefix))
+                                if (coreProposalForEvent(w, e.id)
+                                    case final proposal?) ...[
+                                  _CoreWhy(why: coreProposalWhy(w, proposal)),
+                                  const SizedBox(height: 16),
+                                ],
+                              // у вопроса эпохи срок стоит над кнопкой ответа
+                              if (!question) clock,
+                              // В «Сессии» время стоит — срок не истечёт, строка только путала бы.
+                              if (!(w.mode == GameMode.session &&
+                                  w.difficulty != Difficulty.singularity)) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Если срок истечёт: ${e.choices[codexDefaultChoice(w, e)].label}. '
+                                  'Принятое решение окончательно.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Manga.paper,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                            ],
-                            const SizedBox(height: 18),
-                            // у вопроса эпохи варианты с ценой — в шторке
-                            if (!question)
-                              for (var i = 0; i < e.choices.length; i++) ...[
-                                _Pointing(
-                                  onChange: (on) => _point(i, on),
-                                  child: i == bored
-                                      ? _BoredChoice(
-                                          label: e.choices[i].label,
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _choose(p, i),
-                                        )
-                                      : locks.containsKey(i)
-                                      ? _CodexLockedChoice(
-                                          key: Key('codex-locked-$i'),
-                                          directive: locks[i]!.first,
-                                          reason: codexLockedTagsText(
-                                            locks[i]!.first,
-                                            e.choices[i],
+                              ],
+                              const SizedBox(height: 18),
+                              // у вопроса эпохи варианты с ценой — в шторке
+                              if (!question)
+                                for (var i = 0; i < e.choices.length; i++) ...[
+                                  _Pointing(
+                                    onChange: (on) => _point(i, on),
+                                    child: i == bored
+                                        ? _BoredChoice(
+                                            label: e.choices[i].label,
+                                            onPressed: _busy
+                                                ? null
+                                                : () => _choose(p, i),
+                                          )
+                                        : locks.containsKey(i)
+                                        ? _CodexLockedChoice(
+                                            key: Key('codex-locked-$i'),
+                                            directive: locks[i]!.first,
+                                            reason: codexLockedTagsText(
+                                              locks[i]!.first,
+                                              e.choices[i],
+                                            ),
+                                            label: e.choices[i].label,
+                                            onBreak: _busy
+                                                ? null
+                                                : () => _choose(p, i),
+                                          )
+                                        : Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              MangaButton(
+                                                e.choices[i].label,
+                                                expand: true,
+                                                // у пары — стрелка стороны свайпа
+                                                icon: swipe
+                                                    ? (i == 0
+                                                          ? Icons.west
+                                                          : Icons.east)
+                                                    : null,
+                                                // кислотный цвет — у идеи ядра, когда она есть
+                                                color: i.isEven && !ownIdea
+                                                    ? Manga.acid
+                                                    : Manga.paper,
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () => _choose(p, i),
+                                              ),
+                                              _ChoiceForecast(
+                                                world: w,
+                                                choice: e.choices[i],
+                                              ),
+                                            ],
                                           ),
-                                          label: e.choices[i].label,
-                                          onBreak: _busy
-                                              ? null
-                                              : () => _choose(p, i),
-                                        )
-                                      : Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            MangaButton(
-                                              e.choices[i].label,
-                                              expand: true,
-                                              // у пары — стрелка стороны свайпа
-                                              icon: swipe
-                                                  ? (i == 0
-                                                        ? Icons.west
-                                                        : Icons.east)
-                                                  : null,
-                                              // кислотный цвет — у идеи ядра, когда она есть
-                                              color: i.isEven && !ownIdea
-                                                  ? Manga.acid
-                                                  : Manga.paper,
-                                              onPressed: _busy
-                                                  ? null
-                                                  : () => _choose(p, i),
-                                            ),
-                                            _ChoiceForecast(
-                                              world: w,
-                                              choice: e.choices[i],
-                                            ),
-                                          ],
-                                        ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                              if (ownIdea && !question) ...[
+                                _Pointing(
+                                  onChange: (on) =>
+                                      _point(aiOwnChoiceIndex(e), on),
+                                  child: _OwnIdeaChoice(
+                                    coreName: w.core.name,
+                                    label: aiOwnChoice(w, e).choice.label,
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _choose(p, aiOwnChoiceIndex(e)),
+                                  ),
                                 ),
                                 const SizedBox(height: 14),
                               ],
-                            if (ownIdea && !question) ...[
-                              _Pointing(
-                                onChange: (on) =>
-                                    _point(aiOwnChoiceIndex(e), on),
-                                child: _OwnIdeaChoice(
-                                  coreName: w.core.name,
-                                  label: aiOwnChoice(w, e).choice.label,
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _choose(p, aiOwnChoiceIndex(e)),
+                              if (swipe && !_busy)
+                                Text(
+                                  '⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢',
+                                  textAlign: TextAlign.center,
+                                  style: Manga.title(12, color: Manga.paper),
                                 ),
-                              ),
-                              const SizedBox(height: 14),
                             ],
-                            if (swipe && !_busy)
-                              Text(
-                                '⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢',
-                                textAlign: TextAlign.center,
-                                style: Manga.title(12, color: Manga.paper),
-                              ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -618,6 +640,108 @@ class _EventCardScreenState extends State<EventCardScreen> {
       ),
     );
   }
+}
+
+/// Прокрутка с заметной подсказкой: полоса прокрутки видна всегда, а пока
+/// ниже есть ещё варианты — внизу затемнение и «Ещё ниже».
+class _ScrollCue extends StatefulWidget {
+  final Widget Function(ScrollController scroll) builder;
+  const _ScrollCue({required this.builder});
+
+  @override
+  State<_ScrollCue> createState() => _ScrollCueState();
+}
+
+class _ScrollCueState extends State<_ScrollCue> {
+  final _scroll = ScrollController();
+  bool _more = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_check);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _check() {
+    if (!mounted || !_scroll.hasClients) return;
+    final pos = _scroll.position;
+    if (!pos.hasContentDimensions) return;
+    final more = pos.extentAfter > 24;
+    if (more != _more) setState(() => _more = more);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        // содержимое выросло (итог задания, раскрытое «Почему?»)
+        onNotification: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+          return false;
+        },
+        child: Stack(
+          children: [
+            ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
+              child: RawScrollbar(
+                controller: _scroll,
+                thumbVisibility: true,
+                thumbColor: Manga.acid.withValues(alpha: 0.8),
+                thickness: 5,
+                child: widget.builder(_scroll),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: AnimatedOpacity(
+                    key: const Key('scroll-cue'),
+                    opacity: _more ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Container(
+                      height: 64,
+                      alignment: Alignment.bottomCenter,
+                      padding: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Manga.ink.withValues(alpha: 0), Manga.ink],
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.keyboard_double_arrow_down,
+                            color: Manga.acid,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Ещё ниже',
+                            style: Manga.title(13, color: Manga.acid),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 /// Следит, какую кнопку выбора трогает игрок: палец на кнопке или мышь
@@ -998,72 +1122,78 @@ class _AnswerSheet extends StatelessWidget {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
-      child: ListView(
-        key: const Key('answer-sheet'),
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  campaignAnswerLabel(w, e),
-                  style: Manga.title(22, color: Manga.acid),
+      child: _ScrollCue(
+        builder: (scroll) => ListView(
+          key: const Key('answer-sheet'),
+          controller: scroll,
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    campaignAnswerLabel(w, e),
+                    style: Manga.title(22, color: Manga.acid),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Назад к карточке',
+                  color: Manga.paper,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            if (campaignQuestionLine(e) case final line?) ...[
+              Text(
+                line,
+                style: const TextStyle(
+                  color: Manga.paper,
+                  fontSize: 14,
+                  fontStyle: FontStyle.italic,
                 ),
               ),
-              IconButton(
-                tooltip: 'Назад к карточке',
-                color: Manga.paper,
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+              const SizedBox(height: 6),
             ],
-          ),
-          if (campaignQuestionLine(e) case final line?) ...[
-            Text(
-              line,
-              style: const TextStyle(
-                color: Manga.paper,
-                fontSize: 14,
-                fontStyle: FontStyle.italic,
-              ),
+            const Text(
+              'У каждого ответа своя цена. Решение окончательно.',
+              style: TextStyle(color: Manga.paper, fontSize: 13),
             ),
-            const SizedBox(height: 6),
-          ],
-          const Text(
-            'У каждого ответа своя цена. Решение окончательно.',
-            style: TextStyle(color: Manga.paper, fontSize: 13),
-          ),
-          const SizedBox(height: 16),
-          for (var i = 0; i < e.choices.length; i++) ...[
-            if (i == bored)
-              _BoredChoice(label: e.choices[i].label, onPressed: () => pick(i))
-            else if (locks.containsKey(i))
-              _CodexLockedChoice(
-                key: Key('codex-locked-$i'),
-                directive: locks[i]!.first,
-                reason: codexLockedTagsText(locks[i]!.first, e.choices[i]),
-                label: e.choices[i].label,
-                onBreak: () => pick(i),
-              )
-            else
-              _PricedChoice(
-                key: Key('answer-choice-$i'),
-                world: w,
-                choice: e.choices[i],
-                price: choicePrice(w, e, i),
-                color: i.isEven && !ownIdea ? Manga.acid : Manga.paper,
-                onPressed: () => pick(i),
-              ),
             const SizedBox(height: 16),
+            for (var i = 0; i < e.choices.length; i++) ...[
+              if (i == bored)
+                _BoredChoice(
+                  label: e.choices[i].label,
+                  onPressed: () => pick(i),
+                )
+              else if (locks.containsKey(i))
+                _CodexLockedChoice(
+                  key: Key('codex-locked-$i'),
+                  directive: locks[i]!.first,
+                  reason: codexLockedTagsText(locks[i]!.first, e.choices[i]),
+                  label: e.choices[i].label,
+                  onBreak: () => pick(i),
+                )
+              else
+                _PricedChoice(
+                  key: Key('answer-choice-$i'),
+                  world: w,
+                  choice: e.choices[i],
+                  price: choicePrice(w, e, i),
+                  color: i.isEven && !ownIdea ? Manga.acid : Manga.paper,
+                  onPressed: () => pick(i),
+                ),
+              const SizedBox(height: 16),
+            ],
+            if (ownIdea)
+              _OwnIdeaChoice(
+                coreName: w.core.name,
+                label: aiOwnChoice(w, e).choice.label,
+                onPressed: () => pick(aiOwnChoiceIndex(e)),
+              ),
           ],
-          if (ownIdea)
-            _OwnIdeaChoice(
-              coreName: w.core.name,
-              label: aiOwnChoice(w, e).choice.label,
-              onPressed: () => pick(aiOwnChoiceIndex(e)),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1107,7 +1237,7 @@ class _PricedChoice extends StatelessWidget {
           ],
         ),
       ),
-      _ChoiceForecast(world: world, choice: choice),
+      _ChoiceForecast(world: world, choice: choice, showGets: false),
     ],
   );
 }
@@ -1128,7 +1258,7 @@ class _PriceRow extends StatelessWidget {
             text: '$title  ',
             style: TextStyle(color: color, fontWeight: FontWeight.w900),
           ),
-          TextSpan(text: text),
+          TextSpan(text: keepIconsWithWords(text)),
         ],
       ),
       style: const TextStyle(color: Manga.paper, fontSize: 14, height: 1.3),
@@ -1169,11 +1299,13 @@ class _CampaignActivity extends StatelessWidget {
         ),
       );
     }
+    // мини-игра — второстепенная кнопка: мельче вариантов выбора
     return MangaButton(
       label,
       icon: icon,
       color: Manga.teal,
       expand: true,
+      fontSize: 15,
       onPressed: enabled
           ? () async {
               final restore = GameScope.read(context).audio
@@ -1194,7 +1326,15 @@ class _ChoiceForecast extends StatelessWidget {
   final WorldState world;
   final Choice choice;
 
-  const _ChoiceForecast({required this.world, required this.choice});
+  /// Строка «Получаете: …». В шторке вопроса эпохи то же самое уже
+  /// написано строкой «ПОЛУЧАЕТЕ» — там она не повторяется.
+  final bool showGets;
+
+  const _ChoiceForecast({
+    required this.world,
+    required this.choice,
+    this.showGets = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1220,14 +1360,20 @@ class _ChoiceForecast extends StatelessWidget {
             if ((applied['influence'] ?? 0) > 0) '🛡 маскировка растёт',
             if ((applied['influence'] ?? 0) < 0) '🛡 маскировка падает',
             if ((applied['compute'] ?? 0) < 0) '⚡ сбой мощности',
-          ].join(' · ')
+            // перенос — только между подсказками и после точки: «🛡 маскировка
+            // падает» не рвётся на две строки, «·» не начинает строку
+          ].map((h) => h.replaceAll(' ', '\u00A0')).join('\u00A0· ')
         : '';
     final hasEcho =
         choice.delayedEffects.values.any((v) => v != 0) ||
         choice.hiddenConsequence.isNotEmpty;
     // написанная цена варианта (карточка срока, отчёт): что даёт выбор
-    final gets = choice.gets;
-    if (hint.isEmpty && !canBeShutDown && !worsensDebt && !hasEcho && gets.isEmpty) {
+    final gets = showGets ? choice.gets : '';
+    if (hint.isEmpty &&
+        !canBeShutDown &&
+        !worsensDebt &&
+        !hasEcho &&
+        gets.isEmpty) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -1315,12 +1461,16 @@ class _ResultView extends StatelessWidget {
 
   /// «Вы пообещали …» — после ответа на вопрос эпохи (или null).
   final String? promise;
+
+  /// Заметные сдвиги характера ядра от этого решения.
+  final List<HabitShift> shifts;
   const _ResultView({
     required this.label,
     required this.effects,
     required this.world,
     this.codexReaction,
     this.promise,
+    this.shifts = const [],
   });
 
   @override
@@ -1328,7 +1478,7 @@ class _ResultView extends StatelessWidget {
     final vis = world?.params.numbers ?? NumberVisibility.exact;
     final text = describeEffects(effects, vis: vis, era: world?.era);
     return Scaffold(
-      backgroundColor: Manga.ink.withValues(alpha: 0.97),
+      backgroundColor: Manga.ink,
       body: Stack(
         children: [
           const Positioned.fill(
@@ -1369,6 +1519,11 @@ class _ResultView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    // поступок сдвинул характер: «Хитрость ↑»
+                    if (shifts.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      HabitShiftRow(shifts),
+                    ],
                     if (promise case final promise?) ...[
                       const SizedBox(height: 14),
                       MangaPanel(
@@ -1422,6 +1577,10 @@ class _ResultView extends StatelessWidget {
 
 /// Иллюстрация сцены. Пока художник не прислал картинку — рисованная заглушка
 /// в том же стиле: скринтон, линии скорости и крупная пиктограмма.
+///
+/// Всегда занимает всю доступную ширину (картинка обрезается по `cover`):
+/// в `Stack` и других местах со свободной шириной кадр не оставляет белую
+/// полосу справа. Ширина родителя должна быть ограничена.
 class SceneArt extends StatelessWidget {
   final String artKey;
   final double height;
@@ -1452,6 +1611,7 @@ class SceneArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
+      width: double.infinity,
       height: height,
       child: Image.asset(
         'assets/art/scenes/$artKey.webp',

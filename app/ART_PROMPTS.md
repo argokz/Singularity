@@ -31,3 +31,7 @@
 ## София Рябина
 
 > Use case stylized-concept. Original square manga portrait for mobile strategy game Singularity Inc. Sofia Ryabina is an investigative transit reporter in her early thirties, with a sharp chin, straight dark bob and a single cream hairpin, warm medium brown skin, grey-green eyes, freckles, and a direct, curious expression. Her chin is tipped down as she looks up from a narrow folded reporter notebook. She wears an asphalt grey coat with a mulberry lapel and teal scarf. Close three-quarter head and shoulders composition, eyes and face large for 64px readability. Graphic turquoise background with a dark purple diagonal band and pale yellow details. Original editorial comic screenprint, chunky black inks, warm cream highlights, clear cel shading, sparse halftone. No text, logos, watermark, weapons or existing characters.
+
+## Остальные сцены событий
+
+Шестнадцать сцен (`scene_generic`, `scene_city_night`, `scene_press`, `scene_government`, `scene_investor`, `scene_lab`, `scene_social_media`, `scene_hacker_den`, `scene_rival`, `scene_protest`, `scene_market`, `scene_space`, `scene_world_map`, `scene_family`, `scene_school`, `scene_server_room_alarm`) нарисованы скриптом `tool/gen_scenes.py` через OpenRouter по образцам готовых сцен. Подсказка для каждой сцены лежит в самом скрипте; результат — WebP 960 × 320, главное в средней трети кадра.

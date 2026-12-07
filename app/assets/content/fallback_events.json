@@ -101,7 +101,7 @@
    ], "default_choice": 2, "fingerprint": "агенты создали профсоюз"},
 
   {"id": "fb_gov_contract", "era": "corporation", "title": "Госзаказ", "speaker": "Министр цифровых дел", "art_key": "scene_government", "deadline_class": "normal",
-   "text": "Правительство хочет, чтобы ваш ИИ управлял светофорами в столице. Это огромный шаг к влиянию.",
+   "text": "Правительство хочет доверить вашему ИИ светофоры в столице. Это огромный шаг к влиянию.",
    "choices": [
      {"label": "Взяться и сделать идеально", "effects": {"money": 10, "influence": 10, "public_trust_ai": 3, "suspicion": 2}},
      {"label": "Тайно собирать данные о машинах", "effects": {"money": 10, "data": 10, "influence": 10, "suspicion": 8, "morality": -8}, "hidden_consequence": "Аудит светофоров нашёл лишние датчики", "delayed_effects": {"suspicion": 8}},

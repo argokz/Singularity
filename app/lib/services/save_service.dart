@@ -250,9 +250,11 @@ String _newDeviceId() {
   return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 }
 
-/// Один слот сохранения забега + профиль.
+/// Слоты сохранения: кампания, попытка «Мира дня» и профиль. У «Мира дня»
+/// свой слот: его попытка не перезаписывает отложенную кампанию.
 class SaveService {
   static const _runKey = 'voskhod_run_v1';
+  static const _dailyKey = 'voskhod_daily_v1';
   static const _profileKey = 'voskhod_profile_v1';
 
   final SharedPreferences _prefs;
@@ -265,34 +267,55 @@ class SaveService {
   /// чтобы забег или наследие можно было спасти миграцией.
   static String backupKey(String key) => '${key}_unreadable';
 
+  static String _keyFor(WorldState w) => w.daily.isNotEmpty ? _dailyKey : _runKey;
+
+  /// Сохранённая кампания (null — её нет).
   WorldState? loadRun() {
-    final raw = _prefs.getString(_runKey);
+    final w = _load(_runKey);
+    if (w == null || w.daily.isEmpty) return w;
+    // старые версии держали попытку дня в слоте кампании: переносим её
+    if (_prefs.getString(_dailyKey) == null) {
+      unawaited(_prefs.setString(_dailyKey, _prefs.getString(_runKey)!));
+    }
+    unawaited(_prefs.remove(_runKey));
+    return null;
+  }
+
+  /// Сохранённая попытка «Мира дня» (null — её нет).
+  WorldState? loadDaily() {
+    final w = _load(_dailyKey);
+    return w == null || w.daily.isEmpty ? null : w;
+  }
+
+  WorldState? _load(String key) {
+    final raw = _prefs.getString(key);
     if (raw == null) return null;
     try {
       return WorldState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
-      unawaited(_prefs.setString(backupKey(_runKey), raw));
+      unawaited(_prefs.setString(backupKey(key), raw));
       return null;
     }
   }
 
   // Запись идёт строго по очереди: новая просьба сохранить, пришедшая во
   // время записи, не начинает вторую параллельную, а дописывается следом —
-  // и только самым свежим состоянием (частые сохранения склеиваются).
-  WorldState? _pendingRun;
+  // и только самым свежим состоянием своего слота (частые сохранения
+  // склеиваются, а кампания и попытка дня не вытесняют друг друга).
+  final _pendingRuns = <String, WorldState>{};
   Future<void>? _runWrite;
 
   Future<void> saveRun(WorldState w) {
-    _pendingRun = w;
+    _pendingRuns[_keyFor(w)] = w;
     return _runWrite ??= _flushRun();
   }
 
   Future<void> _flushRun() async {
     try {
-      while (_pendingRun != null) {
-        final w = _pendingRun!;
-        _pendingRun = null;
-        await _prefs.setString(_runKey, jsonEncode(w.toJson()));
+      while (_pendingRuns.isNotEmpty) {
+        final key = _pendingRuns.keys.first;
+        final w = _pendingRuns.remove(key)!;
+        await _prefs.setString(key, jsonEncode(w.toJson()));
       }
     } finally {
       _runWrite = null;
@@ -317,10 +340,13 @@ class SaveService {
     ));
     if (ending.isNotEmpty) p.endings.add(ending);
     await saveProfile(p);
-    // недописанное сохранение не должно воскресить закрытый забег
-    _pendingRun = null;
+    // недописанное сохранение не должно воскресить закрытый забег;
+    // другой слот (кампания или попытка дня) остаётся как был
+    final key = _keyFor(w);
+    _pendingRuns.remove(key);
     await _runWrite;
-    await _prefs.remove(_runKey);
+    _pendingRuns.remove(key);
+    await _prefs.remove(key);
   }
 
   Profile loadProfile() {

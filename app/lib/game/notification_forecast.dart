@@ -97,7 +97,7 @@ List<PlannedNotification> forecastNotifications({
       add(
         at,
         'Срок решения истёк',
-        '${event.title}. ИИ сделал выбор самостоятельно.',
+        '${event.title}. Решение принято без вас.',
       );
     },
   );

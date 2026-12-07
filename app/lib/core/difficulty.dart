@@ -92,7 +92,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 4,
-    eraDeadlineMultiplier: 1.45,
+    eraDeadlineMultiplier: 1.37,
     leverCostMult: 1.0,
   ),
   Difficulty.engineer: DifficultyParams(
@@ -111,12 +111,12 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: true,
     numbers: NumberVisibility.exact,
     bankruptcyGraceTicks: 3,
-    eraDeadlineMultiplier: 1.35,
+    eraDeadlineMultiplier: 1.3,
     leverCostMult: 1.2,
   ),
   Difficulty.architect: DifficultyParams(
     title: 'Архитектор',
-    tagline: 'Я строил нейросети, когда это ещё не было модно.',
+    tagline: 'Я в нейросетях с тех времён, когда это ещё не было модно.',
     deadlineMinutes: 15,
     tickMinutes: 2,
     maxEffect: 18,
@@ -130,7 +130,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: false,
     numbers: NumberVisibility.ranges,
     bankruptcyGraceTicks: 2,
-    eraDeadlineMultiplier: 1.35,
+    eraDeadlineMultiplier: 1.27,
     leverCostMult: 1.6,
   ),
   Difficulty.singularity: DifficultyParams(
@@ -149,7 +149,7 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     hints: false,
     numbers: NumberVisibility.hidden,
     bankruptcyGraceTicks: 1,
-    eraDeadlineMultiplier: 1.6,
+    eraDeadlineMultiplier: 1.45,
     leverCostMult: 2.0,
   ),
 };

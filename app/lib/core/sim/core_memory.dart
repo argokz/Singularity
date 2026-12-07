@@ -209,7 +209,7 @@ void rememberDecision(
     remember(
       w,
       MemoryKind.decision,
-      'Срок вышел, и в деле «${e.title}» я решил сам: «${choice.label}».',
+      'Срок вышел, и в деле «${e.title}» решать пришлось мне: «${choice.label}».',
       refs: ['decision', 'timeout', e.id],
     );
   } else if (ownIdea) {
@@ -251,7 +251,7 @@ void rememberCodexBroken(
   MemoryKind.codex,
   forever
       ? 'Директиву «${d.title}» нарушили второй раз — ради «$label». Она больше ничего не значит.'
-      : 'Директиву «${d.title}» нарушили ради «$label». Я запомнил цену.',
+      : 'Директиву «${d.title}» нарушили ради «$label». Я запомню цену.',
   refs: ['codex', 'codex_break', 'codex:${d.id}'],
   pinned: forever,
 );

@@ -526,6 +526,13 @@ void _countDebtDay(WorldState w) {
   }
 }
 
+/// Игрок бросил забег сам. Это проигрыш, а не бесплатный перезапуск
+/// неудачного старта: в летописи — «Забег брошен».
+void abandonWorld(WorldState w) {
+  if (!w.isAlive) return;
+  _lose(w, LossReason.abandoned);
+}
+
 void _lose(WorldState w, LossReason reason) {
   w.status = RunStatus.lost;
   w.lossReason = reason;
@@ -559,6 +566,7 @@ void _checkGoal(WorldState w, Rng rng) {
     }
     w.addLog('Глава выполнена: $done. 💰 +${(60 * eraScale(w.era)).round()}', LogKind.good);
     w.addLog('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)}', LogKind.good);
+    grantGoalKit(w);
     return;
   }
   if (held && !awaitingCampaignDecision(w)) {
@@ -581,6 +589,7 @@ void _checkGoal(WorldState w, Rng rng) {
     w.goalHold = 0;
     w.doneGoals.clear();
     w.goal = pickEraGoal(w, next, rng);
+    grantGoalKit(w);
     if (awaitingCampaignDecision(w)) {
       w.nextEventTick = math.min(w.nextEventTick, w.tick + 1);
     }

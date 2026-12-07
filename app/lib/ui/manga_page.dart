@@ -26,6 +26,11 @@ import 'screens/event_card.dart' show SceneArt;
 const mangaPageSize = Size(360, 640);
 const mangaPagePixelRatio = 3.0;
 
+/// Самая длинная подпись кадра, которую присылает рассказчик (сервер режет
+/// `caption` до стольких знаков). Страница и комикс цикла показывают её
+/// целиком — в три строки.
+const mangaCaptionMaxChars = 90;
+
 /// Что нарисовано на странице. Собирается из итога цикла или финала.
 class MangaPageData {
   final String aiName;
@@ -118,7 +123,9 @@ MangaPageData mangaPageFromFinale(WorldState w,
           w.core.name,
           ending?.epilogue.firstOrNull ?? runEnding?.epilogue.firstOrNull ?? 'Сингулярность достигнута.')
       : RecapPanel(
-          w.lossReason == LossReason.shutdown ? 'scene_server_room_alarm' : 'scene_city_night',
+          // картинка концовки поражения — та же, что на её карточке в финале
+          runEnding?.artKey ??
+              (w.lossReason == LossReason.shutdown ? 'scene_server_room_alarm' : 'scene_city_night'),
           (runEnding != null ? 'ЭПИЛОГ: ${runEnding.title}' : chronicle?.title ?? 'КОНЕЦ').toUpperCase(),
           'Летопись',
           chronicle?.epitaph ?? (lossTitle.isNotEmpty ? lossTitle : 'Мир закрыт.'));
@@ -242,10 +249,13 @@ class _PagePanel extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: Container(
+                    key: ValueKey('manga_page_caption_$index'),
                     color: Manga.acid,
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    // подпись рассказчика — до [mangaCaptionMaxChars] знаков: на строку
+                    // влезает ~42, поэтому три строки, а не многоточие на полуслове
                     child: Text(panel.caption,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Manga.title(11)),
+                        maxLines: 3, overflow: TextOverflow.ellipsis, style: Manga.title(11)),
                   ),
                 ),
               ),

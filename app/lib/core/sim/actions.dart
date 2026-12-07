@@ -1,6 +1,7 @@
 import '../activities/route_case.dart';
 import '../content/campaign.dart';
 import '../content/choice_tags.dart';
+import '../content/agent_portraits.dart';
 import '../content/codex.dart';
 import '../content/world_content.dart';
 import '../content/contacts.dart';
@@ -148,6 +149,9 @@ ActionResult hireAgent(WorldState w, AgentClass cls, String name) {
       gender: gender,
     );
   });
+  // лицо выдаётся один раз: дальнейшие наймы его уже не меняют
+  assignMissingPortraits(w.agents);
+  assignPortrait(agent, w.agents);
   w.agents.add(agent);
   final info = agentClasses[cls]!;
   w.addLog('Новый агент: ${agent.name}, ${info.title.toLowerCase()} (${traitFor(agent)}).',
@@ -340,6 +344,8 @@ void enqueueEvent(WorldState w, StoryEvent e) {
     DeadlineClass.critical => base * 0.35,
   };
   w.pending.add(PendingDecision(event: e, minutesLeft: minutes));
+  // идея ядра выбирается один раз, при доставке, и дальше не меняется
+  fixAiIdea(w, e);
   if (w.eventsDue > 0) w.eventsDue--;
 }
 
@@ -380,15 +386,18 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
     {bool timedOut = false}) {
   final idx = w.pending.indexWhere((p) => p.event.id == eventId);
   if (idx < 0 || !w.isAlive) return const {};
-  final event = w.pending.removeAt(idx).event;
+  final event = w.pending[idx].event;
+  // идея ядра читается, пока карточка ещё в очереди: она сохранена на
+  // карточке, поэтому это ровно та, что была на экране
+  final idea = aiOwnChoiceFits(event) ? aiOwnChoice(w, event) : null;
+  final ideaShown = idea != null && aiOwnChoiceAvailable(w, event);
+  w.pending.removeAt(idx);
   if (event.choices.isEmpty) return const {};
   // своя идея ядра: её доступность проверил контроллер при выборе, а здесь
   // решение уже зафиксировано (и могло пережить перезапуск игры)
-  final own = !timedOut &&
-          choiceIndex == aiOwnChoiceIndex(event) &&
-          aiOwnChoiceFits(event)
-      ? aiOwnChoice(w, event)
-      : null;
+  final own = !timedOut && choiceIndex == aiOwnChoiceIndex(event) ? idea : null;
+  // показанная идея (выбрана или нет) не повторится в ближайших карточках
+  if (idea != null && (ideaShown || own != null)) rememberAiIdea(w, idea.idea);
   // по таймауту срабатывает вариант по умолчанию, свободный по Кодексу
   final ci = timedOut
       ? codexDefaultChoice(w, event)
@@ -426,7 +435,7 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
     });
   }
   if (timedOut) {
-    w.addLog('Вы не успели решить «${event.title}». ИИ выбрал сам: ${choice.label}.',
+    w.addLog('Вы не успели решить «${event.title}». Решение принято без вас: ${choice.label}.',
         LogKind.bad);
   } else if (own != null) {
     w.addLog('${event.title} → идея ${w.core.name}: ${choice.label}. ${own.outcomeTitle}.',

@@ -472,6 +472,8 @@ class StoryApi {
       'round': round,
       'core': {for (final e in w.core.stats.entries) e.key.name: e.value.round()},
       'previous_questions': previous.take(20).toList(),
+      // сервер выводит из сида пол «человеческого образа» ядра на весь забег
+      'run_seed': w.seed,
     });
     if (j == null) return null;
     final opts = ((j['options'] as List?) ?? const [])

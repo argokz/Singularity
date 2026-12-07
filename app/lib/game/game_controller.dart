@@ -30,11 +30,13 @@ import '../core/sim/core_memory.dart';
 import '../core/sim/core_proposals.dart';
 import '../core/sim/deadline_cards.dart';
 import '../core/sim/flagship.dart';
+import '../core/sim/habit_shift.dart';
 import '../core/content/megaprojects.dart';
 import '../core/sim/megaprojects.dart';
 import '../core/sim/rival_deals.dart';
 import '../core/sim/run_generator.dart';
 import '../core/sim/schedule.dart';
+import '../core/sim/compute.dart';
 import '../core/sim/world_tick.dart';
 import '../services/notification_service.dart';
 import '../services/game_audio.dart';
@@ -328,6 +330,11 @@ class GameController extends ChangeNotifier {
 
   /// Реплика ядра о нарушении Кодекса в последнем решении (или null).
   String? lastCodexReaction;
+
+  /// Как последнее решение заметно сдвинуло характер ядра (стрелки
+  /// привычек на итоге карточки; пусто — сдвиг мелкий или его нет).
+  List<HabitShift> lastHabitShifts = const [];
+
   /// Последняя реплика ядра (по касанию на «Ядре»).
   String? aiSaid;
 
@@ -383,12 +390,21 @@ class GameController extends ChangeNotifier {
     await notifications.cancelAll();
     final api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
     final c = GameController._(saves, profile, fb, notifications, api, enableAudio);
-    c.world = saves.loadRun();
+    // кампания и «Мир дня» лежат в разных слотах: попытка дня не трогает
+    // сохранение кампании. Открывается кампания, попытка дня ждёт в меню.
+    final run = saves.loadRun();
+    final daily = saves.loadDaily();
+    c.world = run ?? daily;
+    if (run != null) c.parkedDaily = daily;
     final w = c.world;
-    if (w != null) {
+    for (final loaded in [?run, ?daily]) {
       // Приложение могли убить между «зафиксировать» и «применить».
-      applyLockedDecisions(w);
-      await saves.saveRun(w);
+      applyLockedDecisions(loaded);
+      // сохранения до «ноутбуков команды»: цель «3 агента» уже на доске
+      if (loaded.isAlive) grantGoalKit(loaded);
+      await saves.saveRun(loaded);
+    }
+    if (w != null) {
       // партия открыта заново: часы сессии стоят, строка напоминает, где вы
       c._pauseForReturn(w);
       c.resumeNote = resumeLine(w);
@@ -610,7 +626,8 @@ class GameController extends ChangeNotifier {
     String? founder,
     CoreLook? look,
   }) async {
-    if (_closing || world != null) return;
+    // отложенную кампанию сначала доигрывают или бросают
+    if (_closing || world != null || parkedRun != null) return;
     // закрытые ступени и режим открываются победами (наследие ядра)
     if (!difficultyUnlocked(d, profile.pastRuns)) return;
     if (mode == GameMode.live && !liveModeUnlocked(profile.pastRuns)) mode = GameMode.session;
@@ -658,7 +675,8 @@ class GameController extends ChangeNotifier {
   int? dailyLastScore;
 
   String get todayDaily => dailyDate(DateTime.now());
-  bool get dailyAvailable => world == null && profile.dailyPlayed != todayDaily;
+  bool get dailyAvailable =>
+      world == null && parkedDaily == null && profile.dailyPlayed != todayDaily;
 
   void openDaily() {
     dailyOpen = true;
@@ -739,14 +757,7 @@ class GameController extends ChangeNotifier {
     _runEnding = null;
     if (daily) {
       // «Мир дня» не ведёт в «Серверную»: результат идёт в таблицу дня
-      dailyLastScore = dailyScore(w);
-      dailyOpen = true;
-      notifyListeners();
-      final b = await api.dailyScore(
-          date: w.daily, name: w.core.name, score: dailyLastScore!, era: w.era, days: w.tick);
-      if (_disposed) return;
-      if (b != null) dailyBoard = b;
-      notifyListeners();
+      await _showDailyResult(w);
       return;
     }
     final fragment = nextLoreFragment(profile.loreFound.toSet(), profile.loreHistory);
@@ -760,6 +771,115 @@ class GameController extends ChangeNotifier {
     await saves.saveProfile(profile);
     notifyListeners();
     if (api.configured) unawaited(_loadHub(w, won, title, summary, fragment));
+  }
+
+  /// Итог попытки «Мира дня»: очки на экране дня и в общей таблице.
+  Future<void> _showDailyResult(WorldState w) async {
+    dailyLastScore = dailyScore(w);
+    dailyOpen = true;
+    notifyListeners();
+    final b = await api.dailyScore(
+        date: w.daily, name: w.core.name, score: dailyLastScore!, era: w.era, days: w.tick);
+    if (_disposed) return;
+    if (b != null) dailyBoard = b;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Главное меню посреди забега
+  // ---------------------------------------------------------------------------
+
+  /// Кампания, отложенная кнопкой «В главное меню»: она сохранена, часы
+  /// стоят, «Продолжить» в меню возвращает её на экран.
+  WorldState? parkedRun;
+
+  /// Попытка «Мира дня», отложенная так же (у неё свой слот сохранения).
+  WorldState? parkedDaily;
+
+  /// «В главное меню»: забег сохраняется и откладывается. Пока он в меню,
+  /// часы «Сессии» стоят («Живой мир» досчитает прошедшее время при
+  /// возвращении, как после закрытия приложения), а «Мир дня» играется
+  /// в своём слоте.
+  Future<void> leaveToMenu() async {
+    final w = world;
+    if (w == null || !w.isAlive || _closing || _deciding) return;
+    if (w.daily.isNotEmpty) {
+      parkedDaily = w;
+    } else {
+      parkedRun = w;
+    }
+    world = null;
+    _resetRunUi();
+    hub = null;
+    dailyOpen = false;
+    notifyListeners();
+    await saves.saveRun(w);
+    await saves.saveProfile(profile);
+  }
+
+  /// «Продолжить» из меню: отложенный забег снова на экране, на паузе.
+  void resumeRun({bool daily = false}) {
+    final w = daily ? parkedDaily : parkedRun;
+    if (w == null || world != null || _closing) return;
+    if (daily) {
+      parkedDaily = null;
+    } else {
+      parkedRun = null;
+    }
+    world = w;
+    _resetRunUi();
+    hub = null;
+    dailyOpen = false;
+    // вернулся на паузе: часы пойдут, когда игрок нажмёт ▶
+    _pauseForReturn(w);
+    resumeNote = resumeLine(w);
+    notifyListeners();
+    unawaited(sync());
+  }
+
+  /// «Бросить забег»: смерть навсегда, поэтому брошенный забег — это
+  /// проигрыш «Забег брошен» в летописи, а не бесплатная пересдача старта.
+  /// Бросить можно открытый забег или отложенную кампанию. Финала и
+  /// «Серверной» нет: сразу главное меню (попытка дня — к таблице дня).
+  Future<void> abandonRun() async {
+    final w = world ?? parkedRun;
+    if (w == null || !w.isAlive || _closing || _deciding) return;
+    _closing = true;
+    abandonWorld(w);
+    // экран партии уходит сразу, без кадра финала
+    if (identical(world, w)) world = null;
+    if (identical(parkedRun, w)) parkedRun = null;
+    _resetRunUi();
+    hub = null;
+    profile.lastCountry = w.country;
+    try {
+      await saves.closeRun(w, profile);
+    } finally {
+      _closing = false;
+    }
+    if (w.daily.isNotEmpty) {
+      await _showDailyResult(w);
+      return;
+    }
+    dailyOpen = false;
+    notifyListeners();
+  }
+
+  /// Сбросить то, что экран партии помнит о текущем мире.
+  void _resetRunUi() {
+    aiSaid = null;
+    chronicle = null;
+    ending = null;
+    resumeNote = null;
+    _holdForReturn = false;
+    _endingWorld = null;
+    _runEnding = null;
+    speed = 1;
+    _resumeSpeed = 1;
+    pauseReason = null;
+    _dayAccumulator = 0;
+    dayProgress.value = 0;
+    _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   Future<void> _loadHub(WorldState w, bool won, String title, String summary, LoreFragment? fragment) async {
@@ -858,6 +978,7 @@ class GameController extends ChangeNotifier {
     if (w == null || !w.isAlive || _deciding || _closing) return null;
     _deciding = true;
     lastCodexReaction = null;
+    lastHabitShifts = const [];
     try {
       _advance(w);
       if (!w.isAlive || !w.pending.any((p) => p.event.id == eventId)) {
@@ -874,6 +995,8 @@ class GameController extends ChangeNotifier {
         await saves.saveRun(w);
         return null;
       }
+      // характер до решения: нарушение Кодекса тоже часть поступка
+      final habitsBefore = Map.of(w.habits);
       // Кодекс: закрытый вариант — только через явное нарушение. Цена
       // платится до фиксации решения и сохраняется вместе с ним.
       final codexProblem = codexChoiceProblem(w, event, choice);
@@ -889,7 +1012,13 @@ class GameController extends ChangeNotifier {
       await saves.saveRun(w);
       final applied = applyLockedDecisions(w);
       lastEffects = applied.isEmpty ? null : applied.first;
+      // карточка срока — о расписании, а не о характере: стрелок нет
+      if (lastEffects != null && !isDeadlineCard(eventId)) {
+        lastHabitShifts = habitShifts(habitsBefore, w.habits);
+      }
       _resumeAfterEvents(w);
+      // строка «с возвращением» не должна звать к уже решённой карточке
+      if (resumeNote != null) resumeNote = resumeLine(w);
       await saves.saveRun(w);
       if (lastEffects != null && _current(w)) {
         audio.play(w.isAlive ? GameCue.decision : GameCue.failure, tactile: true);
@@ -1433,6 +1562,12 @@ class GameController extends ChangeNotifier {
     final w = world;
     // сессия замирает вместе с приложением и после возвращения стоит на паузе
     if (w != null) _pauseForReturn(w);
+    final parked = parkedRun;
+    if (w == null && parked != null && parked.isAlive && parked.mode == GameMode.live) {
+      // отложенный «Живой мир» живёт и из меню: напоминания о нём остаются
+      await notifications.replaceAll(plannedNotifications(parked, DateTime.now()));
+      return;
+    }
     if (w == null || !w.isAlive || w.mode == GameMode.session) {
       // В сессии мир замирает вместе с приложением — уведомления не нужны.
       await notifications.cancelAll();

@@ -38,6 +38,8 @@ const app = buildApp({
   voiceIpLimiter,
   trustProxy: config.trustProxy,
   timeoutMs: config.timeoutMs,
+  proofread: config.proofread,
+  requestBudgetMs: config.requestBudgetMs,
   model: config.model,
   logLevel: config.logLevel,
 });

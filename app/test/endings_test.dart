@@ -339,6 +339,11 @@ void main() {
       final lost = ended(status: RunStatus.lost, reason: LossReason.bankrupt, habits: careCore);
       final lostPage = mangaPageFromFinale(lost, runEnding: resolveEnding(lost));
       expect(lostPage.panels.last.caption, 'ЭПИЛОГ: ДОБРЫЙ СЛЕД');
+      // последний кадр поражения — картинка самой концовки, как на её карточке
+      expect(lostPage.panels.last.artKey, resolveEnding(lost)!.artKey);
+      final towerWorld = ended(status: RunStatus.lost, reason: LossReason.shutdown, habits: ambitionCore);
+      final tower = mangaPageFromFinale(towerWorld, runEnding: resolveEnding(towerWorld));
+      expect(tower.panels.last.artKey, 'scene_office', reason: 'Недостроенная башня, а не общая тревога');
       expect(mangaShareText(mangaPageFromDaily(lost)), isNot(contains('Концовка')));
 
       final secret = secretWorld();

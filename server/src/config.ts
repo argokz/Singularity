@@ -40,6 +40,41 @@ export interface Config {
    * чужой IP в X-Forwarded-For и обойти лимиты по IP.
    */
   trustProxy: TrustProxy;
+  /** Корректура текстов рассказчика (PROOFREAD, PROOFREAD_TIMEOUT_MS). */
+  proofread: ProofreadConfig;
+  /** Сколько клиент ждёт ответа рассказчика (REQUEST_BUDGET_MS): срок для повторов и корректуры. */
+  requestBudgetMs: number;
+}
+
+/** Корректура: для каких видов запросов и сколько ждать ответа корректора. */
+export interface ProofreadConfig {
+  kinds: TaskKind[];
+  timeoutMs: number;
+}
+
+/** Виды запросов, у которых есть корректура (тексты рассказчика для игрока). */
+export const PROOFREAD_KINDS: readonly TaskKind[] = [
+  "event", "turing", "recap", "ending", "chronicle", "contact", "rival_move", "hub",
+];
+
+/**
+ * Корректура по умолчанию — где она в замере (2026-12-07, 16 текстов) исправила
+ * все 8 ошибок падежа и согласования без лишних правок: длинные тексты карточек,
+ * «Тест Тьюринга», итог цикла и концовка. Короткие реплики — по желанию.
+ */
+export const DEFAULT_PROOFREAD_KINDS: readonly TaskKind[] = ["event", "turing", "recap", "ending"];
+
+/**
+ * PROOFREAD: пусто или `on` — виды по умолчанию; `off`/`0` — выключено; `all` —
+ * все виды из PROOFREAD_KINDS; список через запятую (`turing,ending`) — только они.
+ */
+export function parseProofread(raw: string | undefined): TaskKind[] {
+  const v = raw?.trim().toLowerCase() ?? "";
+  if (v === "" || v === "on" || v === "1" || v === "true" || v === "yes") return [...DEFAULT_PROOFREAD_KINDS];
+  if (v === "off" || v === "0" || v === "false" || v === "no") return [];
+  if (v === "all") return [...PROOFREAD_KINDS];
+  const want = new Set(v.split(",").map((s) => s.trim()));
+  return PROOFREAD_KINDS.filter((k) => want.has(k));
 }
 
 export type TrustProxy = boolean | string[];
@@ -79,6 +114,9 @@ export function loadConfig(): Config {
     voiceCacheMaxFiles: int("VOICE_CACHE_MAX_FILES", 3000),
     voiceCacheMaxBytes: int("VOICE_CACHE_MAX_MB", 300) * 1024 * 1024,
     trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+    proofread: { kinds: parseProofread(process.env.PROOFREAD), timeoutMs: int("PROOFREAD_TIMEOUT_MS", 5_000) },
+    // клиент ждёт 30 с; запас на сеть
+    requestBudgetMs: int("REQUEST_BUDGET_MS", 28_000),
   };
 }
 

@@ -9,6 +9,7 @@ import '../content/contacts.dart';
 import '../rng.dart';
 import 'actions.dart';
 import 'balance.dart';
+import 'compute.dart';
 
 /// Создаёт новый забег. Один и тот же seed даёт один и тот же мир.
 WorldState generateRun({
@@ -164,6 +165,7 @@ WorldState generateRun({
   w.addLog(garageStartLine(city: city, founder: founderTrait.title, coreName: coreName));
   w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
       LogKind.good);
+  grantGoalKit(w);
   if (withCampaign) {
     w.flags[campaignFlag] = 0;
     final opening = campaignEvent(w);

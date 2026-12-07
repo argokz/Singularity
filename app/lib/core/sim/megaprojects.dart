@@ -3,6 +3,7 @@ import '../content/countries.dart';
 import '../content/megaprojects.dart';
 import '../models.dart';
 import 'actions.dart' show ActionResult;
+import 'ai_mind.dart' show fixAiIdea;
 import 'balance.dart';
 import 'story_plan.dart' show rememberStory;
 
@@ -216,5 +217,6 @@ void deliverProjectCard(WorldState w, Megaproject p, {StoryEvent? narrated}) {
   if (w.pending.any((d) => d.event.id == e.id)) return;
   // это не «созревшее» событие мира: счётчик eventsDue не трогаем
   w.pending.add(PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()));
+  fixAiIdea(w, e);
   rememberStory(w, 'opportunity', e);
 }

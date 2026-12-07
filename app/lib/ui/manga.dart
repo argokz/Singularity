@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/difficulty.dart';
@@ -24,6 +25,14 @@ abstract final class Manga {
 
   static const border = 3.0;
 
+  /// Верх у всех экранов тёмный (полоса ресурсов, шапки, карточки), поэтому
+  /// значки строки состояния светлые. Цвет навигационной панели не трогаем.
+  static const statusBar = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light, // Android
+    statusBarBrightness: Brightness.dark, // iOS: «тёмный фон» = светлый текст
+  );
+
   static ThemeData theme() => ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: paper,
@@ -39,6 +48,7 @@ abstract final class Manga {
           backgroundColor: ink,
           foregroundColor: paper,
           surfaceTintColor: Colors.transparent,
+          systemOverlayStyle: statusBar,
         ),
         textTheme: const TextTheme(
           bodyMedium: TextStyle(color: ink, fontSize: 15, height: 1.3),
@@ -132,7 +142,14 @@ class MangaPanel extends StatelessWidget {
         border: Border.all(color: Manga.ink, width: Manga.border),
         boxShadow: [BoxShadow(color: shadow, offset: Offset(shadowOffset, shadowOffset))],
       ),
-      child: child,
+      // прозрачный Material: у ListTile и чернильных всплесков внутри
+      // панели своя «бумага» поверх цветного фона (иначе FlutterError).
+      // Стиль текста — унаследованный, как было без него.
+      child: Material(
+        type: MaterialType.transparency,
+        textStyle: DefaultTextStyle.of(context).style,
+        child: child,
+      ),
     );
     if (onTap == null) return panel;
     return GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: panel);
@@ -156,6 +173,10 @@ class MangaButton extends StatefulWidget {
   /// рвётся посреди слова (две кнопки рядом на узком телефоне).
   final bool oneLine;
 
+  /// Заливка неактивной кнопки вместо приглушённого [color] — например,
+  /// выбранный ответ, который уже нельзя нажать, но надо выделить.
+  final Color? disabledColor;
+
   const MangaButton(
     this.label, {
     super.key,
@@ -166,7 +187,31 @@ class MangaButton extends StatefulWidget {
     this.expand = false,
     this.fontSize = 17,
     this.oneLine = false,
+    this.disabledColor,
   });
+
+  /// Серые, к которым тянется заливка неактивной кнопки: светлый для
+  /// обычных кнопок, тёмный — для тёмных (иначе выйдет средне-серый, на
+  /// котором не читается ни чёрный, ни светлый текст).
+  static const disabledGrey = Color(0xFF9A9AA2);
+  static const disabledGreyDark = Color(0xFF55555C);
+
+  /// Заливка неактивной кнопки: цвет приглушён к серому, но оттенок узнаётся.
+  static Color mutedFill(Color color) =>
+      Color.lerp(color, color.computeLuminance() < 0.05 ? disabledGreyDark : disabledGrey, 0.75)!;
+
+  /// Цвет надписи, читаемый на [fill] (контраст ≥ 4.5:1): [preferred], если
+  /// он справляется, иначе чернила или бумага — что контрастнее.
+  static Color readableOn(Color fill, Color preferred) {
+    if (contrastRatio(fill, preferred) >= 4.5) return preferred;
+    return contrastRatio(fill, Manga.ink) >= contrastRatio(fill, Manga.paper) ? Manga.ink : Manga.paper;
+  }
+
+  /// Контраст двух цветов по WCAG.
+  static double contrastRatio(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  }
 
   @override
   State<MangaButton> createState() => _MangaButtonState();
@@ -178,13 +223,17 @@ class _MangaButtonState extends State<MangaButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
-    final offset = _down ? 0.0 : 4.0;
+    // Неактивная кнопка не прозрачная (на тёмном фоне чёрный текст тонул),
+    // а плоская: без тени, заливка приглушена, надпись читается.
+    final fill = enabled ? widget.color : (widget.disabledColor ?? MangaButton.mutedFill(widget.color));
+    final textColor = enabled ? widget.textColor : MangaButton.readableOn(fill, widget.textColor);
+    final offset = enabled ? (_down ? 0.0 : 4.0) : 0.0;
     final content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (widget.icon != null) ...[
-          Icon(widget.icon, color: widget.textColor, size: widget.fontSize + 3),
+          Icon(widget.icon, color: textColor, size: widget.fontSize + 3),
           const SizedBox(width: 8),
         ],
         Flexible(
@@ -194,13 +243,13 @@ class _MangaButtonState extends State<MangaButton> {
                   child: Text(
                     widget.label,
                     maxLines: 1,
-                    style: Manga.title(widget.fontSize, color: widget.textColor),
+                    style: Manga.title(widget.fontSize, color: textColor),
                   ),
                 )
               : Text(
                   widget.label,
                   textAlign: TextAlign.center,
-                  style: Manga.title(widget.fontSize, color: widget.textColor),
+                  style: Manga.title(widget.fontSize, color: textColor),
                 ),
         ),
       ],
@@ -218,24 +267,21 @@ class _MangaButtonState extends State<MangaButton> {
                 widget.onPressed!();
               }
             : null,
-        child: Opacity(
-          opacity: enabled ? 1 : 0.45,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 60),
-            transform: Matrix4.translationValues(4 - offset, 4 - offset, 0)
-              ..multiply(Matrix4.skewX(-0.12)),
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            decoration: BoxDecoration(
-              color: widget.color,
-              border: Border.all(color: Manga.ink, width: Manga.border),
-              boxShadow: [BoxShadow(color: Manga.ink, offset: Offset(offset, offset))],
-            ),
-            child: Transform(
-              transform: Matrix4.skewX(0.12),
-              alignment: Alignment.center,
-              child: DenseText(child: content),
-            ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 60),
+          transform: Matrix4.translationValues(4 - offset, 4 - offset, 0)
+            ..multiply(Matrix4.skewX(-0.12)),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: fill,
+            border: Border.all(color: Manga.ink, width: Manga.border),
+            boxShadow: [if (offset > 0) BoxShadow(color: Manga.ink, offset: Offset(offset, offset))],
+          ),
+          child: Transform(
+            transform: Matrix4.skewX(0.12),
+            alignment: Alignment.center,
+            child: DenseText(child: content),
           ),
         ),
       ),
@@ -622,10 +668,18 @@ class ResourceStrip extends StatelessWidget {
                       child: Text(text, style: Manga.title(15, color: color ?? Manga.paper))),
                 ),
               ]),
-              Text(tag ?? caption,
-                  style: tag != null
-                      ? Manga.title(9, color: Manga.danger)
-                      : const TextStyle(fontSize: 9, color: Manga.muted, height: 1.1)),
+              // подпись всегда в одну строку: на узком экране при крупном
+              // шрифте («нагрузка/мощность») она слегка ужимается, а не
+              // переносится и не раздувает полосу
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(tag ?? caption,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: tag != null
+                        ? Manga.title(9, color: Manga.danger)
+                        : const TextStyle(fontSize: 9, color: Manga.muted, height: 1.1)),
+              ),
             ],
           ),
           ),
@@ -759,8 +813,27 @@ const _worldWords = {
   'hype': 'хайп',
 };
 
+/// Неразрывный пробел: значок, слово и число одного эффекта не разрываются
+/// переносом строки («☯ доброта +4», а не «+4» на отдельной строке).
+const _nb = '\u00A0';
+
+/// Значок не отрывается от слова после него: «🛡️ маскировка» не уходит
+/// на две строки («🛡️» в конце одной, «маскировка» — в начале другой).
+String keepIconsWithWords(String text) => text.replaceAllMapped(
+      _iconThenSpace,
+      (m) => '${m[1]}$_nb',
+    );
+
+/// Значки-эмодзи: пиктограммы U+1F000…U+1FAFF и символы U+2600…U+27BF, U+2B00…U+2BFF.
+final _iconThenSpace = RegExp(
+  r'([\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]\uFE0F?) (?=\S)',
+  unicode: true,
+);
+
 String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact, Era? era}) {
   final parts = <String>[];
+  // между эффектами перенос возможен, внутри одного — нет
+  void add(String token) => parts.add(token.replaceAll(' ', _nb));
   e.forEach((k, v) {
     if (v.abs() < 0.5 || !resourceIcons.containsKey(k)) return;
     final sign = v > 0 ? '+' : '−';
@@ -768,20 +841,20 @@ String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact
     if (k == 'compute') {
       // мощность не тратится: это аренда или сбой на несколько дней
       if (era == null || vis != NumberVisibility.exact) {
-        parts.add(v > 0 ? '⚡ аренда' : '⚡ сбой мощности');
+        add(v > 0 ? '⚡ аренда' : '⚡ сбой мощности');
       } else {
         final share = clampD(v / (eraScale(era) * 100), -maxOutageShare, 0.4);
         final pct = (share.abs() * 100).round();
-        parts.add(v > 0 ? '⚡ +$pct% на $rentDays дн.' : '⚡ −$pct% на $outageDays дн.');
+        add(v > 0 ? '⚡ +$pct% на $rentDays дн.' : '⚡ −$pct% на $outageDays дн.');
       }
       return;
     }
     if (k == 'morality') {
-      parts.add(v > 0 ? '☯ доброта $sign$mag' : '☯ контроль +$mag');
+      add(v > 0 ? '☯ доброта $sign$mag' : '☯ контроль +$mag');
       return;
     }
     final word = _worldWords[k];
-    parts.add(word == null ? '${resourceIcons[k]} $sign$mag' : '${resourceIcons[k]} $word $sign$mag');
+    add(word == null ? '${resourceIcons[k]} $sign$mag' : '${resourceIcons[k]} $word $sign$mag');
   });
   return parts.join('   ');
 }

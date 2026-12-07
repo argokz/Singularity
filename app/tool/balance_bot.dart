@@ -4,11 +4,14 @@
 //                 pairs,idea,contracts,route_case,core_proposals,
 //                 deadlines,extension]
 //         [--persona=mixed|kind|sneaky|greedy|all] [--endings] [--lore]
+//         [--seed=N]
 // --skip выключает новые рычаги бота, чтобы оценить вклад каждого.
 // --persona задаёт стиль сюжетных решений бота (по умолчанию mixed — обычный
 // бот баланса); all — прогнать все стили подряд.
 // --endings печатает, какие концовки выпали (победы и эпилоги проигрышей),
 // стиль игрока и средние привычки ядра в конце забега.
+// --seed=N сдвигает начальное зерно забегов (по умолчанию 1000), чтобы
+// проверить, что результат устойчив, а не случаен.
 // --lore считает, что фрагмент «Письмо самому себе» найден (опытный игрок):
 // только тогда возможна секретная концовка.
 import 'package:voskhod/core/content/endings.dart';
@@ -28,6 +31,7 @@ void main(List<String> args) {
       args.where((a) => a.startsWith('--$name=')).firstOrNull?.substring(name.length + 3);
   final skipArg = opt('skip');
   final skip = skipArg == null ? <String>{} : skipArg.split(',').where((s) => s.isNotEmpty).toSet();
+  final baseSeed = int.parse(opt('seed') ?? '1000');
   final personaArg = opt('persona') ?? 'mixed';
   final personas = personaArg == 'all'
       ? BotPersona.values
@@ -55,7 +59,7 @@ void main(List<String> args) {
       suspicionDebug = {};
       var allTicks = 0;
       for (var i = 0; i < runs; i++) {
-        final r = simulateRun(1000 + i * 7919, runFactory(d, withCampaign: true),
+        final r = simulateRun(baseSeed + i * 7919, runFactory(d, withCampaign: true),
             skill: skill, skip: skip, persona: persona);
         if (r.status == RunStatus.won) {
           wins++;

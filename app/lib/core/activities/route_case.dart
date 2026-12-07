@@ -13,6 +13,7 @@ import '../content/world_content.dart' show driverNamesF, driverNamesM;
 import '../content/countries.dart';
 import '../models.dart';
 import '../rng.dart';
+import '../sim/ai_mind.dart' show fixAiIdea;
 import '../sim/balance.dart';
 import '../sim/core_memory.dart';
 import '../sim/story_plan.dart' show rememberStory;
@@ -165,6 +166,7 @@ bool maybeOpenRouteCase(WorldState w, Agent a) {
         minutesLeft: w.params.deadlineMinutes.toDouble(),
       ),
     );
+    fixAiIdea(w, card);
   }
   w.addLog(
     '${a.name} ${g(a.gender, 'принёс', 'принесла')} с задания две '
@@ -313,8 +315,8 @@ void recordRouteCaseDecision(WorldState w, StoryEvent e, Choice choice) {
     remember(
       w,
       MemoryKind.agent,
-      'Город принял отчёт о вечернем рейсе как есть. Я не проверил, чего '
-      'в нём не хватает.',
+      'Город принял отчёт о вечернем рейсе как есть. Проверки не было — чего '
+      'в нём не хватает, неизвестно.',
       refs: ['agent', 'route_case', 'agent:${c.agentId}'],
     );
     return;
@@ -462,6 +464,7 @@ void deliverRouteHearing(WorldState w, {StoryEvent? narrated}) {
   w.pending.add(
     PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()),
   );
+  fixAiIdea(w, e);
   rememberStory(w, 'region', e);
 }
 

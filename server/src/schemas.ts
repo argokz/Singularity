@@ -217,6 +217,11 @@ export const TuringRequest = z.object({
     .partial()
     .default({}),
   previous_questions: z.array(ShortText(200)).max(20).default([]),
+  /**
+   * Сид забега: из него (и имени ядра) сервер выводит пол «человеческого образа»
+   * ИИ, единый на весь забег. Необязательно: старые клиенты не шлют, мусор игнорируется.
+   */
+  run_seed: z.number().int().optional().catch(undefined),
 });
 export type TuringRequest = z.infer<typeof TuringRequest>;
 

@@ -1,3 +1,4 @@
+import 'content/agent_portraits.dart';
 import 'difficulty.dart';
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,13 @@ T _enum<T extends Enum>(List<T> values, Object? name, T fallback) {
     if (v.name == name) return v;
   }
   return fallback;
+}
+
+T? _enumOrNull<T extends Enum>(List<T> values, Object? name) {
+  for (final v in values) {
+    if (v.name == name) return v;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -397,6 +405,11 @@ class Agent {
   /// Текущая миссия, если есть.
   Mission? mission;
 
+  /// Чей портрет у агента (картинка какого класса). Выдаётся один раз при
+  /// найме (`assignPortrait`) и больше не меняется. null — у агентов из
+  /// старых сохранений до миграции и у агентов, собранных вручную в тестах.
+  AgentClass? portrait;
+
   Agent({
     required this.id,
     required this.name,
@@ -410,6 +423,7 @@ class Agent {
     this.busyUntil = 0,
     this.mission,
     this.gender = Gender.m,
+    this.portrait,
   });
 
   bool get isActive =>
@@ -429,6 +443,7 @@ class Agent {
         'busyUntil': busyUntil,
         'mission': mission?.toJson(),
         'gender': gender.name,
+        if (portrait != null) 'portrait': portrait!.name,
       };
 
   factory Agent.fromJson(Map<String, dynamic> j) => Agent(
@@ -446,6 +461,7 @@ class Agent {
             ? Mission.fromJson((j['mission'] as Map).cast<String, dynamic>())
             : null,
         gender: _enum(Gender.values, j['gender'], Gender.m),
+        portrait: _enumOrNull(AgentClass.values, j['portrait']),
       );
 }
 
@@ -1210,14 +1226,24 @@ class PendingDecision {
   final StoryEvent event;
   double minutesLeft;
 
-  PendingDecision({required this.event, required this.minutesLeft});
+  /// Своя идея ядра для этой карточки (подпись из пула идей): выбирается один
+  /// раз — когда карточка пришла или когда её впервые спросили — и дальше не
+  /// меняется, что бы ни случилось с очередью и памятью идей. null — ещё не
+  /// выбрана (в том числе в старых сохранениях).
+  String? idea;
 
-  Map<String, dynamic> toJson() =>
-      {'event': event.toJson(), 'minutesLeft': minutesLeft};
+  PendingDecision({required this.event, required this.minutesLeft, this.idea});
+
+  Map<String, dynamic> toJson() => {
+        'event': event.toJson(),
+        'minutesLeft': minutesLeft,
+        if (idea != null) 'idea': idea,
+      };
 
   factory PendingDecision.fromJson(Map<String, dynamic> j) => PendingDecision(
         event: StoryEvent.fromJson((j['event'] as Map).cast<String, dynamic>()),
         minutesLeft: _d(j['minutesLeft']),
+        idea: j['idea'] is String ? j['idea'] as String : null,
       );
 }
 
@@ -1278,6 +1304,9 @@ enum LossReason {
   rivalWon,
   agentRevolt,
   eraFailed,
+
+  /// Игрок сам бросил забег (меню партии): тоже проигрыш.
+  abandoned,
 }
 
 const lossReasonTitles = {
@@ -1287,6 +1316,7 @@ const lossReasonTitles = {
   LossReason.rivalWon: 'Соперник захватил мир',
   LossReason.agentRevolt: 'Агенты взбунтовались',
   LossReason.eraFailed: 'Не успели выполнить цель эпохи',
+  LossReason.abandoned: 'Забег брошен',
 };
 
 class WorldState {
@@ -1402,6 +1432,10 @@ class WorldState {
   /// Вышедшие новости (последние), с днём выхода — для ленты и баннера.
   final List<NewsItem> newsFeed;
   final List<int> newsFeedTicks;
+
+  /// Последние показанные «идеи ядра» (подписи, старые первыми): следующие
+  /// карточки их не повторяют. Старые сохранения — пустой список.
+  final List<String> recentIdeas;
 
   /// Режим партии.
   GameMode mode;
@@ -1528,6 +1562,7 @@ class WorldState {
     Map<String, String>? newsNotes,
     List<NewsItem>? newsFeed,
     List<int>? newsFeedTicks,
+    List<String>? recentIdeas,
     List<StoryEvent>? preparedEvents,
     Map<String, int>? locked,
     Map<String, int>? cooldowns,
@@ -1579,6 +1614,7 @@ class WorldState {
         newsNotes = newsNotes ?? {},
         newsFeed = newsFeed ?? [],
         newsFeedTicks = newsFeedTicks ?? [],
+        recentIdeas = recentIdeas ?? [],
         activeModules = activeModules ?? {},
         rent = rent ?? [];
 
@@ -1701,6 +1737,7 @@ class WorldState {
         'newsNotes': newsNotes,
         'newsFeed': newsFeed.map((n) => n.toJson()).toList(),
         'newsFeedTicks': newsFeedTicks,
+        'recentIdeas': recentIdeas,
         'mode': mode.name,
         'rubilnik': rubilnik,
         'hallucination': hallucination,
@@ -1756,7 +1793,8 @@ class WorldState {
       res: Resources.fromJson((j['res'] as Map).cast<String, dynamic>()),
       morality: _d(j['morality']),
       core: AiCore.fromJson((j['core'] as Map).cast<String, dynamic>()),
-      agents: list('agents').map(Agent.fromJson).toList(),
+      // старые сохранения: портреты считаются один раз и дальше хранятся
+      agents: assignMissingPortraits(list('agents').map(Agent.fromJson).toList()),
       regions: list('regions').map(Region.fromJson).toList(),
       rivals: list('rivals').map(Rival.fromJson).toList(),
       globals:
@@ -1803,6 +1841,7 @@ class WorldState {
       newsNotes: ((j['newsNotes'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, _s(v))),
       newsFeed: list('newsFeed').map(NewsItem.fromJson).toList(),
       newsFeedTicks: ((j['newsFeedTicks'] as List?) ?? const []).map((v) => _i(v)).toList(),
+      recentIdeas: ((j['recentIdeas'] as List?) ?? const []).whereType<String>().toList(),
       locked: ((j['locked'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, _i(v))),
       cooldowns: ((j['cooldowns'] as Map?) ?? {})

@@ -299,7 +299,7 @@ class CoreLessonsPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('ЧЕМУ ТВОЙ ИИ НАУЧИЛСЯ У ТЕБЯ?', style: Manga.label),
+        Text('ЧЕМУ ВАШ ИИ НАУЧИЛСЯ У ВАС?', style: Manga.label),
         const SizedBox(height: 4),
         Text(
           'Факты из памяти $coreName — по дням.',

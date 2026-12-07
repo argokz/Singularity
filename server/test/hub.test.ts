@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { NewsStore } from "../src/db.js";
+import { TASK_RECAP } from "../src/prompts.js";
+import { RECAP_CAPTION_MAX } from "../src/story.js";
 import { RateLimiter } from "../src/rateLimit.js";
 import { DEVICE, type Responder, fakeClaude, json } from "./helpers.js";
 
@@ -56,6 +58,28 @@ describe("POST /v1/recap", () => {
     expect(body.panels).toHaveLength(3);
     expect(body.panels[1].art_key).toBe("scene_garage"); // неизвестная картинка заменена
     expect(calls[0]!.params.messages[0]!.content as string).toContain("Начало.");
+  });
+
+  it("подпись кадра не длиннее того, что клиент показывает целиком", async () => {
+    const long = "Гараж в Шымкенте гудит: команда растёт, а соперники уже поглядывают на наш гараж и серверы ".repeat(2);
+    const { app } = makeApp(() =>
+      json({
+        story_so_far: "Сюжет.",
+        panels: [1, 2, 3].map(() => ({ art_key: "scene_garage", caption: long, speaker: "ИИ", line: "Реплика." })),
+      }),
+    );
+    const res = await post(app, "/v1/recap", {
+      era: "garage",
+      cycle: 1,
+      story_so_far: "",
+      recent_events: ["событие"],
+      art_keys: ["scene_garage"],
+    });
+    const body = res.json();
+    expect(RECAP_CAPTION_MAX).toBe(90);
+    for (const p of body.panels) expect(p.caption.length).toBeLessThanOrEqual(RECAP_CAPTION_MAX);
+    // промпт просит короче потолка — с запасом на перенос строк
+    expect(TASK_RECAP).toContain("caption: подпись рассказчика вверху панели, до 70 символов");
   });
 });
 
