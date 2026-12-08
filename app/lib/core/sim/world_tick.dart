@@ -14,6 +14,7 @@ import '../rng.dart';
 import 'actions.dart' show releaseDueNews;
 import 'council.dart' show deliverCouncil;
 import 'mandate.dart' show deliverMandate;
+import 'automation.dart' show runAutomation;
 import 'balance.dart';
 import 'compute.dart';
 import 'era_pressure.dart';
@@ -73,6 +74,8 @@ void advanceTick(WorldState w) {
   expireRescues(w);
   coolContacts(w, rng);
   _learning(w);
+  // с «Корпорации» рутина «Гаража» может идти сама (без ГСЧ мира)
+  runAutomation(w);
   _phase(w, 'rivals', () => _rivals(w, rng));
   _phase(w, 'governments', () => _governments(w, rng));
   _globals(w, rng);

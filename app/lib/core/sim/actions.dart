@@ -52,7 +52,7 @@ double trainCost(WorldState w) => 25 * eraScale(w.era) * rivalTrainingCostMult(w
 
 /// Тренировка ядра. [quality] — результат мини-игры 0..1.2.
 /// Перегруженная модель учится хуже (троттлинг).
-ActionResult trainCore(WorldState w, CoreStat stat, double quality) {
+ActionResult trainCore(WorldState w, CoreStat stat, double quality, {String label = 'Тренировка'}) {
   if (!w.isAlive) return const ActionResult.fail('Игра окончена');
   final cost = trainCost(w);
   if (w.res.data < cost) return const ActionResult.fail('Не хватает 📊');
@@ -61,7 +61,7 @@ ActionResult trainCore(WorldState w, CoreStat stat, double quality) {
   gain *= moduleProduct(w, (m) => m.trainingMult) * (0.5 + 0.5 * throttle(w));
   gain *= codexProduct(w, (d) => d.trainingMult);
   w.core.add(stat, gain);
-  w.addLog('Тренировка: ${coreStatTitles[stat]} +${gain.toStringAsFixed(1)}.',
+  w.addLog('$label: ${coreStatTitles[stat]} +${gain.toStringAsFixed(1)}.',
       LogKind.good);
   return ActionResult.ok('+${gain.toStringAsFixed(1)}');
 }

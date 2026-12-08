@@ -1,3 +1,4 @@
+import '../../core/sim/automation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/codex.dart';
@@ -51,6 +52,10 @@ class CoreTab extends StatelessWidget {
             MaterialPageRoute(builder: (_) => const TrainingScreen()),
           ),
         ),
+        if (automationOpen(w)) ...[
+          const SizedBox(height: 12),
+          _AutomationPanel(w: w),
+        ],
         const SizedBox(height: 16),
         if (w.era == Era.garage && !game.profile.firstShiftDismissed) ...[
           _FirstShift(world: w, onDismiss: game.dismissFirstShift),
@@ -735,4 +740,55 @@ String? _promiseStatus(WorldState w, String id) {
     if (campaignPromiseKey(era) == id) return campaignPromiseStatus(w, era);
   }
   return null;
+}
+
+
+/// Автоматика рутины: ядро само тренируется и сортирует данные (вполсилы).
+class _AutomationPanel extends StatelessWidget {
+  final WorldState w;
+  const _AutomationPanel({required this.w});
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final reserve = showResource(autoReserve(w), w.params.numbers, w.era);
+    Widget row(String key, String title, String note, bool value, ValueChanged<bool> onChanged) => SwitchListTile(
+          key: Key(key),
+          contentPadding: EdgeInsets.zero,
+          value: value,
+          onChanged: onChanged,
+          activeThumbColor: Manga.ink,
+          activeTrackColor: Manga.acid,
+          title: Text(title, style: Manga.title(15)),
+          subtitle: Text(note, style: const TextStyle(fontSize: 12)),
+        );
+    return MangaPanel(
+      key: const ValueKey('core-automation'),
+      shadow: Manga.acid,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('🤖 АВТОМАТИКА', style: Manga.label),
+          row(
+            'auto-train',
+            'Автотренировка',
+            'Раз в $autoTrainEvery дн. — самая слабая характеристика, вполсилы.',
+            w.autoTrain,
+            (v) => game.setAutomation(train: v),
+          ),
+          row(
+            'auto-sort',
+            'Автосортировка данных',
+            'Когда «Сортировка» готова, ядро проходит её на средний результат.',
+            w.autoSort,
+            (v) => game.setAutomation(sort: v),
+          ),
+          Text(
+            'Автоматика не трогает последние 📊 $reserve. Вручную выходит лучше.',
+            style: const TextStyle(fontSize: 12, color: Manga.muted),
+          ),
+        ],
+      ),
+    );
+  }
 }

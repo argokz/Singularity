@@ -1,3 +1,4 @@
+import '../core/sim/automation.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -1299,6 +1300,16 @@ class GameController extends ChangeNotifier {
       return const ActionResult.ok();
     },
   );
+
+  /// Включить или выключить автоматику рутины (с «Корпорации»).
+  Future<ActionResult> setAutomation({bool? train, bool? sort}) => _act((w) {
+        if (!automationOpen(w)) {
+          return const ActionResult.fail('Автоматика откроется в эпоху «Корпорация»');
+        }
+        if (train != null) w.autoTrain = train;
+        if (sort != null) w.autoSort = sort;
+        return const ActionResult.ok();
+      });
 
   /// Голосование совета региона с разыгранными картами.
   Future<({bool ok, String message, bool won})> castCouncilVote(Set<CouncilCard> cards) async {

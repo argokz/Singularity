@@ -169,14 +169,14 @@ bool beginActivity(WorldState w, Activity a) {
 
 /// Итог «Сортировки данных». Ошибки (фейки в обучении) портят данные
 /// и чуть-чуть привлекают внимание.
-Effects finishDataSort(WorldState w, {required int correct, required int wrong}) {
+Effects finishDataSort(WorldState w, {required int correct, required int wrong, String label = 'Сортировка данных'}) {
   final s = eraScale(w.era);
   final data = (correct * 4 - wrong * 6) * s;
   final e = <String, double>{'data': data};
   if (wrong >= 4) e['suspicion'] = (wrong - 3) * 1.5 * w.params.suspicionGain;
   if (correct >= 15 && wrong == 0) w.core.add(CoreStat.logic, 1.5);
   applyEffects(w, e);
-  w.addLog('Сортировка данных: верно $correct, ошибок $wrong. 📊 ${data >= 0 ? '+' : ''}${data.round()}',
+  w.addLog('$label: верно $correct, ошибок $wrong. 📊 ${data >= 0 ? '+' : ''}${data.round()}',
       data >= 0 ? LogKind.good : LogKind.bad);
   return e;
 }

@@ -1672,6 +1672,11 @@ class WorldState {
   final Map<String, String> mandates;
   int mandateNext;
 
+  /// Автоматика рутины (с «Корпорации», см. `sim/automation.dart`).
+  bool autoTrain;
+  bool autoSort;
+  int lastAutoTrain;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1768,6 +1773,9 @@ class WorldState {
     this.councilNext = 0,
     Map<String, String>? mandates,
     this.mandateNext = 0,
+    this.autoTrain = false,
+    this.autoSort = false,
+    this.lastAutoTrain = 0,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
@@ -1956,6 +1964,9 @@ class WorldState {
         if (councilNext > 0) 'councilNext': councilNext,
         if (mandates.isNotEmpty) 'mandates': mandates,
         if (mandateNext > 0) 'mandateNext': mandateNext,
+        if (autoTrain) 'autoTrain': true,
+        if (autoSort) 'autoSort': true,
+        if (lastAutoTrain > 0) 'lastAutoTrain': lastAutoTrain,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -2114,6 +2125,9 @@ class WorldState {
           if (e.value is String) '${e.key}': e.value as String,
       },
       mandateNext: _i(j['mandateNext']),
+      autoTrain: j['autoTrain'] == true,
+      autoSort: j['autoSort'] == true,
+      lastAutoTrain: _i(j['lastAutoTrain']),
     );
   }
 }
