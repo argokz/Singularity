@@ -1376,11 +1376,13 @@ class _PricedChoice extends StatelessWidget {
                     _PriceRow('ОБЕЩАЕТЕ', price.promise, Manga.teal),
                   // цена уже написана строками ОТДАЁТЕ/ПОЛУЧАЕТЕ:
                   // здесь — только предупреждения
+                  // «Стажёр» видит точные числа и до выбора — как в
+                  // обычных карточках; на других сложностях хватает слов
                   _ChoiceForecast(
                     world: world,
                     choice: choice,
                     showGets: false,
-                    showHints: false,
+                    showHints: world.params.previewEffects,
                   ),
                   const SizedBox(height: 12),
                   MangaButton(

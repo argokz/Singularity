@@ -179,11 +179,20 @@ String promiseSentence(String clause) {
 /// Вариант без написанного обещания запоминается своей подписью.
 void recordCampaignPromise(WorldState w, StoryEvent e, Choice choice) {
   if (!isCampaignQuestion(e)) return;
-  final clause = _promiseOf(w, e, choice);
+  final era = _questionEra(e);
+  final due = era == null ? null : campaignPromiseDue(w, era);
+  final clause = promiseWithDeadline(_promiseOf(w, e, choice), due);
   w.promises[e.id] = promiseSentence(
     clause.isNotEmpty ? clause : '«${choice.label}»',
   );
 }
+
+/// На карточке срок обещания — «за 14 дн.», а в записанном обещании —
+/// конкретный последний день: «до конца 26-го дня». Иначе «через 14 дн.»
+/// читается как назначенная дата, а не как крайний срок.
+String promiseWithDeadline(String clause, int? due) => due == null
+    ? clause
+    : clause.replaceFirst(RegExp('за \\d+[ \u00A0]дн\\.?'), 'до конца $due-го дня');
 
 /// Последнее обещание — для строки «с возвращением» после перерыва.
 String? campaignPromiseRecall(WorldState w) =>
@@ -238,7 +247,7 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
           gets: '📊 много данных, 🤝 доверие жителей',
           promise:
               '${guide.dat}, что жители сами проверят пилот, '
-              'а через $pilotDays дн. будет первое успешное задание агента.',
+              'а агент успешно выполнит задание за $pilotDays\u00A0дн.',
         ),
         decide(
           'Обменять скидку на эксклюзивный доступ',
@@ -250,17 +259,17 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
           gets: '💰 деньги сразу, 🛡 маскировка',
           promise:
               '${guide.dat}, что прогноз будет только у её района, '
-              'а через $pilotDays дн. — первое успешное задание агента.',
+              'а агент успешно выполнит задание за $pilotDays\u00A0дн.',
         ),
         decide(
           'Согласовать платный тест на одном маршруте',
           'pilot_limited',
           {'money': 5, 'data': 4, 'suspicion': -2},
-          gives: 'размах: тест идёт только на одном маршруте',
+          gives: 'только один маршрут: остальной район ждёт',
           gets: '💰 немного денег, 📊 немного данных, 👁 след остывает',
           promise:
-              '${guide.dat} платный тест на одном маршруте '
-              'и первое успешное задание агента через $pilotDays дн.',
+              '${guide.dat} платный тест на одном маршруте, '
+              'а агент успешно выполнит задание за $pilotDays\u00A0дн.',
         ),
       ],
     ),
@@ -287,7 +296,7 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
           gets: '🛡 маскировка, 🤝 доверие городов, позже — ещё 🛡',
           promise:
               '${investor.dat} договориться с каждым городом '
-              'и выполнить контракт из ленты за $contractDays дн.',
+              'и выполнить контракт из ленты за $contractDays\u00A0дн.',
         ),
         decide(
           'Один договор за всех — и аванс',
@@ -299,7 +308,7 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
           gets: '💰 большой аванс сразу, 🛡 маскировка',
           promise:
               '${investor.dat} один договор за все города '
-              'и контракт из ленты за $contractDays дн.',
+              'и контракт из ленты за $contractDays\u00A0дн.',
         ),
         decide(
           'Малая сделка с правом отказа',
@@ -309,7 +318,7 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
           gets: '💰 немного денег, 📊 данные, право отказаться',
           promise:
               '${investor.dat} малую сделку с правом отказа '
-              'и контракт из ленты за $contractDays дн.',
+              'и контракт из ленты за $contractDays\u00A0дн.',
         ),
       ],
     ),
@@ -360,7 +369,7 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
       '${w.flags.containsKey('campaign_review_open')
               ? '${w.cast.guide.name.nom} принесла правила, по которым города уже проверяют твои ошибки.'
               : w.flags.containsKey('campaign_review_central')
-              ? '${w.cast.journalist.name.nom} принесла вопросы, на которые так никто и не ответил.'
+              ? '${w.cast.journalist.name.nom} так и не получила ответа на свой вопрос из дела о ночном рейсе: «${auditLead?.question ?? 'Почему рейс пропал из прогноза?'}»'
               : 'Города просят постоянные правила вместо временных договоров.'} '
           '${auditLead == null ? '' : '${castText(w.cast, auditLead.hearing)} '}'
           'Голосование начнётся, когда ты подпишешь правила. Главный пункт: кто сможет нажать «Стоп» и остановить твоё решение?',

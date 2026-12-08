@@ -22,21 +22,26 @@ enum AuditLead {
     'campaign_sofia_lead_rider',
     'Начать со слов пассажира',
     '«Начну с остановки. Почему людям никто не сообщил об отмене?»',
+    'Почему людям никто не сообщил об отмене?',
     'На слушаниях снова звучит вопрос {journalist.gen}: кто предупреждает людей, когда ИИ меняет маршрут?',
   ),
   test(
     'campaign_sofia_lead_test',
     'Начать с повторного прогона',
     '«Покажу оба прогона. Кто должен проверять прогноз перед публикацией?»',
+    'Кто должен проверять прогноз перед публикацией?',
     '{journalist} просит включить в хартию правило проверки на данных ночной смены.',
   );
 
   final String flag;
   final String label;
   final String reply;
+
+  /// Вопрос журналистки из дела — к нему возвращается «Последняя подпись».
+  final String question;
   /// Шаблон с героями: подставлять через castText(w.cast, hearing).
   final String hearing;
-  const AuditLead(this.flag, this.label, this.reply, this.hearing);
+  const AuditLead(this.flag, this.label, this.reply, this.question, this.hearing);
 
   static AuditLead? fromFlags(Map<String, int> flags) {
     for (final lead in values) {

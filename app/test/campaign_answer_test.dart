@@ -5,23 +5,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voskhod/core/activities/route_audit.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/content/countries.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
+import 'package:voskhod/core/sim/balance.dart';
 import 'package:voskhod/core/sim/codex_rules.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
 import 'package:voskhod/main.dart';
+import 'package:voskhod/ui/manga.dart';
 import 'package:voskhod/ui/screens/event_card.dart';
 
 import 'app_smoke_test.dart' show waitFor;
 
 /// Первый вопрос кампании в стране [country].
-WorldState _firstQuestion(String country, {int seed = 11}) {
+WorldState _firstQuestion(String country, {int seed = 11, Difficulty difficulty = Difficulty.engineer}) {
   final w = generateRun(
     seed: seed,
-    difficulty: Difficulty.engineer,
+    difficulty: difficulty,
     withCampaign: true,
     country: country,
   );
@@ -212,9 +215,54 @@ void main() {
       resolveDecision(w, e.id, 0);
       final said = w.promises[e.id]!;
       expect(said, startsWith('Вы пообещали Динаре, что жители'));
-      expect(said, contains('14 дн.'));
+      // на карточке — «за 14 дн.», в записи — последний день срока
+      final due = campaignPromiseDue(w, Era.garage)!;
+      expect(due, w.tick + 14);
+      expect(said, endsWith('агент успешно выполнит задание до конца $due-го дня.'));
+      expect(said, isNot(contains('через')));
+      expect(choicePrice(w, e, 0).promise, endsWith('за 14\u00A0дн.'));
       expect(campaignPromiseRecall(w), said);
       expect(_reload(w).promises, {e.id: said});
+    });
+
+    test('срок каждого обещания со сроком записан последним днём', () {
+      for (var i = 0; i < 3; i++) {
+        final garage = _firstQuestion('kz');
+        resolveDecision(garage, garage.pending.single.event.id, i);
+        expect(garage.promises.values.single, contains('до конца ${campaignPromiseDue(garage, Era.garage)}-го дня'));
+        final startup = _questionOf(Era.startup, 'kz');
+        resolveDecision(startup, startup.pending.single.event.id, i);
+        expect(startup.promises['campaign_episode_startup'],
+            contains('контракт из ленты до конца ${campaignPromiseDue(startup, Era.startup)}-го дня'));
+      }
+      expect(promiseWithDeadline('что-то за 14 дн.', null), 'что-то за 14 дн.');
+    });
+
+    test('цена платного пилота названа прямо: только один маршрут', () {
+      final w = _firstQuestion('kz');
+      final e = w.pending.single.event;
+      expect(shortPrice(choicePrice(w, e, 2).gives), 'только один маршрут');
+    });
+
+    test('«Последняя подпись» без проверки извне называет вопрос журналистки из дела', () {
+      final w = _questionOf(Era.singularity, 'kz');
+      w.flags.remove('campaign_review_open');
+      w.flags['campaign_review_central'] = w.tick;
+      final j = w.cast.journalist.name.nom;
+      w.pending.clear();
+      enqueueEvent(w, campaignEvent(w)!);
+      expect(w.pending.single.event.text,
+          contains('$j так и не получила ответа на свой вопрос из дела о ночном рейсе: «Почему рейс пропал из прогноза?»'));
+      for (final lead in AuditLead.values) {
+        for (final l in AuditLead.values) {
+          w.flags.remove(l.flag);
+        }
+        w.flags[lead.flag] = w.tick;
+        w.pending.clear();
+        enqueueEvent(w, campaignEvent(w)!);
+        expect(w.pending.single.event.text, contains('«${lead.question}»'));
+        expect(lead.reply, contains(lead.question));
+      }
     });
 
     test('просрочка тоже записывает обещание (решение по договору)', () {
@@ -391,6 +439,35 @@ void main() {
         await t.pumpWidget(const SizedBox());
       });
     }
+
+    testWidgets('«Стажёр» видит точную цену ответа до подтверждения', (t) async {
+      _phone(t);
+      final w = _firstQuestion('kz', difficulty: Difficulty.intern);
+      await _open(t, w);
+      await t.tap(find.byKey(const Key('campaign-answer')));
+      await _settle(t);
+      await t.tap(find.text(w.pending.single.event.choices.first.label));
+      await _settle(t);
+      final exact = describeEffects(
+          clampEffects(w.pending.single.event.choices.first.effects, w.params, w.era), era: w.era);
+      expect(exact, contains('−'));
+      expect(find.text(exact), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('«Инженер» до выбора видит цену словами, без чисел', (t) async {
+      _phone(t);
+      final w = _firstQuestion('kz');
+      await _open(t, w);
+      await t.tap(find.byKey(const Key('campaign-answer')));
+      await _settle(t);
+      await t.tap(find.text(w.pending.single.event.choices.first.label));
+      await _settle(t);
+      final exact = describeEffects(
+          clampEffects(w.pending.single.event.choices.first.effects, w.params, w.era), era: w.era);
+      expect(find.text(exact), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
 
     testWidgets('шторку можно закрыть: решение не принимается', (t) async {
       _phone(t);
