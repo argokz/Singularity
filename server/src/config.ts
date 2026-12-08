@@ -7,7 +7,16 @@ function int(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/** Число с точкой (доллары); пусто или мусор — по умолчанию, 0 — разрешён. */
+function num(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw.trim().replace(",", "."));
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 import { TASK_KINDS, type TaskKind } from "./claude.js";
+import type { BudgetLimits } from "./budget.js";
 
 export interface Config {
   model: string;
@@ -44,6 +53,8 @@ export interface Config {
   proofread: ProofreadConfig;
   /** Сколько клиент ждёт ответа рассказчика (REQUEST_BUDGET_MS): срок для повторов и корректуры. */
   requestBudgetMs: number;
+  /** Дневной лимит расходов на Claude (DAILY_BUDGET_USD, DEVICE_DAILY_BUDGET_USD, BUDGET_ECONOMY_AT). */
+  budget: BudgetLimits;
 }
 
 /** Корректура: для каких видов запросов и сколько ждать ответа корректора. */
@@ -117,6 +128,11 @@ export function loadConfig(): Config {
     proofread: { kinds: parseProofread(process.env.PROOFREAD), timeoutMs: int("PROOFREAD_TIMEOUT_MS", 5_000) },
     // клиент ждёт 30 с; запас на сеть
     requestBudgetMs: int("REQUEST_BUDGET_MS", 28_000),
+    budget: {
+      dailyUsd: num("DAILY_BUDGET_USD", 20),
+      deviceDailyUsd: num("DEVICE_DAILY_BUDGET_USD", 2),
+      economyAt: Math.min(1, num("BUDGET_ECONOMY_AT", 0.8)),
+    },
   };
 }
 

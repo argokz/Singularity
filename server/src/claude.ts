@@ -18,6 +18,7 @@ import type {
   BetaContentBlock,
   BetaMessage,
   BetaMessageParam,
+  BetaRawMessageStreamEvent,
   BetaTextBlockParam,
   BetaToolUnion,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
@@ -27,11 +28,19 @@ import { LORE_AND_RULES } from "./prompts.js";
 
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
+/** Поток ответа: снимок сообщения после каждого события и итоговое сообщение. */
+export interface MessageStreamLike {
+  on(event: "streamEvent", listener: (event: BetaRawMessageStreamEvent, snapshot: BetaMessage) => void): unknown;
+  finalMessage(): Promise<BetaMessage>;
+}
+
 /** Минимальный интерфейс клиента: в тестах подменяется заглушкой. */
 export interface ClaudeClient {
   beta: {
     messages: {
       create(params: Anthropic.Beta.MessageCreateParamsNonStreaming, options?: Anthropic.RequestOptions): PromiseLike<BetaMessage>;
+      /** Потоковый ответ (есть у настоящего SDK; заглушки тестов могут его не давать). */
+      stream?(params: Anthropic.Beta.MessageCreateParamsNonStreaming, options?: Anthropic.RequestOptions): MessageStreamLike;
     };
   };
 }
@@ -49,7 +58,8 @@ export type FailReason =
   | "upstream_overloaded"
   | "upstream_auth"
   | "upstream_error"
-  | "connection";
+  | "connection"
+  | "budget";
 
 export type ClaudeFailure = { ok: false; reason: FailReason; status: number; retryAfter?: string; detail?: string };
 export type ClaudeSuccess<T> = { ok: true; data: T; model: string; servedByFallbackModel: boolean };
@@ -91,6 +101,43 @@ export interface UsageRecord {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** Запросы веб-поиска (оплачиваются отдельно). */
+  webSearchRequests?: number;
+}
+
+/**
+ * Расход ответа по попыткам. При запасной модели верхний `usage` описывает
+ * только последнюю попытку, а `usage.iterations` — каждую: считаем по ним.
+ */
+export function usageRecords(message: BetaMessage, requestedModel: string, kind?: TaskKind): UsageRecord[] {
+  const u = message.usage;
+  if (!u) return [];
+  const base = kind ? { kind } : {};
+  const searches = u.server_tool_use?.web_search_requests ?? 0;
+  const iterations = (u.iterations ?? []).filter(
+    (it): it is Extract<typeof it, { input_tokens: number }> => "input_tokens" in it && "output_tokens" in it,
+  );
+  const records: UsageRecord[] = iterations.length
+    ? iterations.map((it) => ({
+        ...base,
+        model: ("model" in it && it.model) || message.model || requestedModel,
+        inputTokens: it.input_tokens ?? 0,
+        outputTokens: it.output_tokens ?? 0,
+        cacheReadTokens: it.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: it.cache_creation_input_tokens ?? 0,
+      }))
+    : [
+        {
+          ...base,
+          model: message.model || requestedModel,
+          inputTokens: u.input_tokens ?? 0,
+          outputTokens: u.output_tokens ?? 0,
+          cacheReadTokens: u.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        },
+      ];
+  if (searches > 0) records[0] = { ...records[0]!, webSearchRequests: searches };
+  return records;
 }
 
 /** У Haiku нет серверного запасного переключения при отказе: `fallbacks` ей не отправляем. */
@@ -113,6 +160,11 @@ export interface StructuredRequest<T> {
   tools?: BetaToolUnion[];
   /** Отмена извне: игрок отключился — запрос к API обрывается. */
   signal?: AbortSignal;
+  /**
+   * Текст ответа по мере генерации (весь, а не приращение; после отказа
+   * основной модели — только текст запасной). Есть — запрос идёт потоком.
+   */
+  onText?: (text: string) => void;
 }
 
 export type OutputFormat<T> = ReturnType<typeof betaZodOutputFormat<z.ZodType<T>>>;
@@ -191,6 +243,15 @@ export class Claude {
     private readonly onUsage?: (usage: UsageRecord) => void,
   ) {}
 
+  /** Та же модель и клиент, но расход каждого ответа ещё и в [onUsage] (учёт по устройству). */
+  withUsage(onUsage: (usage: UsageRecord) => void): Claude {
+    const parent = this.onUsage;
+    return new Claude(this.client, this.model, this.overrides, (u) => {
+      parent?.(u);
+      onUsage(u);
+    });
+  }
+
   /** Какая модель обслуживает вид запроса. */
   modelFor(kind?: TaskKind): string {
     return (kind && this.overrides[kind]) || this.model;
@@ -237,29 +298,31 @@ export class Claude {
   ): Promise<BetaMessage> {
     const model = this.modelFor(req.kind);
     const fallback = supportsServerFallback(model);
-    const message = await this.client.beta.messages.create(
-      {
-        model,
-        max_tokens: req.maxTokens ?? 8_000,
-        ...(fallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
-        system: systemBlocks(req.task),
-        messages,
-        output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
-        ...(req.tools ? { tools: req.tools } : {}),
-      },
-      { timeout: req.timeoutMs, maxRetries: 0, ...(req.signal ? { signal: req.signal } : {}) },
-    );
-    const u = message.usage;
-    if (this.onUsage && u) {
-      this.onUsage({
-        ...(req.kind ? { kind: req.kind } : {}),
-        model: message.model ?? model,
-        inputTokens: u.input_tokens ?? 0,
-        outputTokens: u.output_tokens ?? 0,
-        cacheReadTokens: u.cache_read_input_tokens ?? 0,
-        cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+    const params: Anthropic.Beta.MessageCreateParamsNonStreaming = {
+      model,
+      max_tokens: req.maxTokens ?? 8_000,
+      ...(fallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
+      system: systemBlocks(req.task),
+      messages,
+      output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
+      ...(req.tools ? { tools: req.tools } : {}),
+    };
+    const options: Anthropic.RequestOptions = { timeout: req.timeoutMs, maxRetries: 0, ...(req.signal ? { signal: req.signal } : {}) };
+    const onText = req.onText;
+    const streamFn = this.client.beta.messages.stream;
+    let message: BetaMessage;
+    if (onText && streamFn) {
+      const stream = streamFn.call(this.client.beta.messages, params, options);
+      stream.on("streamEvent", (event, snapshot) => {
+        // Текст после последнего блока `fallback`: при отказе посреди ответа
+        // недописанное основной моделью не показываем.
+        if (event.type === "content_block_delta" || event.type === "content_block_start") onText(finalText(snapshot.content));
       });
+      message = await stream.finalMessage();
+    } else {
+      message = await this.client.beta.messages.create(params, options);
     }
+    if (this.onUsage) for (const u of usageRecords(message, model, req.kind)) this.onUsage(u);
     return message;
   }
 

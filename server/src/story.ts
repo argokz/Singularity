@@ -90,6 +90,11 @@ export interface StoryDeps {
    * до этого срока. Нет поля — срока нет (тесты).
    */
   deadline?: number;
+  /**
+   * Текст ответа модели по мере генерации (для экранов, где игрок ждёт).
+   * Есть только у потоковых запросов: «Тест Тьюринга», финал, «Серверная», итог цикла.
+   */
+  onText?: (text: string) => void;
 }
 
 /** Повтор из-за рода начинаем, только если до срока осталось хотя бы столько. */
@@ -788,6 +793,7 @@ export async function generateTuring(deps: StoryDeps, req: TuringRequest): Promi
       effort: "low",
       timeoutMs: callTimeout(deps),
       ...(deps.signal ? { signal: deps.signal } : {}),
+      ...(deps.onText ? { onText: deps.onText } : {}),
     });
   let res = await ask();
   if (!res.ok) return res;
@@ -967,6 +973,7 @@ export async function generateChronicle(deps: StoryDeps, req: ChronicleRequest):
         maxTokens: 12_000,
         timeoutMs: callTimeout(deps),
         ...(deps.signal ? { signal: deps.signal } : {}),
+        ...(deps.onText ? { onText: deps.onText } : {}),
       }),
     chronicleGenderSlip,
   );
@@ -1045,6 +1052,7 @@ export async function generateEnding(
         maxTokens: 12_000,
         timeoutMs: callTimeout(deps),
         ...(deps.signal ? { signal: deps.signal } : {}),
+        ...(deps.onText ? { onText: deps.onText } : {}),
       }),
     endingGenderSlip,
   );
@@ -1115,6 +1123,7 @@ export async function generateRecap(deps: StoryDeps, req: RecapRequest): Promise
         effort: "low",
         timeoutMs: callTimeout(deps),
         ...(deps.signal ? { signal: deps.signal } : {}),
+        ...(deps.onText ? { onText: deps.onText } : {}),
       }),
     (d) => recapGenderSlip(d, aiName),
   );
@@ -1194,6 +1203,7 @@ export async function generateHub(deps: StoryDeps, req: HubRequest): Promise<Cla
         effort: "low",
         timeoutMs: callTimeout(deps),
         ...(deps.signal ? { signal: deps.signal } : {}),
+        ...(deps.onText ? { onText: deps.onText } : {}),
       }),
     (d) => hubGenderSlip(d.lines),
     founderGenderRetryReason,
@@ -1213,3 +1223,90 @@ export async function generateHub(deps: StoryDeps, req: HubRequest): Promise<Cla
   return { ...res, data };
 }
 
+
+// ---------------------------------------------------------------------------
+// Потоковые ответы: что показать игроку, пока рассказчик дописывает текст
+// ---------------------------------------------------------------------------
+
+/** Виды запросов, которые клиент может получить потоком (там, где игрок ждёт). */
+export type StreamKind = "turing" | "ending" | "chronicle" | "recap" | "hub";
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (o: Obj, k: string, max: number) => (typeof o[k] === "string" ? clip(o[k], max) : "");
+const objs = (o: Obj, k: string): Obj[] => (Array.isArray(o[k]) ? (o[k] as unknown[]).filter(isObj) : []);
+
+/**
+ * Черновик ответа из недописанного JSON: те же поля и обрезка, что в итоговом
+ * ответе, но без проверок целостности. Итог (после повтора и корректуры) всё
+ * равно придёт отдельно и заменит черновик. null — показывать пока нечего.
+ */
+export function streamPreview(kind: StreamKind, value: unknown, req: Obj): Obj | null {
+  if (!isObj(value)) return null;
+  switch (kind) {
+    case "turing": {
+      const p = {
+        judge_name: str(value, "judge_name", 50),
+        judge_persona: str(value, "judge_persona", 140),
+        question: str(value, "question", 180),
+        // вариант показываем, когда его текст дописан (за ним идёт оценка)
+        options: objs(value, "options")
+          .filter((o) => "humanlike" in o)
+          .slice(0, 3)
+          .map((o) => ({ text: str(o, "text", 160) })),
+      };
+      return p.question ? p : null;
+    }
+    case "ending": {
+      const title = typeof req.ending_title === "string" && req.ending_title.trim() ? clip(req.ending_title, 80) : str(value, "title", 80);
+      const lines = Array.isArray(value.epilogue_lines) ? value.epilogue_lines : [];
+      const p = {
+        title,
+        text: str(value, "text", 1100),
+        epilogue_lines: lines.filter((l): l is string => typeof l === "string").slice(0, 5).map((l) => clip(l, 140)).filter(Boolean),
+      };
+      return p.text ? p : null;
+    }
+    case "chronicle": {
+      const p = {
+        title: str(value, "title", 80),
+        epitaph: str(value, "epitaph", 140),
+        summary: str(value, "summary", 900),
+        turning_points: objs(value, "turning_points")
+          .slice(0, 4)
+          .map((t) => ({
+            tick: typeof t.tick === "number" ? Math.trunc(t.tick) : -1,
+            decision: str(t, "decision", 120),
+            why_fatal: str(t, "why_fatal", 240),
+          })),
+        lesson: str(value, "lesson", 180),
+      };
+      return p.title || p.summary ? p : null;
+    }
+    case "recap": {
+      const keys = Array.isArray(req.art_keys) ? (req.art_keys as unknown[]).filter((k): k is string => typeof k === "string") : [];
+      const p = {
+        story_so_far: str(value, "story_so_far", 600),
+        panels: objs(value, "panels")
+          .slice(0, 3)
+          .map((x) => ({
+            art_key: typeof x.art_key === "string" && keys.includes(x.art_key) ? x.art_key : (keys[0] ?? "scene_generic"),
+            caption: str(x, "caption", RECAP_CAPTION_MAX),
+            speaker: str(x, "speaker", 40),
+            line: str(x, "line", 120),
+          })),
+      };
+      return p.story_so_far ? p : null;
+    }
+    case "hub": {
+      const cast = Array.isArray(req.cast_names) ? (req.cast_names as unknown[]).filter((n): n is string => typeof n === "string") : [];
+      const speakers = hubSpeakers(cast);
+      const lines = objs(value, "lines")
+        .filter((l) => typeof l.speaker === "string" && speakers.includes(l.speaker.trim()))
+        .slice(0, 6)
+        .map((l) => ({ speaker: (l.speaker as string).trim(), text: str(l, "text", 180) }))
+        .filter((l) => l.text);
+      return lines.length ? { title: str(value, "title", 60) || "Серверная", lines } : null;
+    }
+  }
+}

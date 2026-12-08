@@ -62,6 +62,12 @@ class TuringScreen extends StatefulWidget {
   State<TuringScreen> createState() => _TuringScreenState();
 }
 
+/// Вопрос раунда, который пишет рассказчик: итог и черновик по мере письма.
+class _RoundFetch {
+  late final Future<TuringRound?> result;
+  TuringPreview? draft;
+}
+
 class _TuringScreenState extends State<TuringScreen> {
   static const _rounds = 3;
   int _round = 0;
@@ -76,6 +82,12 @@ class _TuringScreenState extends State<TuringScreen> {
   double _average = 0;
   late final VoidCallback _restoreTheme;
 
+  /// Раунд, которого игрок сейчас ждёт (его черновик виден на экране).
+  _RoundFetch? _shown;
+
+  /// Следующий вопрос: рассказчик пишет его, пока игрок отвечает на текущий.
+  _RoundFetch? _upcoming;
+
   @override
   void initState() {
     super.initState();
@@ -89,14 +101,26 @@ class _TuringScreenState extends State<TuringScreen> {
     super.dispose();
   }
 
+  _RoundFetch _fetch(int round) {
+    final game = GameScope.read(context);
+    final f = _RoundFetch();
+    f.result = game.api.turing(game.world!, round, List.of(_asked), onPreview: (d) {
+      f.draft = d;
+      if (mounted && _loading && identical(f, _shown)) setState(() {});
+    });
+    return f;
+  }
+
   Future<void> _load() async {
+    final f = _upcoming ?? _fetch(_round + 1);
+    _upcoming = null;
     setState(() {
       _loading = true;
       _picked = null;
+      _shown = f;
     });
-    final game = GameScope.read(context);
-    final w = game.world!;
-    var r = await game.api.turing(w, _round + 1, _asked);
+    var r = await f.result;
+    if (!mounted) return;
     if (r == null) {
       final rng = Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff);
       final pool = turingFallback.where((q) => !_asked.contains(q.question)).toList();
@@ -115,7 +139,9 @@ class _TuringScreenState extends State<TuringScreen> {
       _current = r;
       _asked.add(r!.question);
       _loading = false;
+      _shown = null;
     });
+    if (_round + 1 < _rounds) _upcoming = _fetch(_round + 2);
   }
 
   (String, String)? _judge;
@@ -191,7 +217,9 @@ class _TuringScreenState extends State<TuringScreen> {
                   ),
                 )
               : _loading || r == null
-                  ? const Center(child: CircularProgressIndicator(color: Manga.acid))
+                  ? (_shown?.draft == null
+                      ? const Center(child: CircularProgressIndicator(color: Manga.acid))
+                      : _TuringDraft(draft: _shown!.draft!))
                   : ListView(
                       padding: const EdgeInsets.all(20),
                       children: [
@@ -247,6 +275,39 @@ class _TuringScreenState extends State<TuringScreen> {
                     ),
         ),
       ),
+    );
+  }
+}
+
+/// Вопрос, который рассказчик ещё дописывает: судья, вопрос с курсором и уже
+/// готовые варианты. Отвечать пока нельзя — оценки придут с итогом.
+class _TuringDraft extends StatelessWidget {
+  final TuringPreview draft;
+  const _TuringDraft({required this.draft});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (draft.judgeName.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Tag(draft.judgeName, color: Manga.teal, textColor: Manga.ink),
+          ),
+        const SizedBox(height: 12),
+        Text(draft.judgePersona, style: const TextStyle(color: Manga.paper, fontSize: 13, fontStyle: FontStyle.italic)),
+        const SizedBox(height: 14),
+        MangaPanel(shadow: Manga.acid, child: Text('«${draft.question} ▍', style: Manga.title(20))),
+        const SizedBox(height: 18),
+        for (final o in draft.options) ...[
+          MangaButton(o, expand: true, fontSize: 15, color: Manga.paper, onPressed: null),
+          const SizedBox(height: 12),
+        ],
+        const Center(
+          child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: Manga.acid)),
+        ),
+      ],
     );
   }
 }

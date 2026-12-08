@@ -301,6 +301,13 @@ class GameController extends ChangeNotifier {
   /// Итоги забега (заполняются асинхронно от рассказчика).
   Chronicle? chronicle;
   EndingText? ending;
+
+  /// Черновики финала, пока рассказчик дописывает текст (потоковый ответ).
+  Chronicle? chronicleDraft;
+  EndingText? endingDraft;
+
+  /// Черновик «сюжета на сейчас», пока рассказчик пишет итог цикла.
+  String? recapDraft;
   bool loadingFinale = false;
 
   /// Концовка законченной партии (null — партия идёт или это «Мир дня»).
@@ -588,7 +595,11 @@ class GameController extends ChangeNotifier {
     notifyListeners();
     final source = api;
     try {
-      final r = await source.recap(w, cycle);
+      final r = await source.recap(w, cycle, onPreview: (story) {
+        if (!_current(w) || api != source || !_recapping) return;
+        recapDraft = story;
+        notifyListeners();
+      });
       if (!_current(w) || api != source) return;
       if (r != null) {
         applyRecap(w, cycle, r.story, r.panels);
@@ -598,6 +609,7 @@ class GameController extends ChangeNotifier {
       await saves.saveRun(w);
     } finally {
       _recapping = false;
+      recapDraft = null;
       if (_current(w)) notifyListeners();
     }
   }
@@ -883,7 +895,10 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> _loadHub(WorldState w, bool won, String title, String summary, LoreFragment? fragment) async {
-    final visit = hub;
+    // черновик сцены заменяет визит; ушёл игрок из «Серверной» — больше не трогаем
+    var visit = hub;
+    // своя сцена без сети: к ней вернёмся, если рассказчик не допишет
+    final local = hub;
     final r = await api.hub(
       aiName: w.core.name,
       runs: profile.history.length,
@@ -900,12 +915,18 @@ class GameController extends ChangeNotifier {
       fragment: fragment,
       cast: w.cast,
       previousScene: _clip690([for (final (s, t) in profile.lastHubLines) '$s: $t'].join(' ')),
+      onPreview: (d) {
+        if (_disposed || hub != visit || visit == null) return;
+        visit = HubVisit(fragment: fragment, title: d.title, lines: d.lines, loading: true);
+        hub = visit;
+        notifyListeners();
+      },
     );
-    if (_disposed || hub != visit || visit == null) return;
+    if (_disposed || hub != visit || local == null) return;
     hub = HubVisit(
       fragment: fragment,
-      title: r?.title ?? visit.title,
-      lines: r?.lines ?? visit.lines,
+      title: r?.title ?? local.title,
+      lines: r?.lines ?? local.lines,
       loading: false,
     );
     profile.lastHubTitle = hub!.title;
@@ -939,14 +960,26 @@ class GameController extends ChangeNotifier {
     try {
       final end = runEnding;
       if (w.status == RunStatus.won && end != null) {
-        final result = await api.ending(w, end) ?? endingFallback(end);
+        final result = await api.ending(w, end, onPreview: (d) {
+              if (!_current(w) || !loadingFinale) return;
+              endingDraft = d;
+              notifyListeners();
+            }) ??
+            endingFallback(end);
         if (_current(w)) ending = result;
       } else {
-        final result = await api.chronicle(w, ending: end) ?? _chronicleFallback(w);
+        final result = await api.chronicle(w, ending: end, onPreview: (d) {
+              if (!_current(w) || !loadingFinale) return;
+              chronicleDraft = d;
+              notifyListeners();
+            }) ??
+            _chronicleFallback(w);
         if (_current(w)) chronicle = result;
       }
     } finally {
       loadingFinale = false;
+      endingDraft = null;
+      chronicleDraft = null;
       if (_current(w)) notifyListeners();
     }
   }

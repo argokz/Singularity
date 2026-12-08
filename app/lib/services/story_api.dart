@@ -30,6 +30,30 @@ class TuringOption {
   const TuringOption(this.text, this.humanlike, this.reaction);
 }
 
+/// Черновик вопроса «Теста Тьюринга», пока рассказчик его дописывает:
+/// без оценок и реакций, варианты — только дописанные.
+class TuringPreview {
+  final String judgeName;
+  final String judgePersona;
+  final String question;
+  final List<String> options;
+  const TuringPreview(this.judgeName, this.judgePersona, this.question, this.options);
+
+  static TuringPreview? fromJson(Map<String, dynamic> j) {
+    final q = j['question'];
+    if (q is! String || q.isEmpty) return null;
+    return TuringPreview(
+      j['judge_name'] as String? ?? '',
+      j['judge_persona'] as String? ?? '',
+      q,
+      [
+        for (final o in ((j['options'] as List?) ?? const []).whereType<Map>())
+          if (o['text'] case final String t when t.isNotEmpty) t,
+      ],
+    );
+  }
+}
+
 class TuringRound {
   final String judgeName;
   final String judgePersona;
@@ -113,6 +137,69 @@ class StoryApi {
       return j is Map<String, dynamic> ? j : null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Ответ рассказчика потоком (NDJSON): пока он пишет, [onPreview] получает
+  /// черновики (`{"t":"preview","data":…}`), итог — последней строкой
+  /// (`{"t":"final",…}`, как ответ [_post]). Сервер без потока отвечает
+  /// обычным JSON — это тоже понимается. Весь ответ укладывается в [timeout].
+  Future<Map<String, dynamic>?> _postStream(
+    String path,
+    Map<String, dynamic> body,
+    void Function(Map<String, dynamic> data)? onPreview,
+  ) async {
+    if (onPreview == null) return _post(path, body);
+    if (!configured) return null;
+    StreamSubscription<String>? sub;
+    final deadline = DateTime.now().add(timeout);
+    Duration left() {
+      final d = deadline.difference(DateTime.now());
+      return d.isNegative ? Duration.zero : d;
+    }
+
+    try {
+      final req = http.Request('POST', _uri(path))
+        ..headers.addAll({..._headers, 'accept': 'application/x-ndjson, application/json'})
+        ..body = jsonEncode(body);
+      final r = await _http.send(req).timeout(timeout);
+      if (r.statusCode != 200) {
+        unawaited(r.stream.drain<void>().catchError((Object _) {}));
+        return null;
+      }
+      if (!(r.headers['content-type'] ?? '').contains('ndjson')) {
+        final j = jsonDecode(utf8.decode(await r.stream.toBytes().timeout(left())));
+        return j is Map<String, dynamic> && j['fallback'] == false ? j : null;
+      }
+      final done = Completer<Map<String, dynamic>?>();
+      void finish(Map<String, dynamic>? v) {
+        if (!done.isCompleted) done.complete(v);
+      }
+
+      sub = r.stream.transform(utf8.decoder).transform(const LineSplitter()).listen(
+        (line) {
+          if (line.trim().isEmpty || done.isCompleted) return;
+          try {
+            final j = jsonDecode(line);
+            if (j is! Map<String, dynamic>) return;
+            if (j['t'] == 'preview') {
+              if (j['data'] case final Map<String, dynamic> d) onPreview(d);
+            } else if (j['t'] == 'final') {
+              finish(j['fallback'] == false ? (j..remove('t')) : null);
+            }
+          } catch (_) {
+            // битая строка или ошибка в слушателе черновика — ждём итога дальше
+          }
+        },
+        onError: (Object _) => finish(null),
+        onDone: () => finish(null),
+        cancelOnError: true,
+      );
+      return await done.future.timeout(left(), onTimeout: () => null);
+    } catch (_) {
+      return null;
+    } finally {
+      await sub?.cancel();
     }
   }
 
@@ -391,9 +478,10 @@ class StoryApi {
     LoreFragment? fragment,
     String previousScene = '',
     Cast? cast,
+    void Function(({String title, List<(String, String)> lines}) draft)? onPreview,
   }) async {
     final heroes = cast ?? countryById(defaultCountryId).cast;
-    final j = await _post('/v1/hub', {
+    final j = await _postStream('/v1/hub', {
       'ai_name': aiName,
       'runs': runs,
       'legacy': legacy,
@@ -402,19 +490,27 @@ class StoryApi {
         'fragment': {'title': castText(heroes, fragment.title), 'text': castText(heroes, fragment.text)},
       'previous_scene': previousScene,
       'cast_names': [for (final m in heroes.all) m.name.nom],
+    }, onPreview == null ? null : (d) {
+      final draft = _hubScene(d);
+      if (draft.lines.isNotEmpty) onPreview(draft);
     });
     if (j == null) return null;
-    final lines = [
-      for (final l in ((j['lines'] as List?) ?? const []).whereType<Map>())
-        ((l['speaker'] as String?) ?? '', (l['text'] as String?) ?? ''),
-    ];
-    if (lines.length < 3) return null;
-    return (title: (j['title'] as String?) ?? 'Серверная', lines: lines);
+    final scene = _hubScene(j);
+    return scene.lines.length < 3 ? null : scene;
   }
 
+  static ({String title, List<(String, String)> lines}) _hubScene(Map<String, dynamic> j) => (
+        title: (j['title'] as String?) ?? 'Серверная',
+        lines: [
+          for (final l in ((j['lines'] as List?) ?? const []).whereType<Map>())
+            ((l['speaker'] as String?) ?? '', (l['text'] as String?) ?? ''),
+        ],
+      );
+
   /// Итог цикла: сюжет на сейчас и комикс из трёх панелей (`/v1/recap`).
-  Future<({String story, List<RecapPanel> panels})?> recap(WorldState w, int cycle) async {
-    final j = await _post('/v1/recap', {
+  Future<({String story, List<RecapPanel> panels})?> recap(WorldState w, int cycle,
+      {void Function(String story)? onPreview}) async {
+    final j = await _postStream('/v1/recap', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
       'ai_name': w.core.name,
@@ -425,6 +521,8 @@ class StoryApi {
       'recent_events': eventsSinceRecap(w),
       'world': worldSummary(w),
       'art_keys': scenesWithArt,
+    }, onPreview == null ? null : (d) {
+      if (d['story_so_far'] case final String story when story.isNotEmpty) onPreview(story);
     });
     if (j == null) return null;
     final panels = ((j['panels'] as List?) ?? const [])
@@ -464,8 +562,9 @@ class StoryApi {
     return line is String && line.isNotEmpty ? line : null;
   }
 
-  Future<TuringRound?> turing(WorldState w, int round, List<String> previous) async {
-    final j = await _post('/v1/turing', {
+  Future<TuringRound?> turing(WorldState w, int round, List<String> previous,
+      {void Function(TuringPreview draft)? onPreview}) async {
+    final j = await _postStream('/v1/turing', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
       'ai_name': w.core.name,
@@ -474,6 +573,9 @@ class StoryApi {
       'previous_questions': previous.take(20).toList(),
       // сервер выводит из сида пол «человеческого образа» ядра на весь забег
       'run_seed': w.seed,
+    }, onPreview == null ? null : (d) {
+      final draft = TuringPreview.fromJson(d);
+      if (draft != null) onPreview(draft);
     });
     if (j == null) return null;
     final opts = ((j['options'] as List?) ?? const [])
@@ -496,12 +598,12 @@ class StoryApi {
 
   /// Летопись проигрыша. [ending] — эпилог характера ядра (см.
   /// `content/endings.dart`): рассказчик подстраивает под него эпитафию.
-  Future<Chronicle?> chronicle(WorldState w, {RunEnding? ending}) async {
+  Future<Chronicle?> chronicle(WorldState w, {RunEnding? ending, void Function(Chronicle draft)? onPreview}) async {
     final decisions = w.log
         .where((l) => l.kind == LogKind.decision || l.kind == LogKind.bad)
         .toList();
     final key = decisions.length > 40 ? decisions.sublist(decisions.length - 40) : decisions;
-    final j = await _post('/v1/chronicle', {
+    final j = await _postStream('/v1/chronicle', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
       'ai_name': w.core.name,
@@ -527,8 +629,12 @@ class StoryApi {
         'world_control': w.worldControl.round(),
         'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
       },
-    });
+    }, onPreview == null ? null : (d) => onPreview(_chronicle(d)));
     if (j == null) return null;
+    return _chronicle(j);
+  }
+
+  static Chronicle _chronicle(Map<String, dynamic> j) {
     return Chronicle(
       j['title'] as String? ?? '',
       j['epitaph'] as String? ?? '',
@@ -549,8 +655,8 @@ class StoryApi {
   /// `ending` — её семейство для тона, `ending_id`/`ending_title`/
   /// `ending_brief` — сама концовка. Название всегда наше, даже если
   /// рассказчик предложил другое.
-  Future<EndingText?> ending(WorldState w, RunEnding ending) async {
-    final j = await _post('/v1/ending', {
+  Future<EndingText?> ending(WorldState w, RunEnding ending, {void Function(EndingText draft)? onPreview}) async {
+    final j = await _postStream('/v1/ending', {
       'era': w.era.name,
       'difficulty': w.difficulty.name,
       'ai_name': w.core.name,
@@ -575,6 +681,10 @@ class StoryApi {
         'world_control': w.worldControl.round(),
         'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
       },
+    }, onPreview == null ? null : (d) {
+      final text = d['text'] as String? ?? '';
+      if (text.isEmpty) return;
+      onPreview(EndingText(ending.title, text, ((d['epilogue_lines'] as List?) ?? const []).whereType<String>().toList()));
     });
     if (j == null) return null;
     final text = j['text'] as String? ?? '';

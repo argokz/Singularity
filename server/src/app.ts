@@ -1,7 +1,10 @@
 // HTTP-слой: Fastify, лимиты, проверка запросов и единый формат ответов.
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import type { z } from "zod";
 import type { Claude, ClaudeResult } from "./claude.js";
+import type { SpendBudget } from "./budget.js";
+import { parsePartialJson, trimAtPath } from "./partialJson.js";
+import { costOf } from "./pricing.js";
 import type { NewsStore } from "./db.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
 import type { ProofreadConfig, TrustProxy } from "./config.js";
@@ -30,8 +33,13 @@ import {
   generateContact,
   generateHub,
   generateRecap,
+  streamPreview,
   type StoryDeps,
+  type StreamKind,
 } from "./story.js";
+
+/** Черновик потокового ответа уходит клиенту не чаще, чем раз в столько мс. */
+export const PREVIEW_EVERY_MS = 150;
 
 export interface AppDeps {
   claude: Claude;
@@ -62,7 +70,16 @@ export interface AppDeps {
    * X-Forwarded-For и обойти все лимиты по IP.
    */
   trustProxy?: TrustProxy;
+  /** Дневной лимит расходов на Claude. Нет поля — лимита нет (тесты). */
+  budget?: SpendBudget;
 }
+
+const NDJSON_HEADERS = {
+  "content-type": "application/x-ndjson; charset=utf-8",
+  "cache-control": "no-store",
+  // nginx и подобные прокси не должны копить поток до конца
+  "x-accel-buffering": "no",
+};
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
@@ -104,11 +121,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(status).send({ fallback: true, reason, error: status === 500 ? "Внутренняя ошибка сервера" : err.message });
   });
 
-  /** Общая схема эндпоинта: проверка → Claude → фильтр → ответ. */
-  function route<Req, Out extends object>(
+  const deviceOf = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? "";
+
+  /**
+   * Общая схема эндпоинта: проверка → лимит расходов → Claude → фильтр → ответ.
+   * С заголовком `accept: application/x-ndjson` эндпоинты из [stream] отвечают
+   * потоком строк JSON: `{"t":"preview","data":{…}}` — черновик по мере
+   * генерации, последней строкой `{"t":"final",…}` — тот же ответ, что и без потока.
+   */
+  function route<Req extends object, Out extends object>(
     path: string,
     schema: z.ZodType<Req, unknown>,
-    run: (body: Req, ctx: Pick<StoryDeps, "signal" | "log" | "deadline">) => Promise<ClaudeResult<Out>>,
+    run: (body: Req, ctx: Pick<StoryDeps, "signal" | "log" | "deadline" | "claude" | "proofread" | "onText">) => Promise<ClaudeResult<Out>>,
+    stream?: StreamKind,
   ) {
     app.post(path, async (request, reply) => {
       const parsed = schema.safeParse(request.body ?? {});
@@ -119,57 +144,130 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           issues: parsed.error.issues.slice(0, 10).map((i) => ({ path: i.path.join("."), message: i.message })),
         });
       }
+      const streaming = !!stream && /application\/x-ndjson/.test(String(request.headers.accept ?? ""));
+      const device = deviceOf(request.headers["x-device-id"]);
+      const budget = deps.budget?.check(device) ?? { allowed: true as const, economy: false };
+      if (!budget.allowed) {
+        request.log.info({ scope: budget.scope }, "budget_exhausted");
+        const out = outcome({ ok: false, reason: "budget", status: 200 }, request.log);
+        if (!streaming) return reply.code(out.status).send(out.body);
+        reply.hijack();
+        reply.raw.writeHead(200, NDJSON_HEADERS);
+        reply.raw.end(JSON.stringify({ t: "final", ...out.body }) + "\n");
+        return reply;
+      }
       // Игрок закрыл соединение до ответа — обрываем запрос к Claude, чтобы не платить за пустоту.
       const abort = new AbortController();
       const onClose = () => {
         if (!reply.raw.writableFinished) abort.abort();
       };
       reply.raw.once("close", onClose);
+      const deadline = deps.requestBudgetMs ? Date.now() + deps.requestBudgetMs : undefined;
+      const ctx = {
+        signal: abort.signal,
+        log: request.log,
+        ...(deadline !== undefined ? { deadline } : {}),
+        // расход ответа — ещё и в счёт устройства (общий учитывает сам клиент Claude)
+        claude: deps.budget ? deps.claude.withUsage((u) => deps.budget!.recordDevice(device, costOf(u))) : deps.claude,
+        // близко к общему лимиту: без корректуры (это ещё один запрос на текст)
+        ...(budget.economy && story.proofread ? { proofread: { ...story.proofread, kinds: [] } } : {}),
+      };
+      if (!streaming) {
+        try {
+          const result = await run(parsed.data, ctx);
+          if (abort.signal.aborted) return reply;
+          const out = outcome(result, request.log);
+          for (const [k, v] of Object.entries(out.headers)) reply.header(k, v);
+          return reply.code(out.status).send(out.body);
+        } finally {
+          reply.raw.off("close", onClose);
+        }
+      }
+
+      reply.hijack();
+      const raw = reply.raw;
+      raw.writeHead(200, NDJSON_HEADERS);
+      let lastLine = "";
+      let lastAt = 0;
+      let pending: string | null = null;
+      let timer: NodeJS.Timeout | undefined;
+      let blocked = false;
+      const flush = () => {
+        timer = undefined;
+        if (pending === null || raw.writableEnded) return;
+        raw.write(pending + "\n");
+        lastLine = pending;
+        lastAt = Date.now();
+        pending = null;
+      };
+      const onText = (text: string) => {
+        if (blocked) return;
+        const partial = parsePartialJson(text);
+        if (!partial) return;
+        const preview = streamPreview(stream!, trimAtPath(partial.value, partial.partialPath), parsed.data as Record<string, unknown>);
+        if (!preview) return;
+        // словарный фильтр — и для черновика: недописанное слово уже отрезано
+        if (scanDeep(preview)) {
+          blocked = true;
+          pending = null;
+          return;
+        }
+        const line = JSON.stringify({ t: "preview", data: preview });
+        if (line === lastLine || line === pending) return;
+        pending = line;
+        const wait = PREVIEW_EVERY_MS - (Date.now() - lastAt);
+        if (wait <= 0) flush();
+        else timer ??= setTimeout(flush, wait);
+      };
+      let result: ClaudeResult<Out>;
       try {
-        const deadline = deps.requestBudgetMs ? Date.now() + deps.requestBudgetMs : undefined;
-        const result = await run(parsed.data, {
-          signal: abort.signal,
-          log: request.log,
-          ...(deadline !== undefined ? { deadline } : {}),
-        });
-        if (abort.signal.aborted) return reply;
-        return send(reply, result, request.log);
+        result = await run(parsed.data, { ...ctx, onText });
+      } catch (err) {
+        request.log.error(err, "unhandled error");
+        result = { ok: false, reason: "upstream_error", status: 500 };
       } finally {
+        clearTimeout(timer);
         reply.raw.off("close", onClose);
       }
+      if (abort.signal.aborted || raw.writableEnded) return reply;
+      const out = outcome(result, request.log);
+      raw.end(JSON.stringify({ t: "final", ...out.body }) + "\n");
+      return reply;
     });
   }
 
-  function send<Out extends object>(
-    reply: FastifyReply,
+  /** Ответ эндпоинта: код, заголовки и тело (одно и то же для потока и без него). */
+  function outcome<Out extends object>(
     result: ClaudeResult<Out>,
     log: FastifyInstance["log"],
-  ) {
+  ): { status: number; headers: Record<string, string>; body: Record<string, unknown> } {
     if (!result.ok) {
-      log.warn({ reason: result.reason, detail: result.detail }, "fallback");
-      if (result.retryAfter) reply.header("retry-after", result.retryAfter);
-      return reply.code(result.status).send({ fallback: true, reason: result.reason });
+      if (result.reason !== "budget") log.warn({ reason: result.reason, detail: result.detail }, "fallback");
+      return {
+        status: result.status,
+        headers: result.retryAfter ? { "retry-after": result.retryAfter } : {},
+        body: { fallback: true, reason: result.reason },
+      };
     }
     const banned = scanDeep(result.data);
     if (banned) {
       log.warn({ reason: "safety_filter" }, "fallback");
-      return reply.code(200).send({ fallback: true, reason: "safety_filter" });
+      return { status: 200, headers: {}, body: { fallback: true, reason: "safety_filter" } };
     }
-    return reply.code(200).send({ fallback: false, ...result.data });
+    return { status: 200, headers: {}, body: { fallback: false, ...result.data } };
   }
 
   route("/v1/event", EventRequest, (b, ctx) => generateEvent({ ...story, ...ctx }, b));
   route("/v1/agent-bio", AgentBioRequest, (b, ctx) => generateAgentBio({ ...story, ...ctx }, b));
   route("/v1/rival-move", RivalMoveRequest, (b, ctx) => generateRivalMove({ ...story, ...ctx }, b));
-  route("/v1/turing", TuringRequest, (b, ctx) => generateTuring({ ...story, ...ctx }, b));
+  route("/v1/turing", TuringRequest, (b, ctx) => generateTuring({ ...story, ...ctx }, b), "turing");
   route("/v1/contact", ContactRequest, (b, ctx) => generateContact({ ...story, ...ctx }, b));
-  route("/v1/chronicle", ChronicleRequest, (b, ctx) => generateChronicle({ ...story, ...ctx }, b));
-  route("/v1/ending", EndingRequest, (b, ctx) => generateEnding({ ...story, ...ctx }, b));
-  route("/v1/recap", RecapRequest, (b, ctx) => generateRecap({ ...story, ...ctx }, b));
-  route("/v1/hub", HubRequest, (b, ctx) => generateHub({ ...story, ...ctx }, b));
+  route("/v1/chronicle", ChronicleRequest, (b, ctx) => generateChronicle({ ...story, ...ctx }, b), "chronicle");
+  route("/v1/ending", EndingRequest, (b, ctx) => generateEnding({ ...story, ...ctx }, b), "ending");
+  route("/v1/recap", RecapRequest, (b, ctx) => generateRecap({ ...story, ...ctx }, b), "recap");
+  route("/v1/hub", HubRequest, (b, ctx) => generateHub({ ...story, ...ctx }, b), "hub");
 
   // «Мир дня»: таблица лидеров без Claude.
-  const deviceOf = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? "";
   const today = (now = new Date()) => now.toISOString().slice(0, 10);
   const dateOk = (d: string) => {
     const t = Date.parse(`${d}T00:00:00Z`);

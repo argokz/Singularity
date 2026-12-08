@@ -1,4 +1,5 @@
-// Хранилище на встроенном node:sqlite: мировая лента и таблица «Мира дня».
+// Хранилище на встроенном node:sqlite: мировая лента, таблица «Мира дня» и
+// дневной расход на Claude.
 // О партиях игроков хранится только результат дня: имя ИИ, очки и
 // обезличенный хеш устройства (сам id устройства не сохраняется).
 import { createHash } from "node:crypto";
@@ -63,6 +64,12 @@ export class NewsStore {
         PRIMARY KEY (date, player)
       );
       CREATE INDEX IF NOT EXISTS daily_scores_rank ON daily_scores (date, score DESC);
+      CREATE TABLE IF NOT EXISTS spend (
+        day TEXT NOT NULL,
+        player TEXT NOT NULL,
+        usd REAL NOT NULL,
+        PRIMARY KEY (day, player)
+      );
     `);
   }
 
@@ -152,9 +159,40 @@ export class NewsStore {
     return { rank: Number(above.n) + 1, score: mine.score };
   }
 
+  /**
+   * Расход на Claude за сутки (UTC): общий (`device` = null) или по устройству.
+   * Устройство хранится обезличенным хешем, как в таблице «Мира дня».
+   */
+  addSpend(day: string, device: string | null, usd: number): void {
+    if (!(usd > 0)) return;
+    this.db
+      .prepare(
+        `INSERT INTO spend (day, player, usd) VALUES (?, ?, ?)
+         ON CONFLICT(day, player) DO UPDATE SET usd = spend.usd + excluded.usd`,
+      )
+      .run(day, spendKey(device), usd);
+  }
+
+  spendOn(day: string, device: string | null): number {
+    const row = this.db.prepare("SELECT usd FROM spend WHERE day = ? AND player = ?").get(day, spendKey(device)) as
+      | { usd: number }
+      | undefined;
+    return row ? Number(row.usd) : 0;
+  }
+
+  /** Старые сутки не нужны: храним две недели. */
+  pruneSpend(beforeDay: string): void {
+    this.db.prepare("DELETE FROM spend WHERE day < ?").run(beforeDay);
+  }
+
   close(): void {
     this.db.close();
   }
+}
+
+/** Ключ строки расхода: «*» — общий, иначе хеш устройства. */
+function spendKey(device: string | null): string {
+  return device === null ? "*" : createHash("sha256").update(`spend:${device}`).digest("hex").slice(0, 24);
 }
 
 /** Обезличенный ключ игрока: хеш id устройства. */

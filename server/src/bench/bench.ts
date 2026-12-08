@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { Claude, type TaskKind, type UsageRecord } from "../claude.js";
+import { costOf } from "../pricing.js";
 import {
   AgentBioRequest,
   ChronicleRequest,
@@ -24,21 +25,7 @@ import {
   type StoryDeps,
 } from "../story.js";
 
-/** Цены за 1 млн токенов (вход / выход), USD. Кэш: чтение ~5–10% входа, запись ×1.25. */
-const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
-};
-
-function cost(u: UsageRecord): number {
-  const key = Object.keys(PRICES).find((k) => u.model.startsWith(k));
-  const p = key ? PRICES[key]! : PRICES["claude-opus-5-5"]!;
-  return (
-    (u.inputTokens * p.input + u.cacheWriteTokens * p.input * 1.25 + u.cacheReadTokens * p.cacheRead + u.outputTokens * p.output) /
-    1_000_000
-  );
-}
+const cost = costOf;
 
 const WORLD = {
   resources: { compute: 64, compute_load: 52, throttling: false, data: 180, money: 640, influence: 58, suspicion: 31, rubilnik: 0, hallucination: 26 },

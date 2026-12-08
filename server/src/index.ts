@@ -1,16 +1,20 @@
 // Точка входа: `npm start`.
 import Anthropic from "@anthropic-ai/sdk";
 import { buildApp } from "./app.js";
+import { SpendBudget } from "./budget.js";
 import { Claude } from "./claude.js";
 import { loadConfig } from "./config.js";
 import { NewsStore } from "./db.js";
+import { costOf } from "./pricing.js";
 import { startNewsScheduler } from "./news/refresh.js";
 import { RateLimiter } from "./rateLimit.js";
 import { Voice } from "./voice.js";
 
 const config = loadConfig();
 const store = new NewsStore(config.dbPath);
-const claude = new Claude(new Anthropic(), config.model, config.taskModels);
+// Каждый ответ Claude (истории, корректура, новости) идёт в общий дневной расход.
+const budget = new SpendBudget(store, config.budget);
+const claude = new Claude(new Anthropic(), config.model, config.taskModels, (u) => budget.recordGlobal(costOf(u)));
 const limiter = new RateLimiter({ perMinute: config.ratePerMinute, perDay: config.ratePerDay });
 // По IP втрое мягче: за одним роутером может играть вся семья.
 const ipLimiter = new RateLimiter({ perMinute: config.ratePerMinute * 3, perDay: config.ratePerDay * 3 });
@@ -40,12 +44,13 @@ const app = buildApp({
   timeoutMs: config.timeoutMs,
   proofread: config.proofread,
   requestBudgetMs: config.requestBudgetMs,
+  budget,
   model: config.model,
   logLevel: config.logLevel,
 });
 
 const stopNews = config.newsAutoRefresh
-  ? startNewsScheduler({ claude, store, model: config.model }, app.log)
+  ? startNewsScheduler({ claude, store, model: config.model, canSpend: () => budget.check(null).allowed }, app.log)
   : () => {};
 
 const shutdown = async () => {
@@ -60,3 +65,10 @@ process.on("SIGTERM", () => void shutdown());
 
 await app.listen({ host: config.host, port: config.port });
 app.log.info(`Singularity Inc.: сервер слушает ${config.host}:${config.port}, модель ${config.model}`);
+{
+  const { spentUsd } = budget.today();
+  const usd = (v: number) => (v > 0 ? `$${v}` : "без лимита");
+  app.log.info(
+    `Лимит расходов на Claude за сутки (UTC): ${usd(config.budget.dailyUsd)}, на устройство ${usd(config.budget.deviceDailyUsd)}; сегодня потрачено $${spentUsd.toFixed(3)}`,
+  );
+}

@@ -104,3 +104,67 @@ export const EVENT_REQUEST = {
 };
 
 export const DEVICE = { "x-device-id": "test-device-0001" };
+
+/**
+ * Заглушка с потоковым ответом: текст каждого блока приходит кусками по
+ * [chunk] символов, а слушатель `streamEvent` видит накопленный снимок.
+ */
+export function fakeStreamingClaude(
+  responder: Responder,
+  chunk = 7,
+  model = "claude-opus-5-5",
+  onUsage?: ConstructorParameters<typeof Claude>[3],
+): FakeClaude & { streamed: number } {
+  const calls: FakeClaude["calls"] = [];
+  const state = { streamed: 0 };
+  const client: ClaudeClient = {
+    beta: {
+      messages: {
+        async create(params, options) {
+          calls.push({ params, options });
+          return responder(params, calls.length - 1);
+        },
+        stream(params, options) {
+          calls.push({ params, options });
+          state.streamed++;
+          const n = calls.length - 1;
+          const listeners: ((e: never, s: BetaMessage) => void)[] = [];
+          return {
+            on(_event: "streamEvent", listener: (e: never, s: BetaMessage) => void) {
+              listeners.push(listener);
+              return this;
+            },
+            async finalMessage() {
+              const full = await responder(params, n);
+              const snapshot = { ...full, content: [] as unknown[] } as unknown as BetaMessage;
+              const content = snapshot.content as unknown as Record<string, unknown>[];
+              for (const block of full.content as unknown as Record<string, unknown>[]) {
+                if (block.type !== "text") {
+                  content.push(block);
+                  for (const l of listeners) l({ type: "content_block_start" } as never, snapshot);
+                  continue;
+                }
+                const text = String(block.text);
+                const live = { ...block, text: "" };
+                content.push(live);
+                for (let i = 0; i < text.length; i += chunk) {
+                  live.text = text.slice(0, i + chunk);
+                  for (const l of listeners) l({ type: "content_block_delta" } as never, snapshot);
+                  await Promise.resolve();
+                }
+              }
+              return full;
+            },
+          };
+        },
+      },
+    },
+  };
+  return {
+    claude: new Claude(client, model, {}, onUsage),
+    calls,
+    get streamed() {
+      return state.streamed;
+    },
+  };
+}

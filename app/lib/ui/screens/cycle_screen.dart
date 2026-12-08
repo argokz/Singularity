@@ -111,7 +111,18 @@ class _Summary extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
-        if (w.storySoFar.isNotEmpty) ...[
+        // пока рассказчик пишет итог цикла — новый сюжет появляется по мере письма
+        if (recap == null && game.recapPending && (game.recapDraft ?? '').isNotEmpty) ...[
+          MangaPanel(
+            shadow: Manga.acid,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('СЮЖЕТ НА СЕЙЧАС', style: Manga.label),
+              const SizedBox(height: 6),
+              Text('${game.recapDraft} ▍', style: const TextStyle(fontSize: 14, height: 1.35)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+        ] else if (w.storySoFar.isNotEmpty) ...[
           MangaPanel(
             shadow: Manga.acid,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

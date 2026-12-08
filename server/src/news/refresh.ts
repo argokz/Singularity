@@ -25,10 +25,13 @@ export interface RefreshDeps {
   store: NewsStore;
   model: string;
   now?: () => Date;
+  /** Дневной лимит расходов: false — новости сегодня не обновляем. */
+  canSpend?: () => boolean;
 }
 
-export async function refreshNews({ claude, store, model, now = () => new Date() }: RefreshDeps): Promise<RefreshResult> {
+export async function refreshNews({ claude, store, model, now = () => new Date(), canSpend }: RefreshDeps): Promise<RefreshResult> {
   const today = now().toISOString().slice(0, 10);
+  if (canSpend && !canSpend()) return { ok: false, stage: "research", reason: "budget" };
 
   const research = await claude.text({
     kind: "news_research",
@@ -68,7 +71,8 @@ export interface SchedulerLogger {
 export const NEWS_RETRY_DELAYS_MS = [10 * 60_000, 30 * 60_000, 90 * 60_000];
 
 /** Причины, при которых повтор не поможет: ключ или настройки сервера. */
-const NO_RETRY = new Set<string>(["upstream_auth", "upstream_error"]);
+// лимит расходов: ждём планового обновления (через 6 ч), а не повторяем через 10 мин
+const NO_RETRY = new Set<string>(["upstream_auth", "upstream_error", "budget"]);
 
 /**
  * Запускает обновление раз в 6 часов; при старте — если лента устарела.

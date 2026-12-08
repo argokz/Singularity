@@ -23,8 +23,10 @@ class FinaleScreen extends StatelessWidget {
     final w = game.world!;
     final won = w.status == RunStatus.won;
     if (w.daily.isNotEmpty) return _DailyFinale(won: won);
-    final c = game.chronicle;
-    final e = game.ending;
+    // пока рассказчик пишет — его черновик, потом итог
+    final c = game.chronicle ?? game.chronicleDraft;
+    final e = game.ending ?? game.endingDraft;
+    final writing = game.loadingFinale && (game.endingDraft != null || game.chronicleDraft != null);
     final end = game.runEnding;
     final secret = end?.secret ?? false;
     return Scaffold(
@@ -97,13 +99,14 @@ class FinaleScreen extends StatelessWidget {
                       // бесконечное ожидание
                       text: won ? (e?.text ?? (game.loadingFinale ? null : end.text)) : end.text,
                       epilogue: won ? (e?.epilogue ?? (game.loadingFinale ? const [] : end.epilogue)) : end.epilogue,
-                      loading: won && game.loadingFinale,
+                      loading: won && game.loadingFinale && e == null,
+                      writing: writing,
                       isNew: game.endingIsNew,
                       found: endingsFound({...game.profile.endings, end.id}),
                     ),
                     const SizedBox(height: 16),
                   ],
-                  if (game.loadingFinale && !(won && end != null))
+                  if (game.loadingFinale && !(won && end != null) && c == null && e == null)
                     const Center(child: CircularProgressIndicator(color: Manga.acid))
                   else if (won && end == null && e != null)
                     MangaPanel(
@@ -111,17 +114,20 @@ class FinaleScreen extends StatelessWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(e.title, style: Manga.title(22)),
                         const SizedBox(height: 10),
-                        Text(e.text, style: const TextStyle(fontSize: 15, height: 1.4)),
+                        Text(writing ? '${e.text} ▍' : e.text, style: const TextStyle(fontSize: 15, height: 1.4)),
                       ]),
                     )
                   else if (!won && c != null)
                     MangaPanel(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(c.title, style: Manga.title(22)),
-                        const SizedBox(height: 4),
-                        Text('«${c.epitaph}»', style: const TextStyle(fontStyle: FontStyle.italic)),
+                        if (c.epitaph.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text('«${c.epitaph}»', style: const TextStyle(fontStyle: FontStyle.italic)),
+                        ],
                         const SizedBox(height: 10),
-                        Text(c.summary, style: const TextStyle(fontSize: 15, height: 1.4)),
+                        Text(writing && c.turningPoints.isEmpty ? '${c.summary} ▍' : c.summary,
+                            style: const TextStyle(fontSize: 15, height: 1.4)),
                         if (c.turningPoints.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Text('РОКОВЫЕ РЕШЕНИЯ', style: Manga.label),
@@ -135,8 +141,10 @@ class FinaleScreen extends StatelessWidget {
                               ),
                             ),
                         ],
-                        const SizedBox(height: 12),
-                        Text('💡 ${c.lesson}', style: Manga.title(15)),
+                        if (c.lesson.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text('💡 ${c.lesson}', style: Manga.title(15)),
+                        ],
                       ]),
                     ),
                   if (shapingMemories(w) case final lessons
@@ -182,6 +190,9 @@ class EndingPanel extends StatelessWidget {
   final List<String> epilogue;
   final bool loading;
 
+  /// Рассказчик ещё дописывает [text]: в конце мигает курсор.
+  final bool writing;
+
   /// Концовка открыта впервые; [found] — сколько открыто с ней вместе.
   final bool isNew;
   final int found;
@@ -192,6 +203,7 @@ class EndingPanel extends StatelessWidget {
     required this.text,
     required this.epilogue,
     this.loading = false,
+    this.writing = false,
     this.isNew = false,
     this.found = 0,
   });
@@ -259,7 +271,7 @@ class EndingPanel extends StatelessWidget {
             if (loading || text == null)
               const Center(child: CircularProgressIndicator(color: Manga.acid))
             else
-              Text(text!, style: TextStyle(fontSize: 15, height: 1.4, color: ink)),
+              Text(writing ? '${text!} ▍' : text!, style: TextStyle(fontSize: 15, height: 1.4, color: ink)),
             for (final line in epilogue)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
