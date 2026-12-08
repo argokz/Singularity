@@ -79,7 +79,82 @@ export class NewsStore {
         usd REAL NOT NULL,
         PRIMARY KEY (day, player)
       );
+      CREATE TABLE IF NOT EXISTS cloud_accounts (
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        saved_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS cloud_tokens (
+        token_hash TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES cloud_accounts(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS cloud_codes (
+        code TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES cloud_accounts(id) ON DELETE CASCADE,
+        expires_at TEXT NOT NULL
+      );
     `);
+  }
+
+  // --- Облачное сохранение ---------------------------------------------------
+  // Хранится сохранение игры и хеши токенов (сами токены — только у устройств).
+
+  /** Новая учётная запись с первым сохранением и первым токеном. */
+  cloudCreate(id: string, tokenHash: string, data: string, now = new Date()): string {
+    const at = now.toISOString();
+    this.db.prepare("INSERT INTO cloud_accounts (id, data, saved_at, created_at) VALUES (?, ?, ?, ?)").run(id, data, at, at);
+    this.db.prepare("INSERT INTO cloud_tokens (token_hash, account, created_at) VALUES (?, ?, ?)").run(tokenHash, id, at);
+    return at;
+  }
+
+  /** Учётная запись по хешу токена или null. */
+  cloudAccount(tokenHash: string): string | null {
+    const row = this.db.prepare("SELECT account FROM cloud_tokens WHERE token_hash = ?").get(tokenHash) as
+      | { account: string }
+      | undefined;
+    return row?.account ?? null;
+  }
+
+  cloudSave(account: string, data: string, now = new Date()): string {
+    const at = now.toISOString();
+    this.db.prepare("UPDATE cloud_accounts SET data = ?, saved_at = ? WHERE id = ?").run(data, at, account);
+    return at;
+  }
+
+  cloudLoad(account: string): { data: string; saved_at: string } | null {
+    return (
+      (this.db.prepare("SELECT data, saved_at FROM cloud_accounts WHERE id = ?").get(account) as
+        | { data: string; saved_at: string }
+        | undefined) ?? null
+    );
+  }
+
+  /** Код переноса: у учётной записи действует только последний. */
+  cloudPutCode(account: string, code: string, expiresAt: Date, now = new Date()): void {
+    this.db.prepare("DELETE FROM cloud_codes WHERE account = ? OR expires_at < ?").run(account, now.toISOString());
+    this.db.prepare("INSERT INTO cloud_codes (code, account, expires_at) VALUES (?, ?, ?)").run(code, account, expiresAt.toISOString());
+  }
+
+  /** Погасить код: учётная запись или null (код неверный или истёк). Код одноразовый. */
+  cloudTakeCode(code: string, now = new Date()): string | null {
+    const row = this.db.prepare("SELECT account, expires_at FROM cloud_codes WHERE code = ?").get(code) as
+      | { account: string; expires_at: string }
+      | undefined;
+    if (!row) return null;
+    this.db.prepare("DELETE FROM cloud_codes WHERE code = ?").run(code);
+    return row.expires_at >= now.toISOString() ? row.account : null;
+  }
+
+  /** Ещё один токен для учётной записи (новое устройство); старые сверх [keep] — удаляются. */
+  cloudAddToken(account: string, tokenHash: string, keep = 5, now = new Date()): void {
+    this.db.prepare("INSERT INTO cloud_tokens (token_hash, account, created_at) VALUES (?, ?, ?)").run(tokenHash, account, now.toISOString());
+    this.db
+      .prepare(
+        "DELETE FROM cloud_tokens WHERE account = ? AND token_hash NOT IN (SELECT token_hash FROM cloud_tokens WHERE account = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)",
+      )
+      .run(account, account, keep);
   }
 
   /** Сохраняет новую ленту целиком; старые выпуски сверх KEEP_BATCHES удаляются. */

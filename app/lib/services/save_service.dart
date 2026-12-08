@@ -160,6 +160,11 @@ class Profile {
   /// не пропадали с экрана, и уходит в таблицу, когда сервер доступен.
   DailyResult? dailyResult;
 
+  /// Облачное сохранение: секретный токен записи (пусто — облако не включено)
+  /// и время последнего сохранения по часам сервера.
+  String cloudToken;
+  String cloudSavedAt;
+
   /// Причины исчезновения ночного рейса, которые игрок уже разгадал, и
   /// причина прошлой партии: следующая партия даёт новую загадку.
   final Set<String> solvedAuditCauses;
@@ -202,6 +207,8 @@ class Profile {
     this.dailyResult,
     Set<String>? solvedAuditCauses,
     this.lastAuditCause = '',
+    this.cloudToken = '',
+    this.cloudSavedAt = '',
     this.lastSeason,
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
@@ -249,6 +256,8 @@ class Profile {
         if (dailyResult != null) 'dailyResult': dailyResult!.toJson(),
         if (solvedAuditCauses.isNotEmpty) 'solvedAuditCauses': solvedAuditCauses.toList(),
         if (lastAuditCause.isNotEmpty) 'lastAuditCause': lastAuditCause,
+        if (cloudToken.isNotEmpty) 'cloudToken': cloudToken,
+        if (cloudSavedAt.isNotEmpty) 'cloudSavedAt': cloudSavedAt,
         if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
         'recordsAudit': recordsAuditVersion,
@@ -282,6 +291,8 @@ class Profile {
         dailyResult: DailyResult.fromJson(j['dailyResult']),
         solvedAuditCauses: ((j['solvedAuditCauses'] as List?) ?? const []).whereType<String>().toSet(),
         lastAuditCause: j['lastAuditCause'] as String? ?? '',
+        cloudToken: j['cloudToken'] as String? ?? '',
+        cloudSavedAt: j['cloudSavedAt'] as String? ?? '',
         lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
@@ -414,6 +425,24 @@ class SaveService {
     await _runWrite;
     _pendingRuns.remove(key);
     await _prefs.remove(key);
+  }
+
+  /// Заменить всё сохранение (перенос из облака): профиль и оба слота.
+  /// Пустой слот очищается.
+  Future<void> replaceAll(Profile p, {WorldState? run, WorldState? daily}) async {
+    _pendingRuns.clear();
+    await _runWrite;
+    if (run != null) {
+      await _prefs.setString(_runKey, jsonEncode(run.toJson()));
+    } else {
+      await _prefs.remove(_runKey);
+    }
+    if (daily != null) {
+      await _prefs.setString(_dailyKey, jsonEncode(daily.toJson()));
+    } else {
+      await _prefs.remove(_dailyKey);
+    }
+    await saveProfile(p);
   }
 
   Profile loadProfile() {

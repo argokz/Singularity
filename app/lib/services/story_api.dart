@@ -224,6 +224,48 @@ class StoryApi {
   /// Закрыть HTTP-клиент (смена адреса сервера, выход из игры).
   void close() => _http.close();
 
+  // --- облачное сохранение (токен и код — только в теле POST) -------------
+
+  /// POST без проверки `fallback`: код ответа нужен экрану (401, 404, 429).
+  Future<({int status, Map<String, dynamic>? json})> _postStatus(String path, Map<String, dynamic> body) async {
+    if (!configured) return (status: 0, json: null);
+    try {
+      final r = await _http.post(_uri(path), headers: _headers, body: jsonEncode(body)).timeout(timeout);
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      return (status: r.statusCode, json: j is Map<String, dynamic> ? j : null);
+    } catch (_) {
+      return (status: 0, json: null);
+    }
+  }
+
+  /// Сохранить в облако. Без [token] сервер создаёт запись и выдаёт токен.
+  Future<({int status, String? token, String savedAt})> cloudSave(String? token, Map<String, dynamic> save) async {
+    final r = await _postStatus('/v1/cloud/save', {if (token != null && token.isNotEmpty) 'token': token, 'save': save});
+    return (status: r.status, token: r.json?['token'] as String?, savedAt: r.json?['saved_at'] as String? ?? '');
+  }
+
+  /// Код переноса на другое устройство.
+  Future<({int status, String code, int expiresIn})> cloudCode(String token) async {
+    final r = await _postStatus('/v1/cloud/code', {'token': token});
+    return (
+      status: r.status,
+      code: r.json?['code'] as String? ?? '',
+      expiresIn: (r.json?['expires_in'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Получить сохранение по коду переноса (и собственный токен).
+  Future<({int status, String token, Map<String, dynamic>? save, String savedAt})> cloudClaim(String code) async {
+    final r = await _postStatus('/v1/cloud/claim', {'code': code});
+    final save = r.json?['save'];
+    return (
+      status: r.status,
+      token: r.json?['token'] as String? ?? '',
+      save: save is Map<String, dynamic> ? save : null,
+      savedAt: r.json?['saved_at'] as String? ?? '',
+    );
+  }
+
   Future<bool> health() async {
     if (!configured) return false;
     try {

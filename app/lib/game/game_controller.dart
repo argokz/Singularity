@@ -62,7 +62,7 @@ import '../core/content/seasons.dart';
 /// Интерфейс только читает состояние и вызывает методы.
 class GameController extends ChangeNotifier {
   final SaveService saves;
-  final Profile profile;
+  Profile profile;
   final FallbackEvents fallback;
   final NotificationService notifications;
   StoryApi api;
@@ -871,6 +871,8 @@ class GameController extends ChangeNotifier {
     );
     await saves.saveProfile(profile);
     notifyListeners();
+    // партия в архиве — копия наследия в облако (если облако включено)
+    if (cloudEnabled) unawaited(cloudUpload());
     // запись НУЛЯ герои тоже обсуждают (когда тайна гаража уже раскрыта)
     final record = hub!.protocolRecord;
     final told = fragment ??
@@ -891,6 +893,7 @@ class GameController extends ChangeNotifier {
     await saves.saveProfile(profile);
     dailyOpen = true;
     notifyListeners();
+    if (cloudEnabled) unawaited(cloudUpload());
     await refreshDailyBoard();
   }
 
@@ -1790,12 +1793,155 @@ class GameController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Облачное сохранение
+  // ---------------------------------------------------------------------------
+
+  /// Идёт обмен с облаком (кнопки экрана ждут).
+  bool cloudBusy = false;
+  DateTime _lastCloudUpload = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Облачная запись есть: можно получить код переноса.
+  bool get cloudEnabled => profile.cloudToken.isNotEmpty;
+
+  /// Что уходит в облако: профиль без адреса сервера, id устройства и
+  /// токена, кампания и попытка «Мира дня».
+  Map<String, dynamic> cloudSnapshot() {
+    final w = world;
+    final run = w != null && w.daily.isEmpty ? w : parkedRun;
+    final daily = w != null && w.daily.isNotEmpty ? w : parkedDaily;
+    final p = profile.toJson()
+      ..remove('deviceId')
+      ..remove('serverUrl')
+      ..remove('cloudToken')
+      ..remove('cloudSavedAt');
+    return {
+      'v': 1,
+      'profile': p,
+      if (run != null) 'run': run.toJson(),
+      if (daily != null) 'daily': daily.toJson(),
+    };
+  }
+
+  String _cloudError(int status) => switch (status) {
+        0 => 'Сервер не отвечает. Проверьте адрес в настройках.',
+        401 => 'Облачная запись не найдена. Сохраните игру в облако заново.',
+        404 => 'Код не найден или устарел. Попросите новый.',
+        413 => 'Сохранение слишком большое для облака.',
+        429 => 'Слишком много попыток. Подождите немного.',
+        _ => 'Облако сейчас недоступно (код $status).',
+      };
+
+  /// Сохранить игру в облако. null — получилось, иначе текст ошибки.
+  Future<String?> cloudUpload() async {
+    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
+    if (cloudBusy) return null;
+    cloudBusy = true;
+    notifyListeners();
+    try {
+      final r = await api.cloudSave(profile.cloudToken, cloudSnapshot());
+      if (_disposed) return null;
+      if (r.status != 200) {
+        // запись потеряна (сервер пересоздан): следующее сохранение заведёт новую
+        if (r.status == 401) profile.cloudToken = '';
+        return _cloudError(r.status);
+      }
+      if (r.token case final t? when t.isNotEmpty) profile.cloudToken = t;
+      profile.cloudSavedAt = r.savedAt;
+      _lastCloudUpload = DateTime.now();
+      await saves.saveProfile(profile);
+      return null;
+    } finally {
+      cloudBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Тихое автосохранение в облако (не чаще раза в 10 минут), если облако включено.
+  void _autoCloud() {
+    if (!cloudEnabled || !api.configured || cloudBusy) return;
+    if (DateTime.now().difference(_lastCloudUpload).inMinutes < 10) return;
+    unawaited(cloudUpload());
+  }
+
+  /// Код переноса на другое устройство (сначала свежее сохранение).
+  Future<({String? code, int expiresIn, String? error})> cloudTransferCode() async {
+    final up = await cloudUpload();
+    if (up != null) return (code: null, expiresIn: 0, error: up);
+    final r = await api.cloudCode(profile.cloudToken);
+    if (r.status != 200 || r.code.isEmpty) return (code: null, expiresIn: 0, error: _cloudError(r.status));
+    return (code: r.code, expiresIn: r.expiresIn, error: null);
+  }
+
+  /// Перенести игру с другого устройства по коду: профиль и партии этого
+  /// устройства заменяются. Адрес сервера и id устройства остаются свои.
+  Future<String?> cloudClaim(String code) async {
+    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
+    if (_closing || _deciding || cloudBusy) return 'Дождитесь сохранения';
+    cloudBusy = true;
+    notifyListeners();
+    try {
+      final r = await api.cloudClaim(code.trim());
+      if (_disposed) return null;
+      final save = r.save;
+      if (r.status != 200 || save == null || r.token.isEmpty) return _cloudError(r.status);
+      final rawProfile = save['profile'];
+      if (rawProfile is! Map) return 'В облаке нет профиля игры.';
+      final next = Profile.fromJson({
+        ...rawProfile.cast<String, dynamic>(),
+        'deviceId': profile.deviceId,
+        'serverUrl': profile.serverUrl,
+        'cloudToken': r.token,
+        'cloudSavedAt': r.savedAt,
+      });
+      WorldState? slot(String key) {
+        final raw = save[key];
+        if (raw is! Map) return null;
+        try {
+          return WorldState.fromJson(raw.cast<String, dynamic>());
+        } catch (_) {
+          return null;
+        }
+      }
+
+      final run = slot('run');
+      final daily = slot('daily');
+      _timer?.cancel();
+      await saves.replaceAll(next, run: run, daily: daily);
+      profile = next;
+      world = run ?? daily;
+      parkedRun = null;
+      parkedDaily = run != null ? daily : null;
+      hub = null;
+      dailyOpen = false;
+      chronicle = null;
+      ending = null;
+      _endingWorld = null;
+      _runEnding = null;
+      resumeNote = null;
+      final w = world;
+      if (w != null) {
+        applyLockedDecisions(w);
+        _pauseForReturn(w);
+        resumeNote = resumeLine(w);
+      }
+      _lastCloudUpload = DateTime.now();
+      _startLoop();
+      return null;
+    } finally {
+      cloudBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Жизненный цикл приложения
   // ---------------------------------------------------------------------------
 
   Future<void> onPaused() async {
     if (!_foreground) return;
     _foreground = false;
+    // уходя из приложения — копия в облако (если облако включено)
+    _autoCloud();
     _backgroundAt = clock();
     audio.setForeground(false);
     _timer?.cancel();

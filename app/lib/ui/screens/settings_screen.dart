@@ -79,6 +79,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(_status!, style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           const SizedBox(height: 28),
+          const _CloudPanel(),
+          const SizedBox(height: 16),
           MangaPanel(
             child: Row(
               children: [
@@ -160,6 +162,145 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 28),
           Text('ID устройства: ${game.profile.deviceId}',
               style: const TextStyle(fontSize: 11, color: Manga.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Облачное сохранение: копия игры на сервере и перенос на другой телефон кодом.
+class _CloudPanel extends StatefulWidget {
+  const _CloudPanel();
+
+  @override
+  State<_CloudPanel> createState() => _CloudPanelState();
+}
+
+class _CloudPanelState extends State<_CloudPanel> {
+  final _code = TextEditingController();
+  String? _message;
+  String? _transfer;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  String _when(String iso) {
+    final t = DateTime.tryParse(iso)?.toLocal();
+    if (t == null) return iso;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(t.day)}.${two(t.month)} в ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  Future<void> _upload() async {
+    final err = await GameScope.read(context).cloudUpload();
+    if (!mounted) return;
+    setState(() => _message = err ?? '✅ Игра сохранена в облаке');
+  }
+
+  Future<void> _getCode() async {
+    final r = await GameScope.read(context).cloudTransferCode();
+    if (!mounted) return;
+    setState(() {
+      _transfer = r.code;
+      _message = r.error ??
+          'Введите этот код на другом телефоне в течение ${(r.expiresIn / 60).round()} минут. '
+              'Код сработает один раз.';
+    });
+  }
+
+  Future<void> _claim() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Перенести игру сюда?'),
+        content: const Text(
+          'Наследие, концовки и партии на этом телефоне заменятся сохранением из облака. '
+          'Отменить перенос будет нельзя.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          TextButton(
+            key: const Key('cloud-claim-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Перенести'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final err = await GameScope.read(context).cloudClaim(code);
+    if (!mounted) return;
+    setState(() {
+      _message = err ?? '✅ Игра перенесена. Облако теперь общее для обоих телефонов.';
+      if (err == null) _code.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final busy = game.cloudBusy;
+    final saved = game.profile.cloudSavedAt;
+    return MangaPanel(
+      key: const Key('cloud-panel'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ОБЛАЧНОЕ СОХРАНЕНИЕ', style: Manga.label),
+          const SizedBox(height: 4),
+          Text(
+            game.cloudEnabled && saved.isNotEmpty
+                ? 'Последняя копия: ${_when(saved)}. Игра сама обновляет её после партии и при выходе.'
+                : 'Копия наследия и партий на сервере рассказчика. Без пароля и почты: '
+                    'на другой телефон игра переносится одноразовым кодом.',
+            key: const Key('cloud-status'),
+            style: const TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          MangaButton(
+            busy ? 'СОХРАНЯЮ…' : 'СОХРАНИТЬ В ОБЛАКО',
+            key: const Key('cloud-upload'),
+            color: Manga.teal,
+            expand: true,
+            onPressed: busy ? null : _upload,
+          ),
+          const SizedBox(height: 8),
+          MangaButton(
+            'КОД ДЛЯ ДРУГОГО ТЕЛЕФОНА',
+            key: const Key('cloud-code'),
+            color: Manga.paper,
+            expand: true,
+            onPressed: busy ? null : _getCode,
+          ),
+          if (_transfer case final code?) ...[
+            const SizedBox(height: 8),
+            SelectableText(code, key: const Key('cloud-code-value'), style: Manga.title(30)),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('cloud-code-input'),
+            controller: _code,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(hintText: 'Код с другого телефона: ABCD-2345'),
+          ),
+          const SizedBox(height: 8),
+          MangaButton(
+            'ПЕРЕНЕСТИ ИГРУ СЮДА',
+            key: const Key('cloud-claim'),
+            color: Manga.paper,
+            expand: true,
+            onPressed: busy ? null : _claim,
+          ),
+          if (_message case final m?) ...[
+            const SizedBox(height: 8),
+            Text(m, key: const Key('cloud-message'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
         ],
       ),
     );

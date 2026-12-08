@@ -31,6 +31,8 @@ const voice = config.openRouterKey
 voice?.startCacheJanitor();
 const voiceLimiter = new RateLimiter({ perMinute: config.voicePerMinute, perDay: config.voicePerDay });
 const voiceIpLimiter = new RateLimiter({ perMinute: config.voiceIpPerMinute, perDay: config.voiceIpPerDay });
+// коды переноса: 5 попыток в минуту и 30 в сутки с одного IP — перебор 31⁸ кодов бессмыслен
+const cloudClaimLimiter = new RateLimiter({ perMinute: 5, perDay: 30 });
 
 const app = buildApp({
   claude,
@@ -40,6 +42,7 @@ const app = buildApp({
   voice,
   voiceLimiter,
   voiceIpLimiter,
+  cloudClaimLimiter,
   trustProxy: config.trustProxy,
   timeoutMs: config.timeoutMs,
   proofread: config.proofread,

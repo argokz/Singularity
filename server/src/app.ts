@@ -7,6 +7,7 @@ import { parsePartialJson, trimAtPath } from "./partialJson.js";
 import { costOf } from "./pricing.js";
 import type { NewsStore } from "./db.js";
 import { SeasonService } from "./season.js";
+import { registerCloud } from "./cloud.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
 import type { ProofreadConfig, TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
@@ -75,6 +76,8 @@ export interface AppDeps {
   trustProxy?: TrustProxy;
   /** Дневной лимит расходов на Claude. Нет поля — лимита нет (тесты). */
   budget?: SpendBudget;
+  /** Лимит на погашение кодов облачного сохранения по IP. */
+  cloudClaimLimiter?: RateLimiter;
 }
 
 const NDJSON_HEADERS = {
@@ -331,6 +334,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       canSpend: deps.budget ? () => deps.budget!.check(null).allowed : undefined,
     });
   app.get("/v1/season", async () => ({ fallback: false, ...(await seasons.current()) }));
+
+  registerCloud(app, { store: deps.store, ...(deps.cloudClaimLimiter ? { claimLimiter: deps.cloudClaimLimiter } : {}) });
 
   app.get("/health", async () => ({ ok: true, model: deps.model }));
 
