@@ -60,6 +60,21 @@ export const LORE_AND_RULES = `Ты — рассказчик мобильной 
 Отвечай строго в заданном JSON-формате, без пояснений вне JSON. Все тексты для игрока — на русском языке. Числа эффектов — целые и небольшие (обычно от −5 до +5). Правила и баланс живут в приложении: твои числа — пожелания рассказчика, приложение их ограничит.
 Если в данных есть retry_reason, прошлая попытка не подошла по этой причине: исправь именно её, остальное пиши как обычно.`;
 
+/**
+ * Английская версия игры: добавляется третьим системным блоком (тоже
+ * кэшируется) и перекрывает правило «пиши по-русски». Правила лора, тона и
+ * 10+ остаются прежними.
+ */
+export const LANG_EN = `# Language override: English
+The player plays the English version of the game. This overrides every rule above about the Russian language.
+- Write ALL player-facing text in natural, simple English for ages 10+: titles, card texts, choices, lines, comments, chronicles, endings.
+- JSON keys, ids, enum values, tags and numbers stay exactly as the format requires. Effect keys are unchanged.
+- Era names in English: Garage, Startup, Corporation, Singularity. Resources: compute, data, money, trust mask, trace. The kill-switch protocol is "Protocol Rubilnik".
+- Keep names from the data letter for letter (they may be Russian or Latin). Transliterate nothing yourself.
+- The player's AI has no gender: refer to it as "you" or by name, never "he" or "she". Characters with gender f/m in the data use she/he.
+- Parody brands and renamed real people stay parodies in English too ("Elon Masker", "Gugol").
+- Russian grammar rules above (cases, verb endings, prepositions with regions) do not apply. Region names: write them in English ("Northern Eurasia", "the Middle East").`;
+
 export const TASK_EVENT = `# Задача: карточка события
 Придумай одно сюжетное событие по сводке мира. Карточку могут показать через несколько дней после того, как ты её написал.
 

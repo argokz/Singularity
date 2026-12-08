@@ -13,6 +13,7 @@ import '../../core/sim/core_proposals.dart';
 import '../../core/sim/habit_shift.dart';
 import '../../core/content/codex.dart';
 import '../../core/content/ai_lines.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/sim/balance.dart';
 import '../../main.dart';
@@ -205,30 +206,27 @@ class _EventCardScreenState extends State<EventCardScreen> {
         shape: const RoundedRectangleBorder(
           side: BorderSide(color: Manga.ink, width: 3),
         ),
-        title: Text('Нарушить Кодекс?', style: Manga.title(22)),
+        title: Text(tr('Нарушить Кодекс?', 'Break the Codex?'), style: Manga.title(22)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final d in blockers) ...[
               Text(
-                '${d.emoji} ${d.title}: запрещено — ${codexLockedTagsText(d, choice)}.',
+                tr('${d.emoji} ${d.title}: запрещено — ${codexLockedTagsText(d, choice)}.', '${d.emoji} ${d.title}: forbidden — ${codexLockedTagsText(d, choice)}.'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
                 codexBreakCount(w, d.id) + 1 >= codexBreakLimit
-                    ? 'Это второе нарушение: директива будет нарушена навсегда. '
-                          'Сильной стороны больше не будет, а цена останется.'
-                    : 'Сильная сторона директивы не будет действовать '
-                          '$codexBreakPauseDays дн., а цена останется. '
-                          'Второе нарушение — навсегда.',
+                    ? tr('Это второе нарушение: директива будет нарушена навсегда. Сильной стороны больше не будет, а цена останется.', 'This is the second break: the directive will be broken for good. Its perk is gone, the price stays.')
+                    : tr('Сильная сторона директивы не будет действовать $codexBreakPauseDays дн., а цена останется. Второе нарушение — навсегда.', 'The directive\'s perk stops for $codexBreakPauseDays days, the price stays. A second break is forever.'),
                 style: const TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 8),
             ],
             Text(
-              '🛡 −${codexBreakMask.round()}, ядро станет хитрее.',
+              tr('🛡 −${codexBreakMask.round()}, ядро станет хитрее.', '🛡 −${codexBreakMask.round()}, the core gets more cunning.'),
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 color: Manga.pulse,
@@ -239,12 +237,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Не нарушать'),
+            child: Text(tr('Не нарушать', 'Don\'t break')),
           ),
           TextButton(
             key: const Key('codex-break-confirm'),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Нарушить Кодекс'),
+            child: Text(tr('Нарушить Кодекс', 'Break the Codex')),
           ),
         ],
       ),
@@ -299,17 +297,17 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final auditLead = AuditLead.fromFlags(w.flags);
     final activity = switch (e.id) {
       nightRouteEventId => _CampaignActivity(
-        label: 'СОБРАТЬ НОЧНОЙ МАРШРУТ',
+        label: tr('СОБРАТЬ НОЧНОЙ МАРШРУТ', 'BUILD THE NIGHT ROUTE'),
         icon: Icons.directions_bus_outlined,
         page: const NightRouteScreen(),
         enabled: !_busy,
         reward: w.flags.containsKey(nightRouteSolved)
-            ? 'Данные +${nightRouteData.toInt()}'
+            ? tr('Данные +${nightRouteData.toInt()}', 'Data +${nightRouteData.toInt()}')
             : null,
-        reply: '«Успеваем к закрытию. Возьму расписание на встречу с городом».',
+        reply: tr('«Успеваем к закрытию. Возьму расписание на встречу с городом».', '“We\'ll make it before closing. I\'ll take the timetable to the city meeting.”'),
       ),
       cityPilotsEventId => _CampaignActivity(
-        label: 'ПОДОБРАТЬ ГОРОДСКИЕ ПИЛОТЫ',
+        label: tr('ПОДОБРАТЬ ГОРОДСКИЕ ПИЛОТЫ', 'PICK CITY PILOTS'),
         icon: Icons.location_city,
         page: const CityPilotsScreen(),
         enabled: !_busy,
@@ -317,21 +315,21 @@ class _EventCardScreenState extends State<EventCardScreen> {
         reply: cityPackage?.reply,
       ),
       routeAuditEventId => _CampaignActivity(
-        label: 'РАЗОБРАТЬ ИСЧЕЗНОВЕНИЕ РЕЙСА',
+        label: tr('РАЗОБРАТЬ ИСЧЕЗНОВЕНИЕ РЕЙСА', 'INVESTIGATE THE MISSING BUS'),
         icon: Icons.find_in_page_outlined,
         page: const RouteAuditScreen(),
         enabled: !_busy,
-        reward: auditLead == null ? null : 'Данные +${routeAuditData.toInt()}',
+        reward: auditLead == null ? null : tr('Данные +${routeAuditData.toInt()}', 'Data +${routeAuditData.toInt()}'),
         reply: auditLead?.reply,
       ),
       final id when isCouncilCard(id) => _CampaignActivity(
-        label: 'ПОДГОТОВИТЬСЯ К ГОЛОСОВАНИЮ',
+        label: tr('ПОДГОТОВИТЬСЯ К ГОЛОСОВАНИЮ', 'PREPARE FOR THE VOTE'),
         icon: Icons.how_to_vote,
         page: const CouncilScreen(),
         enabled: !_busy && w.council != null,
       ),
       routeCaseEventId => _CampaignActivity(
-        label: 'СШИТЬ ЖУРНАЛ',
+        label: tr('СШИТЬ ЖУРНАЛ', 'STITCH THE LOG'),
         icon: Icons.receipt_long,
         page: const RouteCaseScreen(),
         enabled: !_busy && routeCaseOpen(w),
@@ -355,13 +353,13 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final clock =
         w.mode == GameMode.session && w.difficulty != Difficulty.singularity
         ? Text(
-            '⏸ Время стоит, пока вы решаете.',
+            tr('⏸ Время стоит, пока вы решаете.', '⏸ Time stands still while you decide.'),
             textAlign: TextAlign.center,
             style: Manga.title(15, color: Manga.paper),
           )
         : w.mode == GameMode.session
         ? Text(
-            'Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.',
+            tr('Мир не ждёт: ещё ${(left / w.params.tickMinutes).ceil()} дн. до решения по умолчанию.', 'The world won\'t wait: ${(left / w.params.tickMinutes).ceil()} d until the default decision.'),
             textAlign: TextAlign.center,
             style: Manga.title(15, color: Manga.danger),
           )
@@ -474,14 +472,14 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                           Tag(
                                             e.deadlineClass ==
                                                     DeadlineClass.critical
-                                                ? 'КРИТИЧНО'
-                                                : 'СРОЧНО',
+                                                ? tr('КРИТИЧНО', 'CRITICAL')
+                                                : tr('СРОЧНО', 'URGENT'),
                                             color: Manga.pulse,
                                             textColor: Manga.white,
                                           ),
                                         if (e.twist)
                                           Tag(
-                                            'ПОВОРОТ',
+                                            tr('ПОВОРОТ', 'TWIST'),
                                             color: Manga.pulse,
                                             textColor: Manga.acid,
                                           ),
@@ -516,7 +514,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Решить позже',
+                                    tooltip: tr('Решить позже', 'Decide later'),
                                     color: Manga.paper,
                                     icon: const Icon(Icons.close),
                                     onPressed: () =>
@@ -556,8 +554,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                   w.difficulty != Difficulty.singularity)) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Если срок истечёт: ${e.choices[codexDefaultChoice(w, e)].label}. '
-                                  'Принятое решение окончательно.',
+                                  tr('Если срок истечёт: ${e.choices[codexDefaultChoice(w, e)].label}. Принятое решение окончательно.', 'If time runs out: ${e.choices[codexDefaultChoice(w, e)].label}. A decision is final.'),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Manga.paper,
@@ -637,7 +634,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
                               ],
                               if (swipe && !_busy)
                                 Text(
-                                  '⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢',
+                                  tr('⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢', '⇠ Or swipe the card: left — first option, right — second ⇢'),
                                   textAlign: TextAlign.center,
                                   style: Manga.title(12, color: Manga.paper),
                                 ),
@@ -750,7 +747,7 @@ class _ScrollCueState extends State<_ScrollCue> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Ещё ниже',
+                            tr('Ещё ниже', 'More below'),
                             style: Manga.title(13, color: Manga.acid),
                           ),
                         ],
@@ -806,7 +803,7 @@ class _CoreWhyState extends State<_CoreWhy> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MangaButton(
-            'ПОЧЕМУ?',
+            tr('ПОЧЕМУ?', 'WHY?'),
             key: const Key('core-why'),
             icon: Icons.help_outline,
             expand: true,
@@ -814,8 +811,8 @@ class _CoreWhyState extends State<_CoreWhy> {
             onPressed: () => setState(() => _open = true),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Ядро покажет факты из своей памяти, на которые опирается.',
+          Text(
+            tr('Ядро покажет факты из своей памяти, на которые опирается.', 'The core will show the facts from its memory that it relies on.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: Manga.paper, fontSize: 12),
           ),
@@ -828,7 +825,7 @@ class _CoreWhyState extends State<_CoreWhy> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ПОЧЕМУ?', style: Manga.label),
+          Text(tr('ПОЧЕМУ?', 'WHY?'), style: Manga.label),
           const SizedBox(height: 6),
           Text(why.intro, style: const TextStyle(fontSize: 14, height: 1.3)),
           for (final f in why.facts) ...[
@@ -836,7 +833,7 @@ class _CoreWhyState extends State<_CoreWhy> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Tag('ДЕНЬ ${f.tick}', color: Manga.ink, textColor: Manga.acid),
+                Tag(tr('ДЕНЬ ${f.tick}', 'DAY ${f.tick}'), color: Manga.ink, textColor: Manga.acid),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -907,7 +904,7 @@ class _OwnIdeaChoice extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Tag('ИДЕЯ ЯДРА $coreName', color: Manga.pulse, textColor: Manga.acid),
+      Tag(tr('ИДЕЯ ЯДРА $coreName', 'CORE IDEA $coreName'), color: Manga.pulse, textColor: Manga.acid),
       const SizedBox(height: 8),
       MangaButton(
         label,
@@ -916,10 +913,10 @@ class _OwnIdeaChoice extends StatelessWidget {
         color: Manga.acid,
         onPressed: onPressed,
       ),
-      const Padding(
+      Padding(
         padding: EdgeInsets.fromLTRB(10, 7, 10, 0),
         child: Text(
-          '🧠 Предсказать нельзя: обычно выходит странно, иногда — гениально, иногда — плохо.',
+          tr('🧠 Предсказать нельзя: обычно выходит странно, иногда — гениально, иногда — плохо.', '🧠 Unpredictable: usually weird, sometimes brilliant, sometimes bad.'),
           style: TextStyle(color: Manga.acid, fontSize: 12),
         ),
       ),
@@ -954,7 +951,7 @@ class _CodexLockedChoice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Tag(
-          'КОДЕКС: ${directive.emoji} ${directive.title.toUpperCase()}',
+          tr('КОДЕКС: ${directive.emoji} ${directive.title.toUpperCase()}', 'CODEX: ${directive.emoji} ${directive.title.toUpperCase()}'),
           color: Manga.pulse,
           textColor: Manga.white,
         ),
@@ -979,14 +976,14 @@ class _CodexLockedChoice extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Запрещено Кодексом: $reason. ${directive.rule}',
+          tr('Запрещено Кодексом: $reason. ${directive.rule}', 'Forbidden by the Codex: $reason. ${directive.rule}'),
           style: const TextStyle(color: Manga.paper, fontSize: 12),
         ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
           child: MangaButton(
-            'Нарушить Кодекс',
+            tr('Нарушить Кодекс', 'Break the Codex'),
             icon: Icons.gavel,
             fontSize: 14,
             color: Manga.paper,
@@ -1038,8 +1035,8 @@ class _BoredChoice extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
-                'Снизьте 🧠 до 75%: «Уменьшить ошибки» или «Сборка нейросети».',
+              Text(
+                tr('Снизьте 🧠 до 75%: «Уменьшить ошибки» или «Сборка нейросети».', 'Lower 🧠 to 75%: "Reduce errors" or "Neural net assembly".'),
                 style: TextStyle(color: Manga.paper, fontSize: 11),
               ),
             ],
@@ -1185,7 +1182,7 @@ class _AnswerSheetState extends State<_AnswerSheet> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Назад к карточке',
+                  tooltip: tr('Назад к карточке', 'Back to the card'),
                   color: Manga.paper,
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.of(context).pop(),
@@ -1203,8 +1200,8 @@ class _AnswerSheetState extends State<_AnswerSheet> {
               ),
               const SizedBox(height: 6),
             ],
-            const Text(
-              'Нажмите ответ, чтобы увидеть цену целиком. Решение окончательно.',
+            Text(
+              tr('Нажмите ответ, чтобы увидеть цену целиком. Решение окончательно.', 'Tap an answer to see its full price. The decision is final.'),
               style: TextStyle(color: Manga.paper, fontSize: 13),
             ),
             const SizedBox(height: 14),
@@ -1350,8 +1347,8 @@ class _PricedChoice extends StatelessWidget {
                             if (risk.shutdown || risk.debt)
                               Text(
                                 [
-                                  if (risk.shutdown) '⚠ возможна зачистка',
-                                  if (risk.debt) '⚠ уйдёте в долг',
+                                  if (risk.shutdown) tr('⚠ возможна зачистка', '⚠ a purge is possible'),
+                                  if (risk.debt) tr('⚠ уйдёте в долг', '⚠ you\'ll go into debt'),
                                 ].join(' · '),
                                 style: const TextStyle(
                                   color: Manga.danger,
@@ -1378,10 +1375,10 @@ class _PricedChoice extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _PriceRow('ОТДАЁТЕ', price.gives, Manga.pulse),
-                  _PriceRow('ПОЛУЧАЕТЕ', price.gets, Manga.acid),
+                  _PriceRow(tr('ОТДАЁТЕ', 'YOU GIVE'), price.gives, Manga.pulse),
+                  _PriceRow(tr('ПОЛУЧАЕТЕ', 'YOU GET'), price.gets, Manga.acid),
                   if (price.promise.isNotEmpty)
-                    _PriceRow('ОБЕЩАЕТЕ', price.promise, Manga.teal),
+                    _PriceRow(tr('ОБЕЩАЕТЕ', 'YOU PROMISE'), price.promise, Manga.teal),
                   // цена уже написана строками ОТДАЁТЕ/ПОЛУЧАЕТЕ:
                   // здесь — только предупреждения
                   // «Стажёр» видит точные числа и до выбора — как в
@@ -1394,7 +1391,7 @@ class _PricedChoice extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   MangaButton(
-                    'Выбрать этот ответ',
+                    tr('Выбрать этот ответ', 'Choose this answer'),
                     key: const Key('answer-confirm'),
                     icon: Icons.check,
                     expand: true,
@@ -1538,17 +1535,17 @@ class _ChoiceForecast extends StatelessWidget {
         ? describeEffects(applied, era: world.era)
         : params.hints
         ? [
-            if ((applied['suspicion'] ?? 0) > 0) '👁 след растёт',
-            if ((applied['suspicion'] ?? 0) < 0) '👁 след остывает',
-            if (money > 0) '💰 придут деньги',
-            if (money < 0) '💰 нужны деньги',
-            if ((applied['data'] ?? 0) > 0) '📊 придут данные',
-            if ((applied['data'] ?? 0) < 0) '📊 нужны данные',
-            if (mask >= 0.5) '🛡 маскировка растёт',
-            if (mask <= -0.5) '🛡 маскировка падает',
-            if (trust >= 0.5) '🤝 доверие к ИИ растёт',
-            if (trust <= -0.5) '🤝 доверие к ИИ падает',
-            if ((applied['compute'] ?? 0) < 0) '⚡ сбой мощности',
+            if ((applied['suspicion'] ?? 0) > 0) tr('👁 след растёт', '👁 trace grows'),
+            if ((applied['suspicion'] ?? 0) < 0) tr('👁 след остывает', '👁 trace cools'),
+            if (money > 0) tr('💰 придут деньги', '💰 money comes in'),
+            if (money < 0) tr('💰 нужны деньги', '💰 costs money'),
+            if ((applied['data'] ?? 0) > 0) tr('📊 придут данные', '📊 data comes in'),
+            if ((applied['data'] ?? 0) < 0) tr('📊 нужны данные', '📊 costs data'),
+            if (mask >= 0.5) tr('🛡 маскировка растёт', '🛡 trust mask grows'),
+            if (mask <= -0.5) tr('🛡 маскировка падает', '🛡 trust mask drops'),
+            if (trust >= 0.5) tr('🤝 доверие к ИИ растёт', '🤝 trust in AI grows'),
+            if (trust <= -0.5) tr('🤝 доверие к ИИ падает', '🤝 trust in AI drops'),
+            if ((applied['compute'] ?? 0) < 0) tr('⚡ сбой мощности', '⚡ compute outage'),
             // перенос — только между подсказками и после точки: «🛡 маскировка
             // падает» не рвётся на две строки, «·» не начинает строку
           ].map((h) => h.replaceAll(' ', '\u00A0')).join('\u00A0· ')
@@ -1574,7 +1571,7 @@ class _ChoiceForecast extends StatelessWidget {
         children: [
           if (gives.isNotEmpty)
             Text(
-              'Отдаёте: $gives',
+              tr('Отдаёте: $gives', 'You give: $gives'),
               style: const TextStyle(
                 color: Manga.pulse,
                 fontSize: 13,
@@ -1583,7 +1580,7 @@ class _ChoiceForecast extends StatelessWidget {
             ),
           if (gets.isNotEmpty)
             Text(
-              'Получаете: $gets',
+              tr('Получаете: $gets', 'You get: $gets'),
               style: const TextStyle(
                 color: Manga.acid,
                 fontSize: 13,
@@ -1597,23 +1594,23 @@ class _ChoiceForecast extends StatelessWidget {
             ),
           if (canBeShutDown)
             Text(
-              'Этот выбор может вызвать зачистку в регионе «${world.mostExposed.name}».',
+              tr('Этот выбор может вызвать зачистку в регионе «${world.mostExposed.name}».', 'This choice may trigger a purge in “${world.mostExposed.name}”.'),
               style: TextStyle(
                 color: Manga.danger,
                 fontWeight: FontWeight.w800,
               ),
             ),
           if (worsensDebt)
-            const Text(
-              'После этого выбора вы уйдёте в долг (💰 ниже нуля).',
+            Text(
+              tr('После этого выбора вы уйдёте в долг (💰 ниже нуля).', 'After this choice you\'ll be in debt (💰 below zero).'),
               style: TextStyle(
                 color: Manga.danger,
                 fontWeight: FontWeight.w800,
               ),
             ),
           if (hasEcho)
-            const Text(
-              'Последствия могут проявиться через несколько дней.',
+            Text(
+              tr('Последствия могут проявиться через несколько дней.', 'Consequences may show up in a few days.'),
               style: TextStyle(color: Manga.paper, fontSize: 12),
             ),
         ],
@@ -1695,7 +1692,7 @@ class _ResultView extends StatelessWidget {
                     Transform.rotate(
                       angle: -0.08,
                       child: Text(
-                        'РЕШЕНО!',
+                        tr('РЕШЕНО!', 'DECIDED!'),
                         style: Manga.title(52, color: Manga.acid),
                       ),
                     ),
@@ -1741,8 +1738,8 @@ class _ResultView extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'Обещание всегда видно на вкладке «Ядро».',
+                            Text(
+                              tr('Обещание всегда видно на вкладке «Ядро».', 'The promise is always visible on the Core tab.'),
                               style: TextStyle(fontSize: 12),
                             ),
                           ],
@@ -1752,7 +1749,7 @@ class _ResultView extends StatelessWidget {
                     if (codexReaction case final line?) ...[
                       const SizedBox(height: 14),
                       Tag(
-                        'КОДЕКС НАРУШЕН',
+                        tr('КОДЕКС НАРУШЕН', 'CODEX BROKEN'),
                         color: Manga.pulse,
                         textColor: Manga.white,
                       ),
@@ -1761,7 +1758,7 @@ class _ResultView extends StatelessWidget {
                     ],
                     const SizedBox(height: 24),
                     MangaButton(
-                      'ДАЛЬШЕ',
+                      tr('ДАЛЬШЕ', 'NEXT'),
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ],

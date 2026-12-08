@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/models.dart';
+import 'core/l10n.dart';
 import 'game/game_controller.dart';
 import 'ui/manga.dart';
 import 'ui/screens/finale_screen.dart';
@@ -98,7 +99,7 @@ class _SingularityAppState extends State<SingularityApp> {
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('Не удалось запустить игру:\n$_error'),
+                  child: Text(tr('Не удалось запустить игру:\n$_error', 'Could not start the game:\n$_error')),
                 ),
               ),
             )

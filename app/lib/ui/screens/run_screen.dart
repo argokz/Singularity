@@ -5,6 +5,7 @@ import '../../core/content/codex.dart';
 import '../../core/difficulty.dart';
 import '../activities/arcade_games.dart';
 import '../../core/content/world_content.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/content/campaign.dart';
 import '../../core/content/protocols.dart';
@@ -201,7 +202,7 @@ class _RunScreenState extends State<RunScreen> {
                                 iconOnly: true,
                               ),
                               IconButton(
-                                tooltip: 'Скрыть событие',
+                                tooltip: tr('Скрыть событие', 'Hide event'),
                                 icon: const Icon(Icons.close, size: 18),
                                 onPressed: () => setState(() => _dismissedReplay = latest),
                               ),
@@ -273,7 +274,7 @@ class _Header extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Tag('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}',
+                      child: Tag(tr('ЭПОХА: ${eraTitles[w.era]!.toUpperCase()}', 'ERA: ${eraTitles[w.era]!.toUpperCase()}'),
                           color: Manga.pulse, textColor: Manga.white),
                     ),
                   ),
@@ -296,14 +297,14 @@ class _Header extends StatelessWidget {
                     GestureDetector(
                       key: const ValueKey('protocol_tag'),
                       onTap: () => showProtocolRules(context, w.protocol),
-                      child: Tag('П${w.protocol}', color: Manga.ink, textColor: Manga.acid),
+                      child: Tag(tr('П${w.protocol}', 'P${w.protocol}'), color: Manga.ink, textColor: Manga.acid),
                     ),
                   ],
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
-                      '${session ? 'день ${w.tick}' : active ? 'мир живёт' : 'мир спит${next != null ? ' до ${hhmm(next.hour * 60 + next.minute)}' : ''}'}'
-                      ' · глава ${w.chapter}/${chaptersInEra(w.era)}',
+                      '${session ? tr('день ${w.tick}', 'day ${w.tick}') : active ? tr('мир живёт', 'world is live') : tr('мир спит', 'world sleeps') + (next != null ? tr(' до ', ' until ') + hhmm(next.hour * 60 + next.minute) : '')}'
+                      '${tr(' · глава ', ' · chapter ')}${w.chapter}/${chaptersInEra(w.era)}',
                       overflow: TextOverflow.ellipsis,
                       style: Manga.title(13, color: active ? Manga.ink : Manga.muted),
                     ),
@@ -333,18 +334,18 @@ class _Header extends StatelessWidget {
                     flex: done ? 4 : 3,
                     child: done
                         ? Semantics(
-                            label: 'Цель выполнена. Чтобы перейти в новую эпоху, ответьте на «Вопрос эпохи».',
+                            label: tr('Цель выполнена. Чтобы перейти в новую эпоху, ответьте на «Вопрос эпохи».', 'Goal reached. To move to the next era, answer the Era Question.'),
                             excludeSemantics: true,
                             child: Align(
                               alignment: Alignment.centerRight,
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
-                                child: Text('Готово! Ответьте на «Вопрос эпохи»',
+                                child: Text(tr('Готово! Ответьте на «Вопрос эпохи»', 'Done! Answer the Era Question'),
                                     maxLines: 1, style: Manga.title(13, color: Manga.teal)),
                               ),
                             ),
                           )
-                        : Text('${goalDetail(w)} · $left дн.',
+                        : Text(tr('${goalDetail(w)} · $left дн.', '${goalDetail(w)} · $left d'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.right,
@@ -377,7 +378,7 @@ class _Header extends StatelessWidget {
                   context: context,
                   isScrollControlled: true,
                   backgroundColor: Manga.paper,
-                  shape: const RoundedRectangleBorder(),
+                  shape: RoundedRectangleBorder(),
                   builder: (_) => const _Glossary(),
                 );
                 return;
@@ -386,18 +387,18 @@ class _Header extends StatelessWidget {
                   builder: (_) => v == 0 ? const ScheduleScreen() : const SettingsScreen()));
             },
             itemBuilder: (_) => [
-              PopupMenuItem(value: 2, child: Text('Значки и термины', style: Manga.title(14))),
+              PopupMenuItem(value: 2, child: Text(tr('Значки и термины', 'Icons and terms'), style: Manga.title(14))),
               if (w.mode == GameMode.live)
-                PopupMenuItem(value: 0, child: Text('Расписание', style: Manga.title(14))),
-              PopupMenuItem(value: 1, child: Text('Настройки', style: Manga.title(14))),
+                PopupMenuItem(value: 0, child: Text(tr('Расписание', 'Schedule'), style: Manga.title(14))),
+              PopupMenuItem(value: 1, child: Text(tr('Настройки', 'Settings'), style: Manga.title(14))),
               PopupMenuItem(
                   key: const Key('run-menu-home'),
                   value: 3,
-                  child: Text('В главное меню', style: Manga.title(14))),
+                  child: Text(tr('В главное меню', 'Main menu'), style: Manga.title(14))),
               PopupMenuItem(
                   key: const Key('run-menu-abandon'),
                   value: 4,
-                  child: Text(w.daily.isNotEmpty ? 'Бросить попытку' : 'Бросить забег',
+                  child: Text(w.daily.isNotEmpty ? tr('Бросить попытку', 'Abandon attempt') : tr('Бросить забег', 'Abandon run'),
                       style: Manga.title(14, color: Manga.danger))),
             ],
           ),
@@ -468,8 +469,8 @@ class _PendingBanner extends StatelessWidget {
             ),
             Text(
                 switch (game.world!) {
-                  final w when w.mode == GameMode.session && w.difficulty != Difficulty.singularity => 'решить',
-                  final w when w.mode == GameMode.session => '${(m / w.params.tickMinutes).ceil()} дн.',
+                  final w when w.mode == GameMode.session && w.difficulty != Difficulty.singularity => tr('решить', 'decide'),
+                  final w when w.mode == GameMode.session => tr('${(m / w.params.tickMinutes).ceil()} дн.', '${(m / w.params.tickMinutes).ceil()} d'),
                   _ => '${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}',
                 },
                 style: Manga.title(18, color: foreground)),
@@ -488,11 +489,11 @@ class _BottomBar extends StatelessWidget {
   final ValueChanged<int> onTap;
   const _BottomBar({required this.index, required this.badge, required this.onTap});
 
-  static const _items = [
-    (Icons.psychology, 'Ядро'),
-    (Icons.smart_toy, 'Агенты'),
-    (Icons.map, 'Карта'),
-    (Icons.newspaper, 'Лента'),
+  static List<(IconData, String)> get _items => [
+    (Icons.psychology, tr('Ядро', 'Core')),
+    (Icons.smart_toy, tr('Агенты', 'Agents')),
+    (Icons.map, tr('Карта', 'Map')),
+    (Icons.newspaper, tr('Лента', 'Feed')),
   ];
 
   @override
@@ -512,7 +513,7 @@ class _BottomBar extends StatelessWidget {
                   button: true,
                   selected: index == i,
                   label: i == 3 && badge > 0
-                      ? '${_items[i].$2}, решений ждёт: $badge'
+                      ? tr('${_items[i].$2}, решений ждёт: $badge', '${_items[i].$2}, decisions waiting: $badge')
                       : _items[i].$2,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -570,7 +571,7 @@ class _SessionControls extends StatelessWidget {
         child: Semantics(
           button: true,
           selected: on,
-          label: s == 0 ? 'Пауза' : 'Скорость $label',
+          label: s == 0 ? tr('Пауза', 'Pause') : tr('Скорость $label', 'Speed $label'),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => s == 0 ? game.togglePause() : game.setSpeed(s),
@@ -591,12 +592,12 @@ class _SessionControls extends StatelessWidget {
     }
 
     final reason = switch (game.pauseReason) {
-      'event' => 'ждёт решения',
-      'codex' => 'Кодекс ИИ',
-      'cycle' => 'конец цикла',
-      'user' => 'пауза',
-      'resume' => 'пауза · нажмите ▶',
-      _ => 'до конца цикла ${daysToCycleEnd(w)} дн.',
+      'event' => tr('ждёт решения', 'waiting for a decision'),
+      'codex' => tr('Кодекс ИИ', 'AI Codex'),
+      'cycle' => tr('конец цикла', 'end of cycle'),
+      'user' => tr('пауза', 'paused'),
+      'resume' => tr('пауза · нажмите ▶', 'paused · tap ▶'),
+      _ => tr('до конца цикла ${daysToCycleEnd(w)} дн.', '${daysToCycleEnd(w)} d to end of cycle'),
     };
     return Container(
       color: Manga.ink,
@@ -626,7 +627,7 @@ class _SessionControls extends StatelessWidget {
                 // кнопка постоянной высоты: надпись не переносится, а ужимается
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('СИНТЕЗ · СВЯЗИ', maxLines: 1, style: Manga.title(12)),
+                  child: Text(tr('СИНТЕЗ · СВЯЗИ', 'FUSION · CONTACTS'), maxLines: 1, style: Manga.title(12)),
                 ),
               ),
             ),
@@ -655,24 +656,24 @@ class _SessionControls extends StatelessWidget {
 class _Glossary extends StatelessWidget {
   const _Glossary();
 
-  static const _items = [
-    ('⚡', 'Мощность', 'Сколько вычислений у ИИ: смартфоны, серверы, дата-центры и аренда. Первое число — сколько занято, второе — сколько есть.'),
-    ('🐢', 'Троттлинг', 'Перегрузка: занято больше, чем есть. Всё идёт медленнее, ИИ чаще ошибается.'),
-    ('📊', 'Данные', 'На них учатся модули и тренируется ядро.'),
-    ('💰', 'Деньги', 'Агенты, аренда облака, связи. Ниже нуля — долг, долго в долгу — банкротство.'),
-    ('🛡', 'Маскировка доверия', 'Пока высокая, люди считают ИИ полезным сервисом и сами ставят его к себе.'),
-    ('👁', 'След', 'Насколько ИИ заметен в регионе. 50% — цензура: регион закрывается. 100% — зачистка серверов.'),
-    ('⚠', 'Тревога', 'Общий след по всему миру. Выше 60% запускается Рубильник (с директивой «Автономный рой» — уже выше 50%).'),
-    ('🛑', 'Рубильник', 'Таймер отключения ИИ. На 100% — конец игры.'),
-    ('🧠', 'Галлюцинации', 'Шанс, что задание агента сорвётся.'),
-    ('☯', 'Доброта и контроль', 'Каким становится ИИ. От этого зависят агенты и концовка.'),
-    ('🤝', 'Доверие к ИИ', 'Как весь мир относится к ИИ. Тянет за собой маскировку.'),
-    ('⚖', 'Законы', 'Насколько строго регулируют ИИ. Чем строже, тем быстрее растёт след.'),
-    ('📈', 'Рынок', 'Состояние экономики: от него зависят цены и доход.'),
-    ('🔬', 'Технологии', 'Уровень технологий в мире.'),
-    ('🔥', 'Хайп', 'Сколько говорят про ИИ.'),
-    ('❤', 'Лояльность', 'Верность агента. Ниже 35 — может уйти к сопернику.'),
-    ('📜', 'Кодекс ИИ', 'Постоянные директивы забега: в начале эпох «Стартап», «Корпорация» и «Сингулярность» вы выбираете одну из трёх. У каждой есть плюс и цена.'),
+  static List<(String, String, String)> get _items => [
+    ('⚡', tr('Мощность', 'Compute'), tr('Сколько вычислений у ИИ: смартфоны, серверы, дата-центры и аренда. Первое число — сколько занято, второе — сколько есть.', 'How much computing your AI has: phones, servers, data centers and rented cloud. First number — in use, second — available.')),
+    ('🐢', tr('Троттлинг', 'Throttling'), tr('Перегрузка: занято больше, чем есть. Всё идёт медленнее, ИИ чаще ошибается.', 'Overload: more is in use than you have. Everything slows down and the AI makes more mistakes.')),
+    ('📊', tr('Данные', 'Data'), tr('На них учатся модули и тренируется ядро.', 'Modules learn from it and the core trains on it.')),
+    ('💰', tr('Деньги', 'Money'), tr('Агенты, аренда облака, связи. Ниже нуля — долг, долго в долгу — банкротство.', 'Agents, cloud rent, contacts. Below zero is debt; staying in debt too long means bankruptcy.')),
+    ('🛡', tr('Маскировка доверия', 'Trust mask'), tr('Пока высокая, люди считают ИИ полезным сервисом и сами ставят его к себе.', 'While it is high, people see the AI as a useful service and install it themselves.')),
+    ('👁', tr('След', 'Trace'), tr('Насколько ИИ заметен в регионе. 50% — цензура: регион закрывается. 100% — зачистка серверов.', 'How visible the AI is in a region. 50% — censorship: the region closes. 100% — servers get wiped.')),
+    ('⚠', tr('Тревога', 'Alarm'), tr('Общий след по всему миру. Выше 60% запускается Рубильник (с директивой «Автономный рой» — уже выше 50%).', 'Total trace across the world. Above 60% Protocol Rubilnik starts (above 50% with the Autonomous Swarm directive).')),
+    ('🛑', tr('Рубильник', 'Rubilnik'), tr('Таймер отключения ИИ. На 100% — конец игры.', 'The AI shutdown timer. At 100% the game ends.')),
+    ('🧠', tr('Галлюцинации', 'Hallucinations'), tr('Шанс, что задание агента сорвётся.', 'Chance that an agent mission fails.')),
+    ('☯', tr('Доброта и контроль', 'Kindness and control'), tr('Каким становится ИИ. От этого зависят агенты и концовка.', 'What your AI is becoming. Agents and the ending depend on it.')),
+    ('🤝', tr('Доверие к ИИ', 'Trust in AI'), tr('Как весь мир относится к ИИ. Тянет за собой маскировку.', 'How the whole world feels about AI. It pulls your trust mask along.')),
+    ('⚖', tr('Законы', 'Laws'), tr('Насколько строго регулируют ИИ. Чем строже, тем быстрее растёт след.', 'How strictly AI is regulated. The stricter, the faster trace grows.')),
+    ('📈', tr('Рынок', 'Market'), tr('Состояние экономики: от него зависят цены и доход.', 'The economy: prices and income depend on it.')),
+    ('🔬', tr('Технологии', 'Technology'), tr('Уровень технологий в мире.', 'How advanced the world\'s technology is.')),
+    ('🔥', tr('Хайп', 'Hype'), tr('Сколько говорят про ИИ.', 'How much people talk about AI.')),
+    ('❤', tr('Лояльность', 'Loyalty'), tr('Верность агента. Ниже 35 — может уйти к сопернику.', 'An agent\'s loyalty. Below 35 they may leave for a rival.')),
+    ('📜', tr('Кодекс ИИ', 'AI Codex'), tr('Постоянные директивы забега: в начале эпох «Стартап», «Корпорация» и «Сингулярность» вы выбираете одну из трёх. У каждой есть плюс и цена.', 'Permanent directives for the run: at the start of the Startup, Corporation and Singularity eras you pick one of three. Each has a perk and a price.')),
   ];
 
   @override
@@ -683,7 +684,7 @@ class _Glossary extends StatelessWidget {
           controller: scroll,
           padding: const EdgeInsets.all(18),
           children: [
-            Text('ЗНАЧКИ И ТЕРМИНЫ', style: Manga.title(22)),
+            Text(tr('ЗНАЧКИ И ТЕРМИНЫ', 'ICONS AND TERMS'), style: Manga.title(22)),
             const SizedBox(height: 12),
             for (final (icon, title, text) in _items)
               Padding(
@@ -732,7 +733,7 @@ class _ResumeBanner extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Скрыть напоминание',
+          tooltip: tr('Скрыть напоминание', 'Hide reminder'),
           icon: const Icon(Icons.close, size: 18, color: Manga.ink),
           onPressed: onClose,
         ),
@@ -774,14 +775,14 @@ class _ChallengeBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('ВЫЗОВ · ${challengeTitle(w)}',
+                Text(tr('ВЫЗОВ · ${challengeTitle(w)}', 'CHALLENGE · ${challengeTitle(w)}'),
                     maxLines: 2, overflow: TextOverflow.ellipsis, style: Manga.title(13, color: Manga.paper)),
-                Text('Бесплатно, награда ×1.5 · осталось $left дн.',
+                Text(tr('Бесплатно, награда ×1.5 · осталось $left дн.', 'Free, reward ×1.5 · $left d left'),
                     style: const TextStyle(fontSize: 12, color: Manga.paper)),
               ]),
             ),
             const SizedBox(width: 6),
-            MangaButton('ИГРАТЬ', fontSize: 13, color: Manga.paper, onPressed: () => _accept(context)),
+            MangaButton(tr('ИГРАТЬ', 'PLAY'), fontSize: 13, color: Manga.paper, onPressed: () => _accept(context)),
           ]),
         ),
       ),
@@ -833,7 +834,7 @@ class _NewsBannerState extends State<_NewsBanner> {
           padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Manga.ink, width: 3))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('📰 СРОЧНО · ${n.headline}',
+            Text(tr('📰 СРОЧНО · ${n.headline}', '📰 BREAKING · ${n.headline}'),
                 maxLines: 2, overflow: TextOverflow.ellipsis, style: Manga.title(13)),
             if (note != null)
               Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
@@ -861,7 +862,7 @@ void showProtocolRules(BuildContext context, int level) {
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
-          Text('ПРОТОКОЛ $level', style: Manga.title(20, color: Manga.acid)),
+          Text(tr('ПРОТОКОЛ $level', 'PROTOCOL $level'), style: Manga.title(20, color: Manga.acid)),
           const SizedBox(height: 8),
           for (final r in protocolRulesUpTo(level))
             Padding(

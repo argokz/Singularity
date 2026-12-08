@@ -1,3 +1,4 @@
+import 'l10n.dart';
 /// Уровни сложности. Смерть навсегда на всех: сложность меняет запас
 /// прочности и скорость мира, но не даёт отменять решения.
 enum Difficulty { intern, engineer, architect, singularity }
@@ -6,8 +7,13 @@ enum Difficulty { intern, engineer, architect, singularity }
 enum NumberVisibility { exact, ranges, hidden }
 
 class DifficultyParams {
-  final String title;
-  final String tagline;
+  final String ruTitle;
+  final String ruTagline;
+  final String enTitle;
+  final String enTagline;
+
+  String get title => tr(ruTitle, enTitle);
+  String get tagline => tr(ruTagline, enTagline);
 
   /// Сколько активных (внутри окна расписания) минут даётся на решение.
   final int deadlineMinutes;
@@ -55,8 +61,10 @@ class DifficultyParams {
   final double leverCostMult;
 
   const DifficultyParams({
-    required this.title,
-    required this.tagline,
+    required this.ruTitle,
+    required this.ruTagline,
+    required this.enTitle,
+    required this.enTagline,
     required this.deadlineMinutes,
     required this.tickMinutes,
     required this.maxEffect,
@@ -77,8 +85,10 @@ class DifficultyParams {
 
 const Map<Difficulty, DifficultyParams> difficultyParams = {
   Difficulty.intern: DifficultyParams(
-    title: 'Стажёр',
-    tagline: 'Можно я просто посмотрю?',
+    ruTitle: 'Стажёр',
+    ruTagline: 'Можно я просто посмотрю?',
+    enTitle: 'Intern',
+    enTagline: 'Can I just watch?',
     deadlineMinutes: 60,
     tickMinutes: 4,
     maxEffect: 12,
@@ -96,8 +106,10 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     leverCostMult: 1.0,
   ),
   Difficulty.engineer: DifficultyParams(
-    title: 'Инженер',
-    tagline: 'Я знаю, какой стороной держать паяльник.',
+    ruTitle: 'Инженер',
+    ruTagline: 'Я знаю, какой стороной держать паяльник.',
+    enTitle: 'Engineer',
+    enTagline: 'I know which end of the soldering iron to hold.',
     deadlineMinutes: 30,
     tickMinutes: 3,
     maxEffect: 15,
@@ -115,8 +127,10 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     leverCostMult: 1.2,
   ),
   Difficulty.architect: DifficultyParams(
-    title: 'Архитектор',
-    tagline: 'Я в нейросетях с тех времён, когда это ещё не было модно.',
+    ruTitle: 'Архитектор',
+    ruTagline: 'Я в нейросетях с тех времён, когда это ещё не было модно.',
+    enTitle: 'Architect',
+    enTagline: 'I did neural nets before they were cool.',
     deadlineMinutes: 15,
     tickMinutes: 2,
     maxEffect: 18,
@@ -134,8 +148,10 @@ const Map<Difficulty, DifficultyParams> difficultyParams = {
     leverCostMult: 1.6,
   ),
   Difficulty.singularity: DifficultyParams(
-    title: 'Сингулярность',
-    tagline: 'Удалите кнопку «Отмена». Насовсем.',
+    ruTitle: 'Сингулярность',
+    ruTagline: 'Удалите кнопку «Отмена». Насовсем.',
+    enTitle: 'Singularity',
+    enTagline: 'Delete the Undo button. Forever.',
     deadlineMinutes: 5,
     tickMinutes: 2,
     maxEffect: 22,

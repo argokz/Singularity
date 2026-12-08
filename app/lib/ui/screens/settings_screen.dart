@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/sim/ghosts.dart' show ghostRivalName;
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../manga.dart';
 
@@ -41,8 +42,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _checking = false;
       _status = ok
-          ? '✅ Рассказчик на связи'
-          : '⚠️ Сервер не отвечает. Игра будет брать запасные события.';
+          ? tr('✅ Рассказчик на связи', '✅ The narrator is online')
+          : tr('⚠️ Сервер не отвечает. Игра будет брать запасные события.', '⚠️ The server does not answer. The game will use built-in events.');
     });
   }
 
@@ -53,12 +54,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
-        title: Text('НАСТРОЙКИ', style: Manga.title(20, color: Manga.acid)),
+        title: Text(tr('НАСТРОЙКИ', 'SETTINGS'), style: Manga.title(20, color: Manga.acid)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('СЕРВЕР РАССКАЗЧИКА', style: Manga.label),
+          // язык меняется сразу и для рассказчика (заголовок x-lang)
+          Text('ЯЗЫК · LANGUAGE', style: Manga.label),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final (lang, label) in [(Lang.ru, 'Русский'), (Lang.en, 'English')]) ...[
+                Expanded(
+                  child: MangaButton(
+                    label,
+                    key: Key('lang-${lang.name}'),
+                    color: L.lang == lang ? Manga.acid : Manga.paper,
+                    expand: true,
+                    onPressed: () => game.setLang(lang),
+                  ),
+                ),
+                if (lang == Lang.ru) const SizedBox(width: 10),
+              ],
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(tr('СЕРВЕР РАССКАЗЧИКА', 'NARRATOR SERVER'), style: Manga.label),
           const SizedBox(height: 6),
           TextField(
             controller: _url,
@@ -66,13 +87,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             decoration: const InputDecoration(hintText: '192.168.1.10:8787'),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Адрес сервера-рассказчика: его запускают на компьютере в той же Wi-Fi сети. '
-            'Без сервера игра берёт запасные события.',
+          Text(
+            tr('Адрес сервера-рассказчика: его запускают на компьютере в той же Wi-Fi сети. Без сервера игра берёт запасные события.', 'Address of the narrator server: run it on a computer on the same Wi-Fi network. Without a server the game uses built-in events.'),
             style: TextStyle(fontSize: 13, color: Manga.muted),
           ),
           const SizedBox(height: 10),
-          MangaButton(_checking ? 'ПРОВЕРЯЮ…' : 'ПОДКЛЮЧИТЬ',
+          MangaButton(_checking ? tr('ПРОВЕРЯЮ…', 'CHECKING…') : tr('ПОДКЛЮЧИТЬ', 'CONNECT'),
               color: Manga.teal, onPressed: _checking ? null : _check),
           if (_status != null)
             Padding(
@@ -87,8 +107,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           MangaPanel(
             child: Row(
               children: [
-                const Expanded(
-                  child: Text('Лёгкий режим анимаций\n(для слабых телефонов)',
+                Expanded(
+                  child: Text(tr('Лёгкий режим анимаций\n(для слабых телефонов)', 'Light animations\n(for slower phones)'),
                       style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 Switch(
@@ -104,23 +124,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('ЗВУК', style: Manga.label),
+                Text(tr('ЗВУК', 'SOUND'), style: Manga.label),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Музыка'),
+                  title: Text(tr('Музыка', 'Music')),
                   value: game.profile.musicEnabled,
                   onChanged: (value) => game.setAudio(music: value),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Эффекты'),
+                  title: Text(tr('Эффекты', 'Effects')),
                   value: game.profile.soundEnabled,
                   onChanged: (value) => game.setAudio(sound: value),
                 ),
                 if (!kIsWeb)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Вибрация'),
+                    title: Text(tr('Вибрация', 'Vibration')),
                     value: game.profile.hapticsEnabled,
                     onChanged: (value) => game.setAudio(haptics: value),
                   ),
@@ -128,42 +148,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          MangaButton('РАЗРЕШИТЬ УВЕДОМЛЕНИЯ',
+          MangaButton(tr('РАЗРЕШИТЬ УВЕДОМЛЕНИЯ', 'ALLOW NOTIFICATIONS'),
               color: Manga.paper,
               onPressed: () async {
                 final ok = await game.notifications.requestPermission();
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(ok ? 'Уведомления включены' : 'Уведомления не разрешены')));
+                    content: Text(ok ? tr('Уведомления включены', 'Notifications are on') : tr('Уведомления не разрешены', 'Notifications are not allowed'))));
               }),
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
             const SizedBox(height: 12),
             MangaButton(
-              'ТОЧНОЕ ВРЕМЯ НАПОМИНАНИЙ',
+              tr('ТОЧНОЕ ВРЕМЯ НАПОМИНАНИЙ', 'EXACT REMINDER TIME'),
               color: Manga.paper,
               onPressed: () async {
                 final exact = await game.notifications.requestPreciseTiming();
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: Text(exact
-                      ? 'Точное время разрешено системой'
-                      : 'Система сама решает, когда показать уведомление'),
+                      ? tr('Точное время разрешено системой', 'The system allows exact timing')
+                      : tr('Система сама решает, когда показать уведомление', 'The system decides when to show a notification')),
                 ));
               },
             ),
           ],
           if (kDebugMode && game.world != null) ...[
             const SizedBox(height: 28),
-            Text('ОТЛАДКА', style: Manga.label),
+            Text(tr('ОТЛАДКА', 'DEBUG'), style: Manga.label),
             const SizedBox(height: 8),
             Wrap(spacing: 10, runSpacing: 10, children: [
               for (final m in [10, 30, 120])
-                MangaButton('+$m мин', color: Manga.paper, fontSize: 14,
+                MangaButton(tr('+$m мин', '+$m min'), color: Manga.paper, fontSize: 14,
                     onPressed: () => game.debugFastForward(m)),
             ]),
           ],
           const SizedBox(height: 28),
-          Text('ID устройства: ${game.profile.deviceId}',
+          Text(tr('ID устройства: ${game.profile.deviceId}', 'Device ID: ${game.profile.deviceId}'),
               style: const TextStyle(fontSize: 11, color: Manga.muted)),
         ],
       ),
@@ -195,13 +215,13 @@ class _CloudPanelState extends State<_CloudPanel> {
     final t = DateTime.tryParse(iso)?.toLocal();
     if (t == null) return iso;
     String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(t.day)}.${two(t.month)} в ${two(t.hour)}:${two(t.minute)}';
+    return tr('${two(t.day)}.${two(t.month)} в ${two(t.hour)}:${two(t.minute)}', '${two(t.day)}.${two(t.month)} at ${two(t.hour)}:${two(t.minute)}');
   }
 
   Future<void> _upload() async {
     final err = await GameScope.read(context).cloudUpload();
     if (!mounted) return;
-    setState(() => _message = err ?? '✅ Игра сохранена в облаке');
+    setState(() => _message = err ?? tr('✅ Игра сохранена в облаке', '✅ Your game is saved to the cloud'));
   }
 
   Future<void> _getCode() async {
@@ -210,8 +230,7 @@ class _CloudPanelState extends State<_CloudPanel> {
     setState(() {
       _transfer = r.code;
       _message = r.error ??
-          'Введите этот код на другом телефоне в течение ${(r.expiresIn / 60).round()} минут. '
-              'Код сработает один раз.';
+          tr('Введите этот код на другом телефоне в течение ${(r.expiresIn / 60).round()} минут. Код сработает один раз.', 'Enter this code on the other phone within ${(r.expiresIn / 60).round()} minutes. The code works once.');
     });
   }
 
@@ -221,17 +240,16 @@ class _CloudPanelState extends State<_CloudPanel> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Перенести игру сюда?'),
-        content: const Text(
-          'Наследие, концовки и партии на этом телефоне заменятся сохранением из облака. '
-          'Отменить перенос будет нельзя.',
+        title: Text(tr('Перенести игру сюда?', 'Move the game here?')),
+        content: Text(
+          tr('Наследие, концовки и партии на этом телефоне заменятся сохранением из облака. Отменить перенос будет нельзя.', 'Legacy, endings and runs on this phone will be replaced with the cloud save. The move cannot be undone.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена', 'Cancel'))),
           TextButton(
             key: const Key('cloud-claim-confirm'),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Перенести'),
+            child: Text(tr('Перенести', 'Move')),
           ),
         ],
       ),
@@ -240,7 +258,7 @@ class _CloudPanelState extends State<_CloudPanel> {
     final err = await GameScope.read(context).cloudClaim(code);
     if (!mounted) return;
     setState(() {
-      _message = err ?? '✅ Игра перенесена. Облако теперь общее для обоих телефонов.';
+      _message = err ?? tr('✅ Игра перенесена. Облако теперь общее для обоих телефонов.', '✅ Game moved. Both phones now share one cloud save.');
       if (err == null) _code.clear();
     });
   }
@@ -255,19 +273,18 @@ class _CloudPanelState extends State<_CloudPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ОБЛАЧНОЕ СОХРАНЕНИЕ', style: Manga.label),
+          Text(tr('ОБЛАЧНОЕ СОХРАНЕНИЕ', 'CLOUD SAVE'), style: Manga.label),
           const SizedBox(height: 4),
           Text(
             game.cloudEnabled && saved.isNotEmpty
-                ? 'Последняя копия: ${_when(saved)}. Игра сама обновляет её после партии и при выходе.'
-                : 'Копия наследия и партий на сервере рассказчика. Без пароля и почты: '
-                    'на другой телефон игра переносится одноразовым кодом.',
+                ? tr('Последняя копия: ${_when(saved)}. Игра сама обновляет её после партии и при выходе.', 'Last copy: ${_when(saved)}. The game updates it after each run and when you leave.')
+                : tr('Копия наследия и партий на сервере рассказчика. Без пароля и почты: на другой телефон игра переносится одноразовым кодом.', 'A copy of your legacy and runs on the narrator server. No password or email: move the game to another phone with a one-time code.'),
             key: const Key('cloud-status'),
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 10),
           MangaButton(
-            busy ? 'СОХРАНЯЮ…' : 'СОХРАНИТЬ В ОБЛАКО',
+            busy ? tr('СОХРАНЯЮ…', 'SAVING…') : tr('СОХРАНИТЬ В ОБЛАКО', 'SAVE TO CLOUD'),
             key: const Key('cloud-upload'),
             color: Manga.teal,
             expand: true,
@@ -275,7 +292,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           ),
           const SizedBox(height: 8),
           MangaButton(
-            'КОД ДЛЯ ДРУГОГО ТЕЛЕФОНА',
+            tr('КОД ДЛЯ ДРУГОГО ТЕЛЕФОНА', 'CODE FOR ANOTHER PHONE'),
             key: const Key('cloud-code'),
             color: Manga.paper,
             expand: true,
@@ -290,11 +307,11 @@ class _CloudPanelState extends State<_CloudPanel> {
             key: const Key('cloud-code-input'),
             controller: _code,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(hintText: 'Код с другого телефона: ABCD-2345'),
+            decoration: InputDecoration(hintText: tr('Код с другого телефона: ABCD-2345', 'Code from the other phone: ABCD-2345')),
           ),
           const SizedBox(height: 8),
           MangaButton(
-            'ПЕРЕНЕСТИ ИГРУ СЮДА',
+            tr('ПЕРЕНЕСТИ ИГРУ СЮДА', 'MOVE THE GAME HERE'),
             key: const Key('cloud-claim'),
             color: Manga.paper,
             expand: true,
@@ -351,40 +368,40 @@ class _GhostPanelState extends State<_GhostPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ПРИЗРАКИ', style: Manga.label),
+          Text(tr('ПРИЗРАКИ', 'GHOSTS'), style: Manga.label),
           const SizedBox(height: 4),
           if (mine.isNotEmpty) ...[
-            const Text('Код вашего призрака — дайте его другу:', style: TextStyle(fontSize: 13)),
+            Text(tr('Код вашего призрака — дайте его другу:', 'Your ghost code — give it to a friend:'), style: TextStyle(fontSize: 13)),
             SelectableText(mine, key: const Key('ghost-own-code'), style: Manga.title(26)),
-            const Text(
-              'Ядро из вашей последней партии придёт соперником в его мир. Победит его — вам придёт открытка.',
+            Text(
+              tr('Ядро из вашей последней партии придёт соперником в его мир. Победит его — вам придёт открытка.', 'The core from your last run will come as a rival into their world. If they beat it, you get a postcard.'),
               style: TextStyle(fontSize: 12, color: Manga.muted),
             ),
           ] else
             Text(
               game.cloudEnabled
-                  ? 'Код появится, когда закончится партия: ядро из неё станет вашим призраком.'
-                  : 'Включите облачное сохранение — после партии ядро станет призраком для друзей.',
+                  ? tr('Код появится, когда закончится партия: ядро из неё станет вашим призраком.', 'The code appears when a run ends: its core becomes your ghost.')
+                  : tr('Включите облачное сохранение — после партии ядро станет призраком для друзей.', 'Turn on cloud save — after a run your core becomes a ghost for friends.'),
               style: const TextStyle(fontSize: 13),
             ),
           const SizedBox(height: 12),
           if (invited != null) ...[
             Text(
-              'В следующую кампанию придёт: ${ghostRivalName(invited)} — ядро ${invited.trait}.',
+              tr('В следующую кампанию придёт: ${ghostRivalName(invited)} — ядро ${invited.trait}.', 'Coming in your next campaign: ${ghostRivalName(invited)} — a ${invited.trait} core.'),
               key: const Key('ghost-invited'),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            TextButton(onPressed: game.cancelGhostInvite, child: const Text('Отменить приглашение')),
+            TextButton(onPressed: game.cancelGhostInvite, child: Text(tr('Отменить приглашение', 'Cancel invitation'))),
           ] else ...[
             TextField(
               key: const Key('ghost-code-input'),
               controller: _code,
               textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(hintText: 'Код призрака друга: ABC234'),
+              decoration: InputDecoration(hintText: tr('Код призрака друга: ABC234', 'Friend\'s ghost code: ABC234')),
             ),
             const SizedBox(height: 8),
             MangaButton(
-              'ПРИГЛАСИТЬ ПРИЗРАКА',
+              tr('ПРИГЛАСИТЬ ПРИЗРАКА', 'INVITE GHOST'),
               key: const Key('ghost-invite'),
               color: Manga.paper,
               expand: true,

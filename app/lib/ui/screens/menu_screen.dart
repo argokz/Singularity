@@ -1,3 +1,4 @@
+import '../../core/l10n.dart';
 import '../../core/sim/ghosts.dart' show ghostPostcardText;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,7 +54,7 @@ class MenuScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Вырасти свой ИИ. Захвати мир.',
+                      tr('Вырасти свой ИИ. Захвати мир.', 'Grow your AI. Take over the world.'),
                       textAlign: TextAlign.center,
                       style: Manga.title(16, color: Manga.paper),
                     ),
@@ -66,7 +67,7 @@ class MenuScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('ОТКРЫТКИ ОТ ДРУЗЕЙ', style: Manga.label),
+                            Text(tr('ОТКРЫТКИ ОТ ДРУЗЕЙ', 'POSTCARDS FROM FRIENDS'), style: Manga.label),
                             const SizedBox(height: 4),
                             for (final c in game.profile.postcards.reversed.take(5))
                               Padding(
@@ -78,7 +79,7 @@ class MenuScreen extends StatelessWidget {
                               child: TextButton(
                                 key: const Key('postcards-dismiss'),
                                 onPressed: game.dismissPostcards,
-                                child: const Text('ПРОЧИТАНО'),
+                                child: Text(tr('ПРОЧИТАНО', 'MARK AS READ')),
                               ),
                             ),
                           ],
@@ -88,7 +89,7 @@ class MenuScreen extends StatelessWidget {
                     ],
                     // забег отложен кнопкой «В главное меню»: он сохранён и ждёт
                     if (parked != null) ...[
-                      MangaButton('ПРОДОЛЖИТЬ',
+                      MangaButton(tr('ПРОДОЛЖИТЬ', 'CONTINUE'),
                           key: const Key('menu-continue'),
                           icon: Icons.play_arrow,
                           expand: true,
@@ -102,12 +103,12 @@ class MenuScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                     ] else if (history.isEmpty) ...[
-                      MangaButton('БЫСТРЫЙ СТАРТ',
+                      MangaButton(tr('БЫСТРЫЙ СТАРТ', 'QUICK START'),
                           icon: Icons.bolt, expand: true, fontSize: 22,
-                          onPressed: () => game.startRun(Difficulty.intern, 'ВОСХОД')),
+                          onPressed: () => game.startRun(Difficulty.intern, tr('ВОСХОД', 'VOSKHOD'))),
                       const SizedBox(height: 12),
                     ],
-                    MangaButton('НОВЫЙ МИР',
+                    MangaButton(tr('НОВЫЙ МИР', 'NEW WORLD'),
                         key: const Key('menu-new-world'),
                         icon: Icons.public,
                         color: history.isEmpty || parked != null ? Manga.paper : Manga.acid,
@@ -125,7 +126,7 @@ class MenuScreen extends StatelessWidget {
                               MaterialPageRoute<void>(builder: (_) => const DifficultyScreen()));
                         }),
                     const SizedBox(height: 16),
-                    MangaButton(parkedDaily != null ? 'ПРОДОЛЖИТЬ МИР ДНЯ' : 'МИР ДНЯ',
+                    MangaButton(parkedDaily != null ? tr('ПРОДОЛЖИТЬ МИР ДНЯ', 'CONTINUE WORLD OF THE DAY') : tr('МИР ДНЯ', 'WORLD OF THE DAY'),
                         key: const Key('menu-daily'),
                         icon: Icons.today,
                         expand: true,
@@ -133,21 +134,21 @@ class MenuScreen extends StatelessWidget {
                         onPressed: parkedDaily != null ? () => game.resumeRun(daily: true) : game.openDaily),
                     const SizedBox(height: 16),
                     if (history.isNotEmpty) ...[
-                      MangaButton('СЕРВЕРНАЯ',
+                      MangaButton(tr('СЕРВЕРНАЯ', 'SERVER ROOM'),
                           icon: Icons.dns,
                           expand: true,
                           color: Manga.acid,
                           onPressed: game.openHub),
                       const SizedBox(height: 16),
                     ],
-                    MangaButton('РАСПИСАНИЕ («ЖИВОЙ МИР»)',
+                    MangaButton(tr('РАСПИСАНИЕ («ЖИВОЙ МИР»)', 'SCHEDULE ("LIVING WORLD")'),
                         icon: Icons.schedule,
                         expand: true,
                         color: Manga.teal,
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => const ScheduleScreen()))),
                     const SizedBox(height: 16),
-                    MangaButton('НАСТРОЙКИ',
+                    MangaButton(tr('НАСТРОЙКИ', 'SETTINGS'),
                         icon: Icons.tune,
                         expand: true,
                         color: Manga.paper,
@@ -156,18 +157,18 @@ class MenuScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     SeasonPanel(
                       season: game.season,
-                      note: 'Действует во всех новых мирах этой недели, кроме «Мира дня».',
+                      note: tr('Действует во всех новых мирах этой недели, кроме «Мира дня».', 'Applies to every new world this week except the World of the Day.'),
                     ),
                     if (history.isNotEmpty) ...[
                       const SizedBox(height: 32),
-                      Text('ЛЕТОПИСЬ ПРОШЛЫХ МИРОВ', style: Manga.label.copyWith(color: Manga.acid)),
+                      Text(tr('ЛЕТОПИСЬ ПРОШЛЫХ МИРОВ', 'CHRONICLE OF PAST WORLDS'), style: Manga.label.copyWith(color: Manga.acid)),
                       const SizedBox(height: 8),
                       for (final h in history.reversed.take(5))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                             '${h.status == RunStatus.won ? '🏆' : '💀'}  ${runLevelTitle(h.difficulty, h.protocol)} · '
-                            '${eraTitles[h.era]} · ${h.ticks} дн.'
+                            '${eraTitles[h.era]} · ${h.ticks} ${tr('дн.', 'd')}'
                             '${h.status == RunStatus.lost ? ' · ${lossReasonTitles[h.reason]}' : ''}'
                             '${_endingSuffix(h.ending)}',
                             style: const TextStyle(color: Manga.paper, fontSize: 13),
@@ -191,7 +192,7 @@ class MenuScreen extends StatelessWidget {
 
 /// Что за забег ждёт в меню: «ВОСХОД · Инженер · эпоха «Гараж» · день 4».
 String parkedLine(WorldState w) =>
-    '${w.core.name} · ${runLevelTitle(w.difficulty, w.protocol)} · эпоха «${eraTitles[w.era]}» · день ${w.tick}';
+    tr('${w.core.name} · ${runLevelTitle(w.difficulty, w.protocol)} · эпоха «${eraTitles[w.era]}» · день ${w.tick}', '${w.core.name} · ${runLevelTitle(w.difficulty, w.protocol)} · era "${eraTitles[w.era]}" · day ${w.tick}');
 
 /// « · «Хранитель»» для строки летописи (пусто — концовки нет).
 String _endingSuffix(String id) {
@@ -253,20 +254,22 @@ class LegacyPanel extends StatelessWidget {
       color: Manga.graphite,
       shadow: Manga.acid,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('НАСЛЕДИЕ ЯДРА · ${profile.legacy}', style: Manga.title(16, color: Manga.acid)),
+        Text(tr('НАСЛЕДИЕ ЯДРА · ${profile.legacy}', 'CORE LEGACY · ${profile.legacy}'), style: Manga.title(16, color: Manga.acid)),
         const SizedBox(height: 6),
         Text(
-          'Сложности: ${unlocked.length} из ${Difficulty.values.length} · '
-          'победы: ${wins.isEmpty ? 'нет' : wins.map((d) => d.params.title).join(', ')}',
+          tr('Сложности: ${unlocked.length} из ${Difficulty.values.length} · ',
+                  'Difficulties: ${unlocked.length} of ${Difficulty.values.length} · ') +
+              tr('победы: ', 'wins: ') +
+              (wins.isEmpty ? tr('нет', 'none') : wins.map((d) => d.params.title).join(', ')),
           style: const TextStyle(color: Manga.paper, fontSize: 13),
         ),
-        Text('Рецепты синтеза: ${profile.knownRecipes.length}',
+        Text(tr('Рецепты синтеза: ${profile.knownRecipes.length}', 'Fusion recipes: ${profile.knownRecipes.length}'),
             style: const TextStyle(color: Manga.paper, fontSize: 13)),
         if (profile.protocolUnlockedLevel > 0)
-          Text('Протоколы НУЛЯ: пройдено ${profile.protocolWonLevel} из $maxProtocol',
+          Text(tr('Протоколы НУЛЯ: пройдено ${profile.protocolWonLevel} из $maxProtocol', 'ZERO Protocols: cleared ${profile.protocolWonLevel} of $maxProtocol'),
               style: const TextStyle(color: Manga.paper, fontSize: 13)),
         const SizedBox(height: 8),
-        MangaButton('КОНЦОВКИ · ${endingsFound(profile.endings)} / $endingsTotal',
+        MangaButton(tr('КОНЦОВКИ · ${endingsFound(profile.endings)} / $endingsTotal', 'ENDINGS · ${endingsFound(profile.endings)} / $endingsTotal'),
             key: const ValueKey('endings_button'),
             icon: Icons.auto_stories,
             color: Manga.paper,
@@ -277,7 +280,7 @@ class LegacyPanel extends StatelessWidget {
           const SizedBox(height: 6),
           InkBar(profile.legacy / next.need, color: Manga.acid, height: 8),
           const SizedBox(height: 4),
-          Text('Дальше: ${next.title} — ${profile.legacy} / ${next.need}',
+          Text(tr('Дальше: ${next.title} — ${profile.legacy} / ${next.need}', 'Next: ${next.title} — ${profile.legacy} / ${next.need}'),
               style: const TextStyle(color: Manga.muted, fontSize: 12)),
         ],
       ]),

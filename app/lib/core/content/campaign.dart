@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../activities/city_pilots.dart';
 import '../activities/night_route.dart';
 import '../activities/route_audit.dart';
@@ -419,20 +420,20 @@ StoryEvent _campaignEpisode(WorldState w, Era era) {
 }
 
 String? campaignEventLabel(StoryEvent event) {
-  if (event.id.startsWith('campaign_episode_')) return 'ВОПРОС ЭПОХИ';
-  if (event.id.startsWith('campaign_report_')) return 'ОТЧЁТ ПАРТНЁРА';
-  if (event.id.startsWith('campaign_case_')) return 'ДЕЛО АГЕНТА';
-  if (event.id.startsWith('deadline_')) return 'СРОК БЛИЗКО';
+  if (event.id.startsWith('campaign_episode_')) return tr('ВОПРОС ЭПОХИ', 'ERA QUESTION');
+  if (event.id.startsWith('campaign_report_')) return tr('ОТЧЁТ ПАРТНЁРА', 'PARTNER REPORT');
+  if (event.id.startsWith('campaign_case_')) return tr('ДЕЛО АГЕНТА', 'AGENT CASE');
+  if (event.id.startsWith('deadline_')) return tr('СРОК БЛИЗКО', 'DEADLINE NEAR');
   // спор о ночном рейсе: решает игрок, ядро возражает, итог приносят люди
-  if (event.id == 'core_proposal_nightRoute') return 'ЯДРО ВОЗРАЖАЕТ';
-  if (event.id.startsWith('core_dispute_')) return 'ВАШЕ РЕШЕНИЕ';
-  if (event.id.startsWith('core_forecast_')) return 'ПРОГНОЗ ЯДРА';
-  if (event.id.startsWith('council_')) return 'СОВЕТ РЕГИОНА';
-  if (event.id.startsWith('mandate_')) return 'ПЛАНЕТАРНОЕ РЕШЕНИЕ';
-  if (event.id.startsWith('core_result_')) return 'ИТОГ РЕШЕНИЯ';
-  if (event.id == 'core_check_nightRoute') return 'ВЕДОМОСТЬ';
-  if (event.id.startsWith('core_proposal_')) return 'ПРЕДЛОЖЕНИЕ ЯДРА';
-  if (event.id.startsWith('core_check_')) return 'ПРОВЕРКА ЯДРА';
+  if (event.id == 'core_proposal_nightRoute') return tr('ЯДРО ВОЗРАЖАЕТ', 'THE CORE OBJECTS');
+  if (event.id.startsWith('core_dispute_')) return tr('ВАШЕ РЕШЕНИЕ', 'YOUR DECISION');
+  if (event.id.startsWith('core_forecast_')) return tr('ПРОГНОЗ ЯДРА', 'CORE FORECAST');
+  if (event.id.startsWith('council_')) return tr('СОВЕТ РЕГИОНА', 'REGIONAL COUNCIL');
+  if (event.id.startsWith('mandate_')) return tr('ПЛАНЕТАРНОЕ РЕШЕНИЕ', 'PLANETARY DECISION');
+  if (event.id.startsWith('core_result_')) return tr('ИТОГ РЕШЕНИЯ', 'OUTCOME');
+  if (event.id == 'core_check_nightRoute') return tr('ВЕДОМОСТЬ', 'THE LOG SHEET');
+  if (event.id.startsWith('core_proposal_')) return tr('ПРЕДЛОЖЕНИЕ ЯДРА', 'CORE PROPOSAL');
+  if (event.id.startsWith('core_check_')) return tr('ПРОВЕРКА ЯДРА', 'CORE CHECK');
   return null;
 }
 

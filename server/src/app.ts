@@ -1,7 +1,7 @@
 // HTTP-слой: Fastify, лимиты, проверка запросов и единый формат ответов.
 import Fastify, { type FastifyInstance } from "fastify";
 import type { z } from "zod";
-import type { Claude, ClaudeResult } from "./claude.js";
+import type { Claude, ClaudeResult, Lang } from "./claude.js";
 import type { SpendBudget } from "./budget.js";
 import { parsePartialJson, trimAtPath } from "./partialJson.js";
 import { costOf } from "./pricing.js";
@@ -129,6 +129,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   const deviceOf = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? "";
+  /** Язык игрока из заголовка `x-lang` (по умолчанию русский). */
+  const langOf = (raw: string | string[] | undefined): Lang => ((Array.isArray(raw) ? raw[0] : raw) === "en" ? "en" : "ru");
 
   /**
    * Общая схема эндпоинта: проверка → лимит расходов → Claude → фильтр → ответ.
@@ -170,14 +172,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       };
       reply.raw.once("close", onClose);
       const deadline = deps.requestBudgetMs ? Date.now() + deps.requestBudgetMs : undefined;
+      const lang = langOf(request.headers["x-lang"]);
+      const counted = deps.budget ? deps.claude.withUsage((u) => deps.budget!.recordDevice(device, costOf(u))) : deps.claude;
       const ctx = {
         signal: abort.signal,
         log: request.log,
         ...(deadline !== undefined ? { deadline } : {}),
         // расход ответа — ещё и в счёт устройства (общий учитывает сам клиент Claude)
-        claude: deps.budget ? deps.claude.withUsage((u) => deps.budget!.recordDevice(device, costOf(u))) : deps.claude,
-        // близко к общему лимиту: без корректуры (это ещё один запрос на текст)
-        ...(budget.economy && story.proofread ? { proofread: { ...story.proofread, kinds: [] } } : {}),
+        claude: counted.withLang(lang),
+        // близко к общему лимиту — без корректуры (это ещё один запрос на текст);
+        // корректор правит русскую грамматику, английский текст он не трогает
+        ...((budget.economy || lang === "en") && story.proofread ? { proofread: { ...story.proofread, kinds: [] } } : {}),
       };
       if (!streaming) {
         try {

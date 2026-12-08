@@ -1,3 +1,4 @@
+import '../core/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -121,6 +122,8 @@ class StoryApi {
   Map<String, String> get _headers => {
         'x-device-id': deviceId,
         'content-type': 'application/json',
+        // английская версия: рассказчик пишет по-английски
+        if (L.en) 'x-lang': 'en',
       };
 
   /// Ответ рассказчика: только успешный и с явным `fallback: false`.

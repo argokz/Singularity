@@ -110,6 +110,25 @@ describe("POST /v1/event", () => {
   });
 });
 
+describe("английская версия", () => {
+  it("x-lang: en добавляет английский блок в system; без заголовка — русский рассказчик", async () => {
+    const { app, calls } = makeApp(() => json(sampleEventOutput()));
+    await post(app, "/v1/event", EVENT_REQUEST, { ...DEVICE, "x-lang": "en" });
+    await post(app, "/v1/event", EVENT_REQUEST);
+    const system = (i: number) => (calls[i]!.params.system as { text: string }[]).map((b) => b.text);
+    expect(system(0)).toHaveLength(3);
+    expect(system(0)[2]).toContain("Write ALL player-facing text in natural, simple English");
+    expect(system(1)).toHaveLength(2);
+    expect(system(1).join("\n")).not.toContain("Language override");
+  });
+
+  it("неизвестный язык — русский", async () => {
+    const { app, calls } = makeApp(() => json(sampleEventOutput()));
+    await post(app, "/v1/event", EVENT_REQUEST, { ...DEVICE, "x-lang": "de" });
+    expect(calls[0]!.params.system as unknown[]).toHaveLength(2);
+  });
+});
+
 describe("лимит запросов", () => {
   it("без x-device-id → 400", async () => {
     const { app } = makeApp(() => json(sampleEventOutput()));

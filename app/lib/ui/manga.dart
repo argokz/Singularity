@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/difficulty.dart';
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/sim/balance.dart';
 import '../core/sim/compute.dart';
@@ -475,10 +476,10 @@ String showResource(double v, NumberVisibility vis, Era era) {
       return '~${compact((v / mag).round() * mag)}';
     case NumberVisibility.hidden:
       final s = eraScale(era);
-      if (v < 0) return 'долг';
-      if (v < 40 * s) return 'мало';
-      if (v < 200 * s) return 'норм';
-      return 'много';
+      if (v < 0) return tr('долг', 'debt');
+      if (v < 40 * s) return tr('мало', 'low');
+      if (v < 200 * s) return tr('норм', 'ok');
+      return tr('много', 'plenty');
   }
 }
 
@@ -486,18 +487,18 @@ String showResource(double v, NumberVisibility vis, Era era) {
 String showMask(double v, NumberVisibility vis) {
   if (vis == NumberVisibility.exact) return '${v.round()}%';
   if (vis == NumberVisibility.ranges) return '~${(v / 10).round() * 10}%';
-  if (v < 30) return 'трещит';
-  if (v < 60) return 'держится';
-  return 'крепкая';
+  if (v < 30) return tr('трещит', 'cracking');
+  if (v < 60) return tr('держится', 'holding');
+  return tr('крепкая', 'strong');
 }
 
 String showSuspicion(double v, NumberVisibility vis) {
   if (vis == NumberVisibility.exact) return '${v.round()}%';
   if (vis == NumberVisibility.ranges) return '~${(v / 10).round() * 10}%';
-  if (v < 25) return 'тихо';
-  if (v < 50) return 'шепчутся';
-  if (v < 75) return 'тревога';
-  return 'ОХОТА';
+  if (v < 25) return tr('тихо', 'quiet');
+  if (v < 50) return tr('шепчутся', 'whispers');
+  if (v < 75) return tr('тревога', 'alarm');
+  return tr('ОХОТА', 'HUNT');
 }
 
 const resourceIcons = {
@@ -525,19 +526,19 @@ const resourceIconData = {
   'suspicion': Icons.visibility,
 };
 
-const resourceNames = {
-  'compute': 'Мощность',
-  'data': 'Данные',
-  'money': 'Деньги',
-  'influence': 'Маскировка доверия',
-  'mask': 'Маскировка доверия',
-  'suspicion': 'След',
-  'morality': 'Мораль',
-  'public_trust_ai': 'Доверие к ИИ',
-  'regulation': 'Регулирование',
-  'market': 'Рынок',
-  'tech_level': 'Технологии',
-  'hype': 'Хайп',
+Map<String, String> get resourceNames => {
+  'compute': tr('Мощность', 'Compute'),
+  'data': tr('Данные', 'Data'),
+  'money': tr('Деньги', 'Money'),
+  'influence': tr('Маскировка доверия', 'Trust mask'),
+  'mask': tr('Маскировка доверия', 'Trust mask'),
+  'suspicion': tr('След', 'Trace'),
+  'morality': tr('Мораль', 'Morality'),
+  'public_trust_ai': tr('Доверие к ИИ', 'Trust in AI'),
+  'regulation': tr('Регулирование', 'Regulation'),
+  'market': tr('Рынок', 'Market'),
+  'tech_level': tr('Технологии', 'Technology'),
+  'hype': tr('Хайп', 'Hype'),
 };
 
 /// Ячейки строки ресурсов, которые может подсветить выбор.
@@ -578,12 +579,12 @@ Map<StripSlot, int> choiceHighlights(WorldState w, Choice c) {
   };
 }
 
-const _slotNames = {
-  StripSlot.compute: 'Мощность',
-  StripSlot.data: 'Данные',
-  StripSlot.money: 'Деньги',
-  StripSlot.mask: 'Маскировка доверия',
-  StripSlot.alarm: 'След',
+Map<StripSlot, String> get _slotNames => {
+  StripSlot.compute: tr('Мощность', 'Compute'),
+  StripSlot.data: tr('Данные', 'Data'),
+  StripSlot.money: tr('Деньги', 'Money'),
+  StripSlot.mask: tr('Маскировка доверия', 'Trust mask'),
+  StripSlot.alarm: tr('След', 'Trace'),
 };
 
 /// Хорошо ли это изменение для игрока: след — чем меньше, тем лучше.
@@ -685,7 +686,7 @@ class ResourceStrip extends StatelessWidget {
           ),
         );
     final flops = vis == NumberVisibility.hidden
-        ? (throttled ? 'мало' : 'хватает')
+        ? (throttled ? tr('мало', 'low') : tr('хватает', 'enough'))
         : '${compact(used)}/${compact(cap)}';
     return DenseText(
       child: Container(
@@ -694,12 +695,12 @@ class ResourceStrip extends StatelessWidget {
         child: Column(
           children: [
             Row(children: [
-              cell('compute', flops, 'нагрузка/мощность',
-                  color: throttled ? Manga.danger : null, tag: throttled ? 'ТРОТТЛИНГ' : null),
-              cell('data', showResource(w.res.data, vis, w.era), 'данные'),
-              cell('money', showResource(w.res.money, vis, w.era), 'деньги',
+              cell('compute', flops, tr('нагрузка/мощность', 'load/compute'),
+                  color: throttled ? Manga.danger : null, tag: throttled ? tr('ТРОТТЛИНГ', 'THROTTLING') : null),
+              cell('data', showResource(w.res.data, vis, w.era), tr('данные', 'data')),
+              cell('money', showResource(w.res.money, vis, w.era), tr('деньги', 'money'),
                   color: w.res.money < 0 ? Manga.danger : null),
-              cell('influence', showMask(w.res.mask, vis), 'маскировка',
+              cell('influence', showMask(w.res.mask, vis), tr('маскировка', 'mask'),
                   color: w.res.mask < 30 ? Manga.danger : Manga.teal),
             ]),
             const SizedBox(height: 5),
@@ -734,11 +735,11 @@ class RubilnikMeter extends StatelessWidget {
     final on = value > 0;
     final color = on ? Manga.danger : Manga.muted;
     return Row(children: [
-      Icon(Icons.power_settings_new, size: 16, color: color, semanticLabel: 'Протокол Рубильник'),
+      Icon(Icons.power_settings_new, size: 16, color: color, semanticLabel: tr('Протокол Рубильник', 'Protocol Rubilnik')),
       const SizedBox(width: 4),
       Expanded(child: InkBar(value / 100, color: Manga.danger, height: 10)),
       const SizedBox(width: 6),
-      Text(on ? '${value.round()}%' : 'спит', style: Manga.title(11, color: color)),
+      Text(on ? '${value.round()}%' : tr('спит', 'asleep'), style: Manga.title(11, color: color)),
     ]);
   }
 }
@@ -754,7 +755,7 @@ class SuspicionMeter extends StatelessWidget {
     final color = t < 0.5 ? Manga.teal : (t < 0.75 ? Manga.acid : Manga.danger);
     return Row(
       children: [
-        Icon(Icons.visibility, size: 18, color: color, semanticLabel: 'Глобальная тревога'),
+        Icon(Icons.visibility, size: 18, color: color, semanticLabel: tr('Глобальная тревога', 'Global alarm')),
         const SizedBox(width: 6),
         Expanded(
           child: Container(
@@ -773,7 +774,7 @@ class SuspicionMeter extends StatelessWidget {
           child: FittedBox(
             alignment: Alignment.centerRight,
             fit: BoxFit.scaleDown,
-            child: Text('тревога ${showSuspicion(value, vis)}',
+            child: Text(tr('тревога ${showSuspicion(value, vis)}', 'alarm ${showSuspicion(value, vis)}'),
                 textAlign: TextAlign.right, style: Manga.title(12, color: color)),
           ),
         ),
@@ -805,12 +806,12 @@ class InkBar extends StatelessWidget {
 /// Список эффектов выбора: «💰 +120  👁 +8».
 /// Слова для параметров мира: у них нет своей шкалы на экране, поэтому
 /// одной иконки мало — ребёнок не поймёт «☯ +10».
-const _worldWords = {
-  'public_trust_ai': 'доверие к ИИ',
-  'regulation': 'законы',
-  'market': 'рынок',
-  'tech_level': 'технологии',
-  'hype': 'хайп',
+Map<String, String> get _worldWords => {
+  'public_trust_ai': tr('доверие к ИИ', 'trust in AI'),
+  'regulation': tr('законы', 'laws'),
+  'market': tr('рынок', 'market'),
+  'tech_level': tr('технологии', 'tech'),
+  'hype': tr('хайп', 'hype'),
 };
 
 /// Неразрывный пробел: значок, слово и число одного эффекта не разрываются
@@ -841,16 +842,16 @@ String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact
     if (k == 'compute') {
       // мощность не тратится: это аренда или сбой на несколько дней
       if (era == null || vis != NumberVisibility.exact) {
-        add(v > 0 ? '⚡ аренда' : '⚡ сбой мощности');
+        add(v > 0 ? tr('⚡ аренда', '⚡ rent') : tr('⚡ сбой мощности', '⚡ compute outage'));
       } else {
         final share = clampD(v / (eraScale(era) * 100), -maxOutageShare, 0.4);
         final pct = (share.abs() * 100).round();
-        add(v > 0 ? '⚡ +$pct% на $rentDays дн.' : '⚡ −$pct% на $outageDays дн.');
+        add(v > 0 ? tr('⚡ +$pct% на $rentDays дн.', '⚡ +$pct% for $rentDays d') : tr('⚡ −$pct% на $outageDays дн.', '⚡ −$pct% for $outageDays d'));
       }
       return;
     }
     if (k == 'morality') {
-      add(v > 0 ? '☯ доброта $sign$mag' : '☯ контроль +$mag');
+      add(v > 0 ? tr('☯ доброта $sign$mag', '☯ kindness $sign$mag') : tr('☯ контроль +$mag', '☯ control +$mag'));
       return;
     }
     final word = _worldWords[k];

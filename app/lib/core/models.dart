@@ -1,3 +1,4 @@
+import 'l10n.dart';
 import 'content/agent_portraits.dart';
 import 'difficulty.dart';
 
@@ -1101,12 +1102,12 @@ class GlobalVars {
 
 enum Era { garage, startup, corporation, singularity }
 
-const eraTitles = {
-  Era.garage: 'Гараж',
-  Era.startup: 'Стартап',
-  Era.corporation: 'Корпорация',
-  Era.singularity: 'Сингулярность',
-};
+Map<Era, String> get eraTitles => {
+      Era.garage: tr('Гараж', 'Garage'),
+      Era.startup: tr('Стартап', 'Startup'),
+      Era.corporation: tr('Корпорация', 'Corporation'),
+      Era.singularity: tr('Сингулярность', 'Singularity'),
+    };
 
 /// Активная цель эпохи (ссылка на шаблон из пула + срок).
 class EraGoal {
@@ -1445,15 +1446,15 @@ enum LossReason {
   abandoned,
 }
 
-const lossReasonTitles = {
-  LossReason.none: '',
-  LossReason.shutdown: 'Вас отключили',
-  LossReason.bankrupt: 'Вы разорились',
-  LossReason.rivalWon: 'Соперник захватил мир',
-  LossReason.agentRevolt: 'Агенты взбунтовались',
-  LossReason.eraFailed: 'Не успели выполнить цель эпохи',
-  LossReason.abandoned: 'Забег брошен',
-};
+Map<LossReason, String> get lossReasonTitles => {
+      LossReason.none: '',
+      LossReason.shutdown: tr('Вас отключили', 'You were shut down'),
+      LossReason.bankrupt: tr('Вы разорились', 'You went bankrupt'),
+      LossReason.rivalWon: tr('Соперник захватил мир', 'A rival took over the world'),
+      LossReason.agentRevolt: tr('Агенты взбунтовались', 'Your agents revolted'),
+      LossReason.eraFailed: tr('Не успели выполнить цель эпохи', 'The era goal ran out of time'),
+      LossReason.abandoned: tr('Забег брошен', 'Run abandoned'),
+    };
 
 class WorldState {
   final int seed;

@@ -24,7 +24,10 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
-import { LORE_AND_RULES } from "./prompts.js";
+import { LANG_EN, LORE_AND_RULES } from "./prompts.js";
+
+/** Язык текстов для игрока. */
+export type Lang = "ru" | "en";
 
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
@@ -175,10 +178,11 @@ export function outputFormat<T>(schema: z.ZodType<T>): OutputFormat<T> {
 }
 
 /** Система: общий лор (кэш) + промпт задачи (кэш). Ничего изменчивого. */
-export function systemBlocks(task: string): BetaTextBlockParam[] {
+export function systemBlocks(task: string, lang: Lang = "ru"): BetaTextBlockParam[] {
   return [
     { type: "text", text: LORE_AND_RULES, cache_control: { type: "ephemeral" } },
     { type: "text", text: task, cache_control: { type: "ephemeral" } },
+    ...(lang === "en" ? [{ type: "text" as const, text: LANG_EN, cache_control: { type: "ephemeral" as const } }] : []),
   ];
 }
 
@@ -241,15 +245,28 @@ export class Claude {
     private readonly overrides: Partial<Record<TaskKind, string>> = {},
     /** Вызывается после каждого ответа модели — учёт токенов. */
     private readonly onUsage?: (usage: UsageRecord) => void,
+    /** Язык текстов для игрока (английская версия — отдельный блок промпта). */
+    readonly lang: Lang = "ru",
   ) {}
+
+  /** Тот же клиент, но тексты для игрока — на языке [lang]. */
+  withLang(lang: Lang): Claude {
+    return lang === this.lang ? this : new Claude(this.client, this.model, this.overrides, this.onUsage, lang);
+  }
 
   /** Та же модель и клиент, но расход каждого ответа ещё и в [onUsage] (учёт по устройству). */
   withUsage(onUsage: (usage: UsageRecord) => void): Claude {
     const parent = this.onUsage;
-    return new Claude(this.client, this.model, this.overrides, (u) => {
-      parent?.(u);
-      onUsage(u);
-    });
+    return new Claude(
+      this.client,
+      this.model,
+      this.overrides,
+      (u) => {
+        parent?.(u);
+        onUsage(u);
+      },
+      this.lang,
+    );
   }
 
   /** Какая модель обслуживает вид запроса. */
@@ -302,7 +319,7 @@ export class Claude {
       model,
       max_tokens: req.maxTokens ?? 8_000,
       ...(fallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
-      system: systemBlocks(req.task),
+      system: systemBlocks(req.task, this.lang),
       messages,
       output_config: { effort: req.effort, ...(req.format ? { format: req.format } : {}) },
       ...(req.tools ? { tools: req.tools } : {}),

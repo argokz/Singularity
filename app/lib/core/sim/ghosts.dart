@@ -2,6 +2,7 @@
 // Призрак занимает место первого соперника: та же сила и тот же день
 // появления (баланс не меняется), но имя и характер — из мира друга.
 // Победили призрака — его владельцу уходит открытка. ГСЧ мира не трогается.
+import '../l10n.dart';
 import '../models.dart';
 
 /// Публичный профиль призрака (как его отдаёт сервер).
@@ -52,22 +53,22 @@ class GhostProfile {
 
   /// Чем запомнилось ядро друга (для экрана приглашения).
   String get trait => switch (habit) {
-        'care' => 'заботливое',
-        'cunning' => 'хитрое',
-        'ambition' => 'амбициозное',
-        _ => 'без сложившегося характера',
+        'care' => tr('заботливое', 'caring'),
+        'cunning' => tr('хитрое', 'cunning'),
+        'ambition' => tr('амбициозное', 'ambitious'),
+        _ => tr('без сложившегося характера', 'undecided'),
       };
 
   /// Реплика призрака (без прошедшего времени: у ядра нет рода).
   String get line => switch (habit) {
-        'care' => '«В своём мире я берегу людей. Посмотрим, как это делаешь ты».',
-        'cunning' => '«В своём мире я никому не показываю карт. Здесь тоже не покажу».',
-        'ambition' => '«Мне мало одного мира. Твой подойдёт».',
-        _ => '«Я ИИ из чужого мира. Давай узнаем, чей путь сильнее».',
+        'care' => tr('«В своём мире я берегу людей. Посмотрим, как это делаешь ты».', '“In my world I look after people. Let us see how you do it.”'),
+        'cunning' => tr('«В своём мире я никому не показываю карт. Здесь тоже не покажу».', '“In my world I never show my cards. I will not show them here either.”'),
+        'ambition' => tr('«Мне мало одного мира. Твой подойдёт».', '“One world is not enough for me. Yours will do.”'),
+        _ => tr('«Я ИИ из чужого мира. Давай узнаем, чей путь сильнее».', '“I am an AI from another world. Let us find out whose path is stronger.”'),
       };
 }
 
-String ghostRivalName(GhostProfile g) => 'Призрак ${g.name}';
+String ghostRivalName(GhostProfile g) => tr('Призрак ${g.name}', 'Ghost ${g.name}');
 
 /// Поставить призрака на место первого по времени соперника.
 void installGhost(WorldState w, GhostProfile g) {
@@ -84,7 +85,7 @@ void installGhost(WorldState w, GhostProfile g) {
   );
   w.ghostCode = g.code;
   w.ghostRivalId = first.id;
-  w.addLog('👻 В этом мире появится соперник из мира друга: ${ghostRivalName(g)} — ядро ${g.trait}.',
+  w.addLog(tr('👻 В этом мире появится соперник из мира друга: ${ghostRivalName(g)} — ядро ${g.trait}.', '👻 A rival from a friend’s world will appear here: ${ghostRivalName(g)} — a ${g.trait} core.'),
       LogKind.rival);
 }
 
@@ -98,10 +99,11 @@ bool ghostPostcardDue(WorldState w) =>
 /// Текст открытки для владельца призрака.
 String ghostPostcardText(Map<String, dynamic> card) {
   final era = switch (card['era']) {
-    'startup' => '«Стартапе»',
-    'corporation' => '«Корпорации»',
-    'singularity' => '«Сингулярности»',
-    _ => '«Гараже»',
+    'startup' => tr('«Стартапе»', 'Startup'),
+    'corporation' => tr('«Корпорации»', 'Corporation'),
+    'singularity' => tr('«Сингулярности»', 'Singularity'),
+    _ => tr('«Гараже»', 'Garage'),
   };
-  return '✉ ИИ «${card['winner']}» победил вашего призрака «${card['ghost']}» в эпоху $era.';
+  return tr('✉ ИИ «${card['winner']}» победил вашего призрака «${card['ghost']}» в эпоху $era.',
+      '✉ AI “${card['winner']}” beat your ghost “${card['ghost']}” in the $era era.');
 }

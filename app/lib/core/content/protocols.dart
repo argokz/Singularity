@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../difficulty.dart';
 import '../models.dart';
 
@@ -101,4 +102,4 @@ double protocolRubilnikFloor(WorldState w, double reached) {
 
 /// «Сингулярность · Протокол 3» для летописи и меню.
 String runLevelTitle(Difficulty d, int protocol) =>
-    protocol > 0 ? '${d.params.title} · Протокол $protocol' : d.params.title;
+    protocol > 0 ? '${d.params.title} · ${tr('Протокол', 'Protocol')} $protocol' : d.params.title;

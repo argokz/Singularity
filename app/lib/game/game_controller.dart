@@ -1,3 +1,4 @@
+import '../core/l10n.dart';
 import '../core/sim/ghosts.dart';
 import '../core/sim/automation.dart';
 import 'dart:async';
@@ -376,7 +377,7 @@ class GameController extends ChangeNotifier {
 
   /// Пробная фраза голосом из конструктора облика. false — озвучка недоступна.
   Future<bool> previewVoice(String voice) async {
-    final mp3 = await api.voice('Привет! Я твой новый ИИ. Ну что, захватим мир — по-доброму?', voice);
+    final mp3 = await api.voice(tr('Привет! Я твой новый ИИ. Ну что, захватим мир — по-доброму?', 'Hi! I am your new AI. So, shall we take over the world — the kind way?'), voice);
     if (mp3 == null || _disposed) return false;
     await audio.speak(mp3);
     return true;
@@ -397,6 +398,7 @@ class GameController extends ChangeNotifier {
   static Future<GameController> create({bool enableAudio = true}) async {
     final saves = await SaveService.open();
     final profile = saves.loadProfile();
+    L.lang = langFromName(profile.lang);
     await saves.saveProfile(profile);
     final fb = FallbackEvents.parse(
         await rootBundle.loadString('assets/content/fallback_events.json'));
@@ -876,7 +878,7 @@ class GameController extends ChangeNotifier {
       protocolRecord: firstProtocolWin ? protocolRule(w.protocol) : null,
       protocolOpened: protocolsNow > protocolsBefore ? protocolsNow : null,
       lines: localHubScene(won: won, reason: w.lossReason, era: w.era, cast: w.cast, ending: endingId),
-      title: won ? 'Мир ваш. Что дальше?' : 'Гараж после бури',
+      title: won ? tr('Мир ваш. Что дальше?', 'The world is yours. What next?') : tr('Гараж после бури', 'The garage after the storm'),
       loading: api.configured,
     );
     await saves.saveProfile(profile);
@@ -1021,7 +1023,7 @@ class GameController extends ChangeNotifier {
         'won': won,
         'era': w.era.name,
         'difficulty': w.protocol > 0
-            ? '${w.difficulty.params.title} · Протокол ${w.protocol}'
+            ? tr('${w.difficulty.params.title} · Протокол ${w.protocol}', '${w.difficulty.params.title} · Protocol ${w.protocol}')
             : w.difficulty.params.title,
         'loss_reason': won ? '' : lossReasonTitles[w.lossReason],
         'days': w.tick,
@@ -1054,7 +1056,7 @@ class GameController extends ChangeNotifier {
   void openHub() {
     hub = HubVisit(
       fragment: null,
-      title: profile.lastHubTitle.isEmpty ? 'Серверная' : profile.lastHubTitle,
+      title: profile.lastHubTitle.isEmpty ? tr('Серверная', 'Server Room') : profile.lastHubTitle,
       lines: profile.lastHubLines,
       loading: false,
     );
@@ -1106,12 +1108,11 @@ class GameController extends ChangeNotifier {
     final bad = w.log.where((l) => l.kind == LogKind.bad || l.kind == LogKind.decision).toList();
     final tail = bad.length > 3 ? bad.sublist(bad.length - 3) : bad;
     return Chronicle(
-      'Летопись ${w.core.name}',
+      tr('Летопись ${w.core.name}', 'Chronicle of ${w.core.name}'),
       lossReasonTitles[w.lossReason]!,
-      'Ядро «${w.core.name}» начинало в гараже (${w.startCity}) и продержалось ${w.tick} дн., '
-          'дойдя до эпохи «${eraTitles[w.era]}».',
+      tr('Ядро «${w.core.name}» начинало в гараже (${w.startCity}) и продержалось ${w.tick} дн., дойдя до эпохи «${eraTitles[w.era]}».', 'Core “${w.core.name}” started in a garage (${w.startCity}) and held on for ${w.tick} days, reaching the “${eraTitles[w.era]}” era.'),
       [for (final l in tail) (tick: l.tick, decision: l.text, whyFatal: '')],
-      'Новый мир будет другим. Решения придётся искать заново.',
+      tr('Новый мир будет другим. Решения придётся искать заново.', 'The next world will be different. You will have to find the answers again.'),
     );
   }
 
@@ -1181,9 +1182,9 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> _act(ActionResult Function(WorldState w) f) async {
     final w = world;
     if (w == null || _closing || _deciding) {
-      return const ActionResult.fail('Дождитесь сохранения');
+      return ActionResult.fail(tr('Дождитесь сохранения', 'Wait for the save'));
     }
-    if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+    if (!w.isAlive) return ActionResult.fail(tr('Игра окончена', 'Game over'));
     final r = f(w);
     toast = r.ok ? null : r.message;
     await saves.saveRun(w);
@@ -1321,7 +1322,7 @@ class GameController extends ChangeNotifier {
   /// Включить или выключить автоматику рутины (с «Корпорации»).
   Future<ActionResult> setAutomation({bool? train, bool? sort}) => _act((w) {
         if (!automationOpen(w)) {
-          return const ActionResult.fail('Автоматика откроется в эпоху «Корпорация»');
+          return ActionResult.fail(tr('Автоматика откроется в эпоху «Корпорация»', 'Automation opens in the Corporation era'));
         }
         if (train != null) w.autoTrain = train;
         if (sort != null) w.autoSort = sort;
@@ -1539,7 +1540,7 @@ class GameController extends ChangeNotifier {
 
   Future<ActionResult> invest(String contactId, {required bool withData}) => _act((w) {
         final c = w.contact(contactId);
-        if (c == null) return const ActionResult.fail('Нет такой связи');
+        if (c == null) return ActionResult.fail(tr('Нет такой связи', 'No such contact'));
         final blocker = investBlocker(w, c, withData: withData);
         if (blocker != null) return ActionResult.fail(blocker);
         investContact(w, c, withData: withData);
@@ -1551,8 +1552,8 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> operate(Operation op, {String? regionId}) => _act((w) {
         final blocker = operationBlocker(w, op);
         if (blocker != null) return ActionResult.fail(blocker);
-        if (op.needsRegion && regionId == null) return const ActionResult.fail('Выберите регион');
-        if (!runOperation(w, op, regionId: regionId)) return const ActionResult.fail('Операцию сейчас нельзя запустить');
+        if (op.needsRegion && regionId == null) return ActionResult.fail(tr('Выберите регион', 'Choose a region'));
+        if (!runOperation(w, op, regionId: regionId)) return ActionResult.fail(tr('Операцию сейчас нельзя запустить', 'This operation cannot start right now'));
         checkLossConditions(w);
         return const ActionResult.ok();
       });
@@ -1712,7 +1713,7 @@ class GameController extends ChangeNotifier {
   Future<(ArcadeOutcome, bool)> finishArcade(Activity a, ArcadeOutcome Function(WorldState w) f) async {
     final w = world;
     if (w == null || !w.isAlive || _closing) {
-      return (const ArcadeOutcome(good: false, lines: ['Мир уже закрыт.'], score: 0), false);
+      return (ArcadeOutcome(good: false, lines: [tr('Мир уже закрыт.', 'The world is already closed.')], score: 0), false);
     }
     final r = f(w);
     w.challengeRegion = '';
@@ -1754,6 +1755,16 @@ class GameController extends ChangeNotifier {
     await saves.saveProfile(profile);
     notifyListeners();
     if (_dailyPending != null) unawaited(_sendDailyResult());
+  }
+
+  /// Язык интерфейса и рассказчика (сразу для всех экранов).
+  Future<void> setLang(Lang lang) async {
+    profile.lang = lang.name;
+    L.lang = lang;
+    // уже подготовленные карточки написаны на прежнем языке
+    world?.preparedEvents.clear();
+    await saves.saveProfile(profile);
+    notifyListeners();
   }
 
   Future<void> setSchedule(PlaySchedule s) async {
@@ -1837,17 +1848,17 @@ class GameController extends ChangeNotifier {
   }
 
   String _cloudError(int status) => switch (status) {
-        0 => 'Сервер не отвечает. Проверьте адрес в настройках.',
-        401 => 'Облачная запись не найдена. Сохраните игру в облако заново.',
-        404 => 'Код не найден или устарел. Попросите новый.',
-        413 => 'Сохранение слишком большое для облака.',
-        429 => 'Слишком много попыток. Подождите немного.',
-        _ => 'Облако сейчас недоступно (код $status).',
+        0 => tr('Сервер не отвечает. Проверьте адрес в настройках.', 'The server does not answer. Check the address in settings.'),
+        401 => tr('Облачная запись не найдена. Сохраните игру в облако заново.', 'Cloud save not found. Save your game to the cloud again.'),
+        404 => tr('Код не найден или устарел. Попросите новый.', 'Code not found or expired. Ask for a new one.'),
+        413 => tr('Сохранение слишком большое для облака.', 'The save is too large for the cloud.'),
+        429 => tr('Слишком много попыток. Подождите немного.', 'Too many attempts. Please wait a little.'),
+        _ => tr('Облако сейчас недоступно (код $status).', 'The cloud is unavailable right now (code $status).'),
       };
 
   /// Сохранить игру в облако. null — получилось, иначе текст ошибки.
   Future<String?> cloudUpload() async {
-    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
+    if (!api.configured) return tr('Сначала подключите сервер рассказчика.', 'Connect the narrator server first.');
     if (cloudBusy) return null;
     cloudBusy = true;
     notifyListeners();
@@ -1889,8 +1900,8 @@ class GameController extends ChangeNotifier {
   /// Перенести игру с другого устройства по коду: профиль и партии этого
   /// устройства заменяются. Адрес сервера и id устройства остаются свои.
   Future<String?> cloudClaim(String code) async {
-    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
-    if (_closing || _deciding || cloudBusy) return 'Дождитесь сохранения';
+    if (!api.configured) return tr('Сначала подключите сервер рассказчика.', 'Connect the narrator server first.');
+    if (_closing || _deciding || cloudBusy) return tr('Дождитесь сохранения', 'Wait for the save');
     cloudBusy = true;
     notifyListeners();
     try {
@@ -1899,7 +1910,7 @@ class GameController extends ChangeNotifier {
       final save = r.save;
       if (r.status != 200 || save == null || r.token.isEmpty) return _cloudError(r.status);
       final rawProfile = save['profile'];
-      if (rawProfile is! Map) return 'В облаке нет профиля игры.';
+      if (rawProfile is! Map) return tr('В облаке нет профиля игры.', 'The cloud has no game profile.');
       final next = Profile.fromJson({
         ...rawProfile.cast<String, dynamic>(),
         'deviceId': profile.deviceId,
@@ -1922,6 +1933,7 @@ class GameController extends ChangeNotifier {
       _timer?.cancel();
       await saves.replaceAll(next, run: run, daily: daily);
       profile = next;
+      L.lang = langFromName(next.lang);
       world = run ?? daily;
       parkedRun = null;
       parkedDaily = run != null ? daily : null;
@@ -1972,15 +1984,15 @@ class GameController extends ChangeNotifier {
 
   /// Пригласить призрака друга по коду. null — получилось, иначе текст ошибки.
   Future<String?> inviteGhost(String raw) async {
-    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
+    if (!api.configured) return tr('Сначала подключите сервер рассказчика.', 'Connect the narrator server first.');
     final code = raw.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
-    if (code.isEmpty) return 'Введите код призрака друга.';
-    if (code == profile.ghostCode) return 'Это код вашего собственного призрака.';
+    if (code.isEmpty) return tr('Введите код призрака друга.', 'Enter your friend\'s ghost code.');
+    if (code == profile.ghostCode) return tr('Это код вашего собственного призрака.', 'This is your own ghost code.');
     final r = await api.ghostFetch(code);
     if (_disposed) return null;
     final g = GhostProfile.fromJson({...?r.ghost, 'code': code});
     if (r.status != 200 || g == null) {
-      return r.status == 404 ? 'Призрак с таким кодом не найден.' : _cloudError(r.status);
+      return r.status == 404 ? tr('Призрак с таким кодом не найден.', 'No ghost with this code.') : _cloudError(r.status);
     }
     profile.invitedGhost = g.toJson();
     await saves.saveProfile(profile);
@@ -2005,7 +2017,7 @@ class GameController extends ChangeNotifier {
         final ok = await api.ghostPostcard(w.ghostCode, w.core.name, w.era.name);
         if (!ok || _disposed) return;
         w.ghostPostcardSent = true;
-        w.addLog('✉ Владелец призрака получит открытку о вашей победе.', LogKind.good);
+        w.addLog(tr('✉ Владелец призрака получит открытку о вашей победе.', '✉ The ghost’s owner will get a postcard about your win.'), LogKind.good);
         await saves.saveRun(w);
       } finally {
         _postcardSending = false;
