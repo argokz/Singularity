@@ -265,9 +265,10 @@ void main() {
       final w = _promiseWorld();
       w.tick = 10;
       deliverDeadlineCard(w);
-      resolveDecision(w, _card(w).event.id, 0);
+      final card = _card(w).event;
+      resolveDecision(w, card.id, card.choices.indexWhere((c) => c.label.startsWith('Попросить отсрочку')));
       expect(campaignPromiseDue(w, Era.garage), 14 + campaignExtensionDays);
-      expect(campaignPromises(w).single, contains('осталось 9 дн.'));
+      expect(campaignPromiseStatus(w, Era.garage) ?? campaignPromises(w).single, contains('9 дн.'));
       w.tick = 14;
       expect(campaignReportDueThisTick(w), isFalse);
       expect(campaignEvent(w), isNull);

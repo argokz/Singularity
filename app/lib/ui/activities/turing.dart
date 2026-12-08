@@ -298,7 +298,11 @@ class _TuringDraft extends StatelessWidget {
         const SizedBox(height: 12),
         Text(draft.judgePersona, style: const TextStyle(color: Manga.paper, fontSize: 13, fontStyle: FontStyle.italic)),
         const SizedBox(height: 14),
-        MangaPanel(shadow: Manga.acid, child: Text('«${draft.question} ▍', style: Manga.title(20))),
+        // курсор — пока пишется вопрос; появились варианты — вопрос дописан
+        MangaPanel(
+            shadow: Manga.acid,
+            child: Text(draft.options.isEmpty ? '«${draft.question} ▍' : '«${draft.question}»',
+                style: Manga.title(20))),
         const SizedBox(height: 18),
         for (final o in draft.options) ...[
           MangaButton(o, expand: true, fontSize: 15, color: Manga.paper, onPressed: null),

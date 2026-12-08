@@ -584,9 +584,9 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                                           : Icons.east)
                                                     : null,
                                                 // кислотный цвет — у идеи ядра, когда она есть
-                                                color: i.isEven && !ownIdea
-                                                    ? Manga.acid
-                                                    : Manga.paper,
+                                                color: ownIdea
+                                                    ? Manga.paper
+                                                    : Manga.acid,
                                                 onPressed: _busy
                                                     ? null
                                                     : () => _choose(p, i),
@@ -1181,7 +1181,9 @@ class _AnswerSheet extends StatelessWidget {
                   world: w,
                   choice: e.choices[i],
                   price: choicePrice(w, e, i),
-                  color: i.isEven && !ownIdea ? Manga.acid : Manga.paper,
+                  // все варианты на равных: ни один не выглядит «нерекомендуемым»;
+                  // кислотный цвет уходит идее ядра, когда она есть
+                  color: ownIdea ? Manga.paper : Manga.acid,
                   onPressed: () => pick(i),
                 ),
               const SizedBox(height: 16),
@@ -1237,7 +1239,8 @@ class _PricedChoice extends StatelessWidget {
           ],
         ),
       ),
-      _ChoiceForecast(world: world, choice: choice, showGets: false),
+      // цена уже написана строками ОТДАЁТЕ/ПОЛУЧАЕТЕ: здесь — только предупреждения
+      _ChoiceForecast(world: world, choice: choice, showGets: false, showHints: false),
     ],
   );
 }
@@ -1326,14 +1329,19 @@ class _ChoiceForecast extends StatelessWidget {
   final WorldState world;
   final Choice choice;
 
-  /// Строка «Получаете: …». В шторке вопроса эпохи то же самое уже
-  /// написано строкой «ПОЛУЧАЕТЕ» — там она не повторяется.
+  /// Строки «Отдаёте / Получаете: …». В шторке вопроса эпохи то же самое
+  /// уже написано строками «ОТДАЁТЕ / ПОЛУЧАЕТЕ» — там они не повторяются.
   final bool showGets;
+
+  /// Короткий прогноз по ресурсам («💰 нужны деньги»). В шторке его заменяет
+  /// цена словами.
+  final bool showHints;
 
   const _ChoiceForecast({
     required this.world,
     required this.choice,
     this.showGets = true,
+    this.showHints = true,
   });
 
   @override
@@ -1347,7 +1355,12 @@ class _ChoiceForecast extends StatelessWidget {
         (applied['suspicion'] ?? 0) > 0;
     final money = applied['money'] ?? 0;
     final worsensDebt = money < 0 && world.res.money + money < 0;
-    final hint = params.previewEffects
+    // маскировку двигают три ключа с разным весом (как в applyEffects)
+    final mask = (applied['influence'] ?? 0) * 0.35 + (applied['mask'] ?? 0) + (applied['public_trust_ai'] ?? 0) * 0.3;
+    final trust = applied['public_trust_ai'] ?? 0;
+    final hint = !showHints
+        ? ''
+        : params.previewEffects
         ? describeEffects(applied, era: world.era)
         : params.hints
         ? [
@@ -1357,8 +1370,10 @@ class _ChoiceForecast extends StatelessWidget {
             if (money < 0) '💰 нужны деньги',
             if ((applied['data'] ?? 0) > 0) '📊 придут данные',
             if ((applied['data'] ?? 0) < 0) '📊 нужны данные',
-            if ((applied['influence'] ?? 0) > 0) '🛡 маскировка растёт',
-            if ((applied['influence'] ?? 0) < 0) '🛡 маскировка падает',
+            if (mask >= 0.5) '🛡 маскировка растёт',
+            if (mask <= -0.5) '🛡 маскировка падает',
+            if (trust >= 0.5) '🤝 доверие к ИИ растёт',
+            if (trust <= -0.5) '🤝 доверие к ИИ падает',
             if ((applied['compute'] ?? 0) < 0) '⚡ сбой мощности',
             // перенос — только между подсказками и после точки: «🛡 маскировка
             // падает» не рвётся на две строки, «·» не начинает строку
@@ -1369,7 +1384,9 @@ class _ChoiceForecast extends StatelessWidget {
         choice.hiddenConsequence.isNotEmpty;
     // написанная цена варианта (карточка срока, отчёт): что даёт выбор
     final gets = showGets ? choice.gets : '';
+    final gives = showGets ? choice.gives : '';
     if (hint.isEmpty &&
+        gives.isEmpty &&
         !canBeShutDown &&
         !worsensDebt &&
         !hasEcho &&
@@ -1381,6 +1398,15 @@ class _ChoiceForecast extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (gives.isNotEmpty)
+            Text(
+              'Отдаёте: $gives',
+              style: const TextStyle(
+                color: Manga.pulse,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           if (gets.isNotEmpty)
             Text(
               'Получаете: $gets',

@@ -87,6 +87,12 @@ class CoreTab extends StatelessWidget {
                       key: ValueKey('core-promise-$id'),
                       style: const TextStyle(fontSize: 14, height: 1.3),
                     ),
+                    if (_promiseStatus(w, id) case final status?)
+                      Text(
+                        status,
+                        key: ValueKey('core-promise-status-$id'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                   ],
                 ],
               ],
@@ -719,4 +725,12 @@ class _CorePortrait extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Живой статус обещания по ключу записи (`campaign_episode_<эпоха>`).
+String? _promiseStatus(WorldState w, String id) {
+  for (final era in Era.values) {
+    if (campaignPromiseKey(era) == id) return campaignPromiseStatus(w, era);
+  }
+  return null;
 }

@@ -66,7 +66,9 @@ void main() {
       withCampaign: true,
     );
     resolveDecision(w, w.pending.single.event.id, 0);
-    expect(campaignPromises(w).single, contains('осталось 14 дн.'));
+    // обещание записано словами: статус стоит под ним, а не отдельной строкой
+    expect(campaignPromises(w), isEmpty);
+    expect(campaignPromiseStatus(w, Era.garage), contains('до отчёта 14 дн.'));
     expect(hireAgent(w, AgentClass.marketer, 'Тест').ok, isTrue);
     final agent = w.agents.single;
     agent.mission = Mission(

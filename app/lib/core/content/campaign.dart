@@ -3,7 +3,7 @@ import '../activities/night_route.dart';
 import '../activities/route_audit.dart';
 import '../models.dart';
 import 'countries.dart';
-import 'world_content.dart' show driverNamesF, driverNamesM;
+import 'world_content.dart' show driverNamesFor;
 
 const campaignFlag = 'campaign_v1';
 
@@ -490,6 +490,21 @@ void recordCampaignDelivery(WorldState w, {required bool contract}) {
   w.flags.putIfAbsent(_deliveryFlag(era), () => w.tick);
 }
 
+/// Ключ записанного обещания эпохи в [WorldState.promises].
+String campaignPromiseKey(Era era) => 'campaign_episode_${era.name}';
+
+/// Живой статус обещания эпохи для строки под самим обещанием
+/// («⏳ осталось 9 дн.») или null, если отчёт уже был.
+String? campaignPromiseStatus(WorldState w, Era era) {
+  if (!w.flags.containsKey(campaignFlag)) return null;
+  final due = campaignPromiseDue(w, era);
+  if (due == null || w.flags.containsKey(_reportFlag(era))) return null;
+  final left = due - w.tick;
+  if (w.flags.containsKey(_deliveryFlag(era))) return '✓ выполнено, ждите отчёта';
+  if (left <= 0) return '⏳ срок истёк, ждите отчёта';
+  return '⏳ до отчёта $left дн.';
+}
+
 Iterable<String> campaignPromises(WorldState w) sync* {
   if (!w.flags.containsKey(campaignFlag)) return;
   for (final promise in _promises) {
@@ -497,6 +512,8 @@ Iterable<String> campaignPromises(WorldState w) sync* {
     if (due == null || w.flags.containsKey(_reportFlag(promise.era))) {
       continue;
     }
+    // обещание записано словами — статус покажем под ним, без повтора
+    if (w.promises.containsKey(campaignPromiseKey(promise.era))) continue;
     final partner = campaignPromisePartner(w, promise.era).name.nom;
     final left = due - w.tick;
     if (w.flags.containsKey(_deliveryFlag(promise.era))) {
@@ -625,7 +642,7 @@ String campaignDriverName(WorldState w) {
     for (final a in w.agents) a.name,
     for (final m in w.cast.all) m.full.nom,
   };
-  final pool = [...driverNamesF, ...driverNamesM];
+  final pool = [...driverNamesFor(w.country, Gender.f), ...driverNamesFor(w.country, Gender.m)];
   final free = pool.where((n) => !taken.contains(n)).toList();
   final list = free.isEmpty ? pool : free;
   return list[(w.seed ^ 0x3e1d5b27).abs() % list.length];

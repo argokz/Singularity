@@ -594,7 +594,7 @@ class _SessionControls extends StatelessWidget {
       'codex' => 'Кодекс ИИ',
       'cycle' => 'конец цикла',
       'user' => 'пауза',
-      'resume' => 'пауза: нажмите ▶, когда будете готовы',
+      'resume' => 'пауза · нажмите ▶',
       _ => 'до конца цикла ${daysToCycleEnd(w)} дн.',
     };
     return Container(

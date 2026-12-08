@@ -16,6 +16,7 @@ import 'dart:math' as math;
 
 import '../content/campaign.dart';
 import '../content/countries.dart';
+import '../content/world_content.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'balance.dart';
@@ -210,10 +211,29 @@ StoryEvent? deadlineCard(WorldState w) {
       : _goalCard(w, risk);
 }
 
+/// Свободный агент, который ещё успеет вернуться с задания к сроку
+/// «Гаража» (самое короткое задание его класса не длиннее [left] дней).
+Agent? agentWhoCanStillMakeIt(WorldState w, int left) {
+  for (final a in w.agents) {
+    if (!a.isIdle) continue;
+    final fastest = agentClasses[a.cls]!.missions
+        .where((t) => t != MissionType.rescue)
+        .map((t) => missionInfos[t]!.duration)
+        .fold<int?>(null, (m, d) => m == null || d < m ? d : m);
+    if (fastest != null && fastest <= left) return a;
+  }
+  return null;
+}
+
+/// Флаг варианта «Отправлю агента сейчас» (срок прежний, без цены).
+String promiseSelfSendFlag(Era era) => 'campaign_selfsend_${era.name}';
+
 StoryEvent _promiseCard(WorldState w, DeadlineRisk risk) {
   final era = risk.era;
   final partner = campaignPromisePartner(w, era);
   final she = era == Era.garage;
+  // задание ещё успевает: первым — бесплатный вариант «успею сам»
+  final sender = era == Era.garage ? agentWhoCanStillMakeIt(w, risk.left) : null;
   final String status;
   if (era == Era.garage) {
     final a = nearestReturningAgent(w);
@@ -241,8 +261,17 @@ StoryEvent _promiseCard(WorldState w, DeadlineRisk risk) {
     deadlineClass: DeadlineClass.normal,
     fingerprint: risk.id,
     fromFallback: true,
-    defaultChoice: 2,
+    defaultChoice: sender == null ? 2 : 3,
     choices: [
+      if (sender != null)
+        Choice(
+          label: 'Успею: отправлю агента сегодня',
+          effects: const {},
+          setsFlags: [promiseSelfSendFlag(era)],
+          tags: const [],
+          gives: 'ничего, но задание должно успеть и удаться',
+          gets: 'срок прежний; отправьте агента на вкладке «Агенты»',
+        ),
       Choice(
         label: 'Попросить отсрочку на ${ruDays(campaignExtensionDays)}',
         effects: _extensionCost(w),
@@ -381,6 +410,14 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
       : _goalPartner(w);
   final she = partner.role == 'guide' || partner.role == 'journalist';
 
+  if (promiseEra != null && flags.contains(promiseSelfSendFlag(promiseEra))) {
+    w.addLog(
+      'Вы решили успеть к отчёту ${partner.name.dat} без отсрочки: отправьте агента '
+      'на задание на вкладке «Агенты».',
+      LogKind.decision,
+    );
+    return;
+  }
   if (promiseEra != null && flags.contains(campaignExtendedFlag(promiseEra))) {
     w.addLog(
       '${partner.name.nom} ${she ? 'перенесла' : 'перенёс'} отчёт на '

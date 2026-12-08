@@ -9,7 +9,7 @@
 library;
 
 import '../content/campaign.dart' show campaignFlag;
-import '../content/world_content.dart' show driverNamesF, driverNamesM;
+import '../content/world_content.dart' show driverNamesFor;
 import '../content/countries.dart';
 import '../models.dart';
 import '../rng.dart';
@@ -303,7 +303,7 @@ void recordRouteCaseDecision(WorldState w, StoryEvent e, Choice choice) {
       for (final a in w.agents) a.name,
       for (final m in w.cast.all) m.full.nom,
     };
-    final pool = c.driverGender == Gender.f ? driverNamesF : driverNamesM;
+    final pool = driverNamesFor(w.country, c.driverGender);
     final free = pool.where((n) => !taken.contains(n)).toList();
     c.driverName = rng.pick(free.isEmpty ? pool : free);
     c.hearingTick =

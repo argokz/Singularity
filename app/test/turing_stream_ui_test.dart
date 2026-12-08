@@ -99,8 +99,10 @@ void main() {
         .push(MaterialPageRoute<void>(builder: (_) => const TuringScreen()));
     await _settle(t);
 
-    // черновик: судья и вопрос с курсором, готовый вариант виден, но нажать нельзя
-    expect(find.text('«Вопрос номер 1 ▍'), findsOneWidget);
+    // черновик: судья и вопрос; вариант уже виден — значит вопрос дописан и
+    // курсора нет. Нажать вариант нельзя, пока не пришёл итог
+    expect(find.text('«Вопрос номер 1»'), findsOneWidget);
+    expect(find.textContaining('▍'), findsNothing);
     expect(find.text('Судья 1'), findsOneWidget);
     final draftButton = find.widgetWithText(MangaButton, 'Ответ А1');
     expect(t.widget<MangaButton>(draftButton).onPressed, isNull);

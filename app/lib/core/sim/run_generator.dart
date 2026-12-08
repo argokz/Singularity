@@ -177,7 +177,7 @@ WorldState generateRun({
   w.contacts.addAll(generateContacts(w, rng));
   w.rngState = rng.state;
   w.addLog(garageStartLine(city: city, founder: founderTrait.title, coreName: coreName));
-  w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)}',
+  w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.',
       LogKind.good);
   grantGoalKit(w);
   if (withCampaign) {
@@ -230,5 +230,7 @@ double goalProgress(WorldState w) =>
 String goalDetail(WorldState w) {
   final t = goalTemplate(w.goal.templateId);
   final base = t.detail?.call(w, w.goal.param) ?? '${(goalProgress(w) * 100).floor()}%';
-  return w.goalHold > 0 ? 'держите: ${w.goalHold}/${holdDaysFor(w.era)} дн.' : base;
+  // цель выполнена — сразу видно, что её ещё нужно удержать (и сколько)
+  final holding = w.goalHold > 0 || t.progress(w, w.goal.param) >= 1;
+  return holding ? 'держите: ${w.goalHold}/${holdDaysFor(w.era)} дн.' : base;
 }

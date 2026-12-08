@@ -11,6 +11,7 @@ import '../../core/sim/rescue.dart';
 import '../../main.dart';
 import '../manga.dart';
 import '../../core/sim/agent_dreams.dart';
+import '../../core/sim/deadline_cards.dart' show ruDays;
 
 String chanceText(double c, NumberVisibility vis) => switch (vis) {
   NumberVisibility.exact => '${(c * 100).round()}%',
@@ -628,10 +629,21 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                                   ),
                                   if (blocker != null)
                                     Text(blocker, style: const TextStyle(fontSize: 12, color: Manga.muted)),
+                                  // срок важен так же, как шанс: у обещаний есть дата
+                                  if (blocker == null)
+                                    Text(
+                                      'вернётся на ${w.tick + missionInfos[type]!.duration}-й день '
+                                      '(через ${ruDays(missionInfos[type]!.duration)})',
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                    ),
                                 ],
                               ),
                             ),
-                            if (blocker == null) Text(chanceText(chance, w.params.numbers), style: Manga.title(16)),
+                            if (blocker == null)
+                              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                Text(chanceText(chance, w.params.numbers), style: Manga.title(16)),
+                                const Text('шанс успеха', style: TextStyle(fontSize: 11, color: Manga.muted)),
+                              ]),
                           ],
                         ),
                       ),

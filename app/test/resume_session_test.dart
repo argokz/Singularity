@@ -182,7 +182,7 @@ void main() {
     await waitFor(t, banner);
     expect(find.descendant(of: banner, matching: find.textContaining('Мирон в пути ещё два дня.')),
         findsOneWidget);
-    expect(find.text('пауза: нажмите ▶, когда будете готовы'), findsOneWidget);
+    expect(find.text('пауза · нажмите ▶'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Пауза'));
     await t.pump();
     expect(banner, findsNothing);

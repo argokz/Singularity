@@ -127,11 +127,20 @@ List<CoreMemory> proposalFacts(WorldState w, CoreProposalKind k) {
   }
 }
 
+/// С какого дня ядро предлагает про ночной рейс без «Дела агента».
+const nightRouteProposalFallbackDay = 20;
+
 bool _ready(WorldState w, CoreProposalKind k, List<CoreMemory> facts) =>
     switch (k) {
+      // по порядку кампании: Договор → «Дело агента» (рейс на карте) →
+      // предложение ядра. Если дело так и не открылось (агент ни разу не
+      // вернулся с удачей), ночной маршрут из головоломки — с 20-го дня.
       CoreProposalKind.nightRoute =>
         facts.isNotEmpty &&
-            (w.routes.isNotEmpty || w.flags.containsKey(nightRouteSolved)),
+            (w.routes.isNotEmpty ||
+                (w.flags.containsKey(nightRouteSolved) &&
+                    w.routeCase == null &&
+                    w.tick >= nightRouteProposalFallbackDay)),
       CoreProposalKind.promise =>
         w.era.index >= Era.startup.index && facts.length >= 2,
       CoreProposalKind.codex =>

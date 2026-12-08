@@ -579,7 +579,7 @@ void _checkGoal(WorldState w, Rng rng) {
       r.trace = clampD(r.trace - 4, 0, 100);
     }
     w.addLog('Глава выполнена: $done. 💰 +${(60 * eraScale(w.era)).round()}', LogKind.good);
-    w.addLog('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)}', LogKind.good);
+    w.addLog('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.', LogKind.good);
     grantGoalKit(w);
     return;
   }
@@ -612,7 +612,7 @@ void _checkGoal(WorldState w, Rng rng) {
     for (final r in w.regions) {
       r.trace = clampD(r.trace - 10, 0, 100);
     }
-    w.addLog('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)}',
+    w.addLog('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.',
         LogKind.good);
     if (next == productEra && w.product.isEmpty) {
       w.addLog('Открыта «Витрина приложений»: выберите флагманский продукт на вкладке «Ядро».',
