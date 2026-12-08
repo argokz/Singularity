@@ -55,8 +55,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
     setState(() => _launching = true);
     try {
       final game = GameScope.read(context);
-      final started = await game.beginActivityRun(activity);
-      if (!mounted || !started) return;
+      // «Тест Тьюринга» начинается сразу (вопросы пишет рассказчик): попытка
+      // списывается при входе. Остальные игры списывают её по «Старту».
+      final ready = activity == Activity.turing
+          ? await game.beginActivityRun(activity)
+          : game.canOpenActivity(activity);
+      if (!mounted || !ready) return;
+      if (activity != Activity.turing) game.openActivity();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => switch (activity) {
@@ -93,7 +98,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 22, 22),
                       children: [
                         const Text(
-                          'Данные списываются при запуске. Прерванная попытка тоже включает перезарядку.',
+                          'Правила можно читать бесплатно. Данные списываются по кнопке «Старт»; '
+                          'прерванная попытка награды не даёт, а перезарядка уже идёт.',
                           style: TextStyle(color: Manga.paper, fontSize: 13),
                         ),
                         for (final section in _sections.entries) ...[

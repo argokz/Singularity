@@ -45,12 +45,12 @@ void main() {
     await waitFor(t, start);
     await t.pump(const Duration(milliseconds: 500));
     expect(game.pauseReason, 'activity');
-    expect(
-      game.world!.res.data,
-      data - activityCost(game.world!, Activity.queueBalance),
-    );
+    // правила читаются бесплатно: данные списывает «Старт»
+    expect(game.world!.res.data, data);
+    final cost = activityCost(game.world!, Activity.queueBalance);
     await t.tap(start);
     await t.pump();
+    expect(game.world!.res.data, data - cost);
     final jobs = <int>[];
     for (
       var i = 0;

@@ -80,6 +80,19 @@ class RunRecord {
       );
 }
 
+/// Версия проверки рекордов: до версии 1 «Выйти» и «Назад» в «Перегреве» и
+/// «Уходе от трассировки» засчитывали игру по нетронутому полю (рекорды 900
+/// и 100 без единого касания, см. docs/PLAYTEST-2026-12-08.md). Отличить
+/// такой рекорд от честного по числу нельзя, поэтому рекорды этих двух игр
+/// в старых профилях сбрасываются один раз.
+const recordsAuditVersion = 1;
+const _recordsBefore1 = {'overheat', 'escape'};
+
+bool _untrustedRecord(Map<String, dynamic> j, String activity) {
+  final audit = (j['recordsAudit'] as num?)?.toInt() ?? 0;
+  return audit < 1 && _recordsBefore1.contains(activity);
+}
+
 /// Профиль игрока: переживает смерть забега. Никакой силы не переносит —
 /// только знания, архив и настройки.
 class Profile {
@@ -222,6 +235,7 @@ class Profile {
         'dailyPlayed': dailyPlayed,
         if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
+        'recordsAudit': recordsAuditVersion,
         'lastHubLines': [for (final (sp, t) in lastHubLines) {'speaker': sp, 'text': t}],
         'lightAnimations': lightAnimations,
         'firstShiftDismissed': firstShiftDismissed,
@@ -252,7 +266,7 @@ class Profile {
         lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
-            if (e.value is num) '${e.key}': (e.value as num).toInt(),
+            if (e.value is num && !_untrustedRecord(j, '${e.key}')) '${e.key}': (e.value as num).toInt(),
         },
         lastHubLines: [
           for (final l in ((j['lastHubLines'] as List?) ?? const []).whereType<Map>())

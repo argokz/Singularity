@@ -24,12 +24,15 @@ void main() {
     game.world!.pending.clear();
     t.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
     game.world!.rubilnik = 50;
+    // «Старт» списывает попытку (данные или вызов мира)
+    game.world!.res.data = 1e6;
     game.setSpeed(0);
     for (var i = 0; i < 12; i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
 
     for (final a in arcadeActivities) {
+      if (a == Activity.escape) game.world!.challenge = a.name;
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
       nav.push(MaterialPageRoute<void>(builder: (_) => arcadeScreenFor(a, challenge: a == Activity.escape)));
       await waitFor(t, find.text('СТАРТ'));

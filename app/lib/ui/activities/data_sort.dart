@@ -9,6 +9,7 @@ import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
 import 'activity_result.dart';
+import 'activity_pause.dart';
 
 /// «Сортировка данных»: смахни карточку вправо — в обучение, влево — в корзину.
 class DataSortScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class DataSortScreen extends StatefulWidget {
   State<DataSortScreen> createState() => _DataSortScreenState();
 }
 
-class _DataSortScreenState extends State<DataSortScreen> {
+class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<DataSortScreen> {
   static const _seconds = 25;
   late final List<DataCard> _deck =
       dealDataCards(Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff), 24);
@@ -34,16 +35,61 @@ class _DataSortScreenState extends State<DataSortScreen> {
   bool _started = false;
   VoidCallback? _restoreTheme;
 
+  @override
+  void initState() {
+    super.initState();
+    watchLifecycle();
+  }
+
   /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
-  void _start() {
-    if (_started || _finishing) return;
-    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.action);
+  bool _starting = false;
+
+  /// «Старт» списывает попытку; таймер идёт только после него.
+  Future<void> _start() async {
+    if (_started || _finishing || _starting) return;
+    _starting = true;
+    final game = GameScope.read(context);
+    final ok = await game.startActivity(Activity.dataSort);
+    _starting = false;
+    if (!mounted) return;
+    if (!ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _restoreTheme = game.audio.useTheme(MusicTheme.action);
     setState(() => _started = true);
+    _runTimer();
+  }
+
+  void _runTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (_result != null) return;
+      if (_result != null || suspended) return;
       setState(() => _left--);
       if (_left <= 0) _finish();
     });
+  }
+
+  @override
+  bool get roundRunning => _started && _result == null && !_finishing;
+
+  @override
+  void suspendRound() => _timer?.cancel();
+
+  @override
+  void resumeRound() {
+    if (roundRunning) _runTimer();
+  }
+
+  /// «Выйти» до «Старта» — бесплатно; после — итог по сделанному.
+  void _exit() {
+    if (_result != null || _finishing || _starting) return;
+    if (!_started) {
+      GameScope.read(context).leaveActivity();
+      Navigator.of(context).pop();
+      return;
+    }
+    _finish();
   }
 
   @override
@@ -54,7 +100,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
   }
 
   void _answer(bool keep) {
-    if (_result != null || _finishing || _index >= _deck.length) return;
+    if (_result != null || _finishing || suspended || _index >= _deck.length) return;
     final card = _deck[_index];
     final right = card.useful == keep;
     GameScope.read(context).audio.play(right ? GameCue.hit : GameCue.miss);
@@ -86,7 +132,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
     return PopScope(
       canPop: _result != null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _finish();
+        if (!didPop) _exit();
       },
       child: Scaffold(
         backgroundColor: Manga.ink,
@@ -96,7 +142,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
           actions: [
             if (_result == null)
               TextButton(
-                onPressed: _finishing ? null : _finish,
+                onPressed: _finishing ? null : _exit,
                 child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
               ),
           ],
@@ -120,7 +166,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
                   )
                 : !_started
                     ? _Rules(onStart: _start)
-                    : Column(children: [
+                    : withPauseOverlay(Column(children: [
                     HitMissBar(hits: _correct, misses: _wrong, secondsLeft: _left / 10),
                     const SizedBox(height: 8),
                     InkBar(_left / (_seconds * 10), color: Manga.acid),
@@ -189,7 +235,7 @@ class _DataSortScreenState extends State<DataSortScreen> {
                     const SizedBox(height: 8),
                     const Text('Смахивайте или жмите кнопки. Фейки в обучении портят данные.',
                         textAlign: TextAlign.center, style: TextStyle(color: Manga.muted, fontSize: 13)),
-                  ]),
+                  ])),
           ),
         ),
       ),

@@ -32,6 +32,10 @@ Future<GameController> _openRun(WidgetTester t) async {
   game.world!.pending.clear();
   t.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
   game.setSpeed(0);
+  // «Старт» списывает попытку: данных хватит на все игры подряд
+  game.world!.res.data = 1e6;
+  // «Протокол отмены» открыт только при запущенном Рубильнике
+  game.world!.rubilnik = 40;
   await _settle(t);
   return game;
 }

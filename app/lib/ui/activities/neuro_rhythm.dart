@@ -8,6 +8,7 @@ import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
 import 'activity_result.dart';
+import 'activity_pause.dart';
 
 /// Мини-игра «Нейро-ритм»: тапай вспыхивающие нейроны.
 /// Возвращает качество тренировки 0..1.2 через Navigator.pop.
@@ -30,7 +31,7 @@ class NeuroRhythmScreen extends StatefulWidget {
 }
 
 class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, PauseInBackground<NeuroRhythmScreen> {
   late final NeuroRhythm _game = NeuroRhythm(
     seconds: widget.seconds,
     seed: DateTime.now().microsecondsSinceEpoch & 0x7fffffff,
@@ -39,6 +40,30 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
   bool _started = false;
   bool _done = false;
   VoidCallback? _restoreTheme;
+
+  /// Сколько мс раунда уже прошло до паузы: тикер после паузы считает с нуля.
+  int _offsetMs = 0;
+  int _nowMs = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    watchLifecycle();
+  }
+
+  @override
+  bool get roundRunning => _started && !_done;
+
+  @override
+  void suspendRound() {
+    _ticker.stop();
+    _offsetMs = _nowMs;
+  }
+
+  @override
+  void resumeRound() {
+    if (roundRunning) _ticker.start();
+  }
 
   void _start() {
     if (_started) return;
@@ -49,7 +74,8 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
 
   void _onTick(Duration elapsed) {
     if (_done) return;
-    setState(() => _game.advanceTo(elapsed.inMilliseconds));
+    _nowMs = _offsetMs + elapsed.inMilliseconds;
+    setState(() => _game.advanceTo(_nowMs));
     if (_game.over) _finish();
   }
 
@@ -61,7 +87,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
   }
 
   void _tap(int i) {
-    if (!_started || _done) return;
+    if (!_started || _done || suspended) return;
     final r = _game.tap(i);
     if (r == null) return;
     GameScope.read(context).audio
@@ -101,7 +127,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
           padding: const EdgeInsets.all(20),
           child: !_started
               ? _Rules(onStart: _start)
-              : Column(
+              : withPauseOverlay(Column(
                   children: [
                     HitMissBar(
                       hits: _game.hits,
@@ -197,7 +223,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
                         style: TextStyle(color: Manga.paper),
                       ),
                   ],
-                ),
+                )),
         ),
       ),
     );

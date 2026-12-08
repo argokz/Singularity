@@ -8,6 +8,7 @@ import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
 import 'activity_result.dart';
+import 'activity_pause.dart';
 
 /// «Взлом»: поворачивай узлы, чтобы ток дошёл от входа к выходу.
 class HackScreen extends StatefulWidget {
@@ -17,7 +18,7 @@ class HackScreen extends StatefulWidget {
   State<HackScreen> createState() => _HackScreenState();
 }
 
-class _HackScreenState extends State<HackScreen> {
+class _HackScreenState extends State<HackScreen> with PauseInBackground<HackScreen> {
   static const _seconds = 35;
   late final HackPuzzle _p;
   late int _left = _seconds * 10;
@@ -28,6 +29,7 @@ class _HackScreenState extends State<HackScreen> {
   @override
   void initState() {
     super.initState();
+    watchLifecycle();
     final w = GameScope.read(context).world!;
     final size = w.era.index >= 2 ? 5 : 4; // поздние эпохи — сложнее
     _p = HackPuzzle.generate(size, Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff));
@@ -37,15 +39,54 @@ class _HackScreenState extends State<HackScreen> {
   VoidCallback? _restoreTheme;
 
   /// Таймер идёт только после «Старт»: правила можно спокойно прочитать.
-  void _start() {
-    if (_started || _finishing) return;
-    _restoreTheme = GameScope.read(context).audio.useTheme(MusicTheme.action);
+  bool _starting = false;
+
+  /// «Старт» списывает попытку; таймер идёт только после него.
+  Future<void> _start() async {
+    if (_started || _finishing || _starting) return;
+    _starting = true;
+    final game = GameScope.read(context);
+    final ok = await game.startActivity(Activity.hack);
+    _starting = false;
+    if (!mounted) return;
+    if (!ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _restoreTheme = game.audio.useTheme(MusicTheme.action);
     setState(() => _started = true);
+    _runTimer();
+  }
+
+  void _runTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (_result != null) return;
+      if (_result != null || suspended) return;
       setState(() => _left--);
       if (_left <= 0) _finish();
     });
+  }
+
+  @override
+  bool get roundRunning => _started && _result == null && !_finishing;
+
+  @override
+  void suspendRound() => _timer?.cancel();
+
+  @override
+  void resumeRound() {
+    if (roundRunning) _runTimer();
+  }
+
+  /// «Выйти» до «Старта» — бесплатно; после — итог по сделанному.
+  void _exit() {
+    if (_result != null || _finishing || _starting) return;
+    if (!_started) {
+      GameScope.read(context).leaveActivity();
+      Navigator.of(context).pop();
+      return;
+    }
+    _finish();
   }
 
   @override
@@ -56,7 +97,7 @@ class _HackScreenState extends State<HackScreen> {
   }
 
   void _tap(int r, int c) {
-    if (_result != null || _finishing) return;
+    if (_result != null || _finishing || suspended) return;
     setState(() => _p.rotate(r, c));
     if (_p.solved) {
       _solved = true;
@@ -84,7 +125,7 @@ class _HackScreenState extends State<HackScreen> {
     return PopScope(
       canPop: _result != null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _finish();
+        if (!didPop) _exit();
       },
       child: Scaffold(
         backgroundColor: Manga.ink,
@@ -94,7 +135,7 @@ class _HackScreenState extends State<HackScreen> {
           actions: [
             if (_result == null)
               TextButton(
-                onPressed: _finishing ? null : _finish,
+                onPressed: _finishing ? null : _exit,
                 child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
               ),
           ],
@@ -129,7 +170,7 @@ class _HackScreenState extends State<HackScreen> {
                       ])
                     // подписи шапки и низа ужимаются до DenseText.maxScale,
                     // иначе при крупном шрифте поле с узлами сжимается меньше пальца
-                    : Column(children: [
+                    : withPauseOverlay(Column(children: [
                     DenseText(child: Row(children: [
                       // крупный системный шрифт: подпись переносится, а не вылезает за край
                       const Expanded(
@@ -178,7 +219,7 @@ class _HackScreenState extends State<HackScreen> {
                       child: Text('Нажмите на узел, чтобы повернуть его.',
                           style: TextStyle(color: Manga.muted, fontSize: 13)),
                     ),
-                  ]),
+                  ])),
           ),
         ),
       ),

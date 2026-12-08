@@ -9,6 +9,7 @@ import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
 import '../screens/cutscene_screen.dart';
+import 'activity_pause.dart';
 
 /// Общая основа: правила → игра → итог с рекордом.
 abstract class ArcadeScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ abstract class ArcadeScreen extends StatefulWidget {
 }
 
 abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, PauseInBackground<T> {
   Activity get activity;
   String get rules;
   Color get accent => Manga.acid;
@@ -37,6 +38,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
   late final Ticker _ticker;
   Duration _last = Duration.zero;
   bool started = false;
+  bool _starting = false;
   bool _finishing = false;
   ArcadeOutcome? _result;
   bool _record = false;
@@ -47,6 +49,22 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
     super.initState();
     hardness = arcadeHardness(GameScope.read(context).world!);
     _ticker = createTicker(_onTick);
+    watchLifecycle();
+  }
+
+  @override
+  bool get roundRunning => started && _result == null && !_finishing;
+
+  @override
+  void suspendRound() {
+    if (realtime) _ticker.stop();
+  }
+
+  @override
+  void resumeRound() {
+    // тикер начнёт отсчёт заново: пауза не съедает время раунда
+    _last = Duration.zero;
+    if (realtime && roundRunning) _ticker.start();
   }
 
   void _onTick(Duration elapsed) {
@@ -57,9 +75,19 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
     if (isOver) finish();
   }
 
-  void start() {
-    if (started || _finishing) return;
-    _restoreTheme = GameScope.read(context).audio.useTheme(
+  /// «Старт» списывает попытку (цену и перезарядку или вызов мира).
+  Future<void> start() async {
+    if (started || _finishing || _starting) return;
+    _starting = true;
+    final game = GameScope.read(context);
+    final ok = await game.startActivity(activity, challenge: widget.challenge);
+    _starting = false;
+    if (!mounted) return;
+    if (!ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _restoreTheme = game.audio.useTheme(
       realtime ? MusicTheme.action : MusicTheme.planning,
     );
     setState(() => started = true);
@@ -67,7 +95,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
   }
 
   void playMove(VoidCallback move) {
-    if (!started || _finishing || _result != null) return;
+    if (!started || _finishing || _result != null || suspended) return;
     setState(move);
     if (isOver) finish();
   }
@@ -88,6 +116,30 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
     }
   }
 
+  /// «Выйти» или «Назад»: до «Старта» — бесплатно, во время игры —
+  /// попытка прервана, без награды и рекорда.
+  Future<void> exit() async {
+    if (_result != null || _finishing || _starting) return;
+    final game = GameScope.read(context);
+    if (!started) {
+      game.leaveActivity();
+      Navigator.of(context).pop();
+      return;
+    }
+    _finishing = true;
+    _ticker.stop();
+    _restoreTheme?.call();
+    _restoreTheme = null;
+    await game.forfeitActivity(activity);
+    if (mounted) {
+      setState(() => _result = const ArcadeOutcome(
+            good: false,
+            lines: ['Попытка прервана: награды нет.'],
+            score: 0,
+          ));
+    }
+  }
+
   @override
   void dispose() {
     _ticker.dispose();
@@ -102,7 +154,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
     return PopScope(
       canPop: _result != null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) finish();
+        if (!didPop) exit();
       },
       child: Scaffold(
         backgroundColor: Manga.ink,
@@ -116,7 +168,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
           actions: [
             if (_result == null)
               TextButton(
-                onPressed: _finishing ? null : finish,
+                onPressed: _finishing ? null : exit,
                 child: const Text(
                   'Выйти',
                   style: TextStyle(color: Manga.paper),
@@ -177,7 +229,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
                       // DenseText.maxScale, чтобы поле игры не сжималось
                       DenseText(child: hud(context)),
                       const SizedBox(height: 8),
-                      Expanded(child: playfield(context)),
+                      Expanded(child: withPauseOverlay(playfield(context))),
                     ],
                   ),
           ),

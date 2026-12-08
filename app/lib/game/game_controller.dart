@@ -1527,6 +1527,51 @@ class GameController extends ChangeNotifier {
   // Активности прокачки
   // ---------------------------------------------------------------------------
 
+  /// Экран мини-игры открыт: правила читаются бесплатно, часы сессии
+  /// стоят. Попытку списывает «Старт» ([startActivity]); выход до старта —
+  /// [leaveActivity].
+  void openActivity() {
+    final w = world;
+    if (w == null || !w.isAlive) return;
+    if (w.mode == GameMode.session && !paused) _pauseFor('activity');
+    notifyListeners();
+  }
+
+  /// Ушли с экрана правил, не начав: ничего не списано, часы снова идут.
+  void leaveActivity() {
+    if (pauseReason != 'activity') return;
+    speed = _resumeSpeed;
+    pauseReason = null;
+    _lastFrame = DateTime.now();
+    notifyListeners();
+  }
+
+  /// «Старт»: списывает цену и перезарядку (или принимает вызов мира).
+  /// false — начать уже нельзя (данных не хватило, вызов истёк).
+  Future<bool> startActivity(Activity a, {bool challenge = false}) =>
+      challenge ? beginChallengeRun() : beginActivityRun(a);
+
+  /// Можно ли открыть мини-игру (по ресурсам и перезарядке).
+  bool canOpenActivity(Activity a, {bool challenge = false}) {
+    final w = world;
+    if (w == null || !w.isAlive || _closing || _deciding) return false;
+    return challenge ? activeChallenge(w) == a : activityBlocker(w, a) == null;
+  }
+
+  /// Попытка прервана после «Старта»: награды и рекорда нет, цена и
+  /// перезарядка уже списаны. Часы сессии снова идут.
+  Future<void> forfeitActivity(Activity a) async {
+    final w = world;
+    if (w == null) return;
+    if (w.isAlive) {
+      w.challengeRegion = '';
+      w.addLog('${activityInfos[a]?.title ?? 'Мини-игра'}: попытка прервана, награды нет.', LogKind.bad);
+    }
+    leaveActivity();
+    await saves.saveRun(w);
+    notifyListeners();
+  }
+
   /// Списывает стоимость и ставит перезарядку. false — нельзя начать.
   Future<bool> beginActivityRun(Activity a) async {
     final w = world;

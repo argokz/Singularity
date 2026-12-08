@@ -750,8 +750,9 @@ class _ChallengeBanner extends StatelessWidget {
     final game = GameScope.read(context);
     final a = activeChallenge(w);
     final region = w.challengeRegion;
-    if (a == null || !await game.beginChallengeRun()) return;
-    if (!context.mounted) return;
+    if (a == null || !game.canOpenActivity(a, challenge: true)) return;
+    // вызов принимается по «Старту»: правила можно прочитать и уйти
+    game.openActivity();
     await Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => arcadeScreenFor(a, challenge: true, regionId: region)));
   }
