@@ -95,6 +95,18 @@ export class NewsStore {
         account TEXT NOT NULL REFERENCES cloud_accounts(id) ON DELETE CASCADE,
         expires_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS ghosts (
+        account TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS ghost_postcards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account TEXT NOT NULL,
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -145,6 +157,48 @@ export class NewsStore {
     if (!row) return null;
     this.db.prepare("DELETE FROM cloud_codes WHERE code = ?").run(code);
     return row.expires_at >= now.toISOString() ? row.account : null;
+  }
+
+  // --- Призраки ----------------------------------------------------------------
+  // Публичный профиль ИИ из последней партии игрока (без личных данных) и
+  // открытки от тех, кто его победил.
+
+  /** Опубликовать призрака; код у записи постоянный (выдаётся при первой публикации). */
+  ghostPublish(account: string, data: string, newCode: () => string, now = new Date()): string {
+    const existing = this.db.prepare("SELECT code FROM ghosts WHERE account = ?").get(account) as { code: string } | undefined;
+    if (existing) {
+      this.db.prepare("UPDATE ghosts SET data = ?, updated_at = ? WHERE account = ?").run(data, now.toISOString(), account);
+      return existing.code;
+    }
+    for (let i = 0; i < 8; i++) {
+      const code = newCode();
+      const taken = this.db.prepare("SELECT 1 FROM ghosts WHERE code = ?").get(code);
+      if (taken) continue;
+      this.db.prepare("INSERT INTO ghosts (account, code, data, updated_at) VALUES (?, ?, ?, ?)").run(account, code, data, now.toISOString());
+      return code;
+    }
+    throw new Error("ghost code space exhausted");
+  }
+
+  ghostByCode(code: string): { account: string; data: string } | null {
+    return (this.db.prepare("SELECT account, data FROM ghosts WHERE code = ?").get(code) as { account: string; data: string } | undefined) ?? null;
+  }
+
+  /** Открытка владельцу призрака; в ящике держим не больше [keep] последних. */
+  ghostPostcard(account: string, data: string, keep = 20, now = new Date()): void {
+    this.db.prepare("INSERT INTO ghost_postcards (account, data, created_at) VALUES (?, ?, ?)").run(account, data, now.toISOString());
+    this.db
+      .prepare("DELETE FROM ghost_postcards WHERE account = ? AND id NOT IN (SELECT id FROM ghost_postcards WHERE account = ? ORDER BY id DESC LIMIT ?)")
+      .run(account, account, keep);
+  }
+
+  /** Забрать открытки (ящик очищается). */
+  ghostInbox(account: string): { data: string; created_at: string }[] {
+    const rows = this.db
+      .prepare("SELECT data, created_at FROM ghost_postcards WHERE account = ? ORDER BY id")
+      .all(account) as { data: string; created_at: string }[];
+    this.db.prepare("DELETE FROM ghost_postcards WHERE account = ?").run(account);
+    return rows;
   }
 
   /** Ещё один токен для учётной записи (новое устройство); старые сверх [keep] — удаляются. */

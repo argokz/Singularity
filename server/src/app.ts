@@ -8,6 +8,7 @@ import { costOf } from "./pricing.js";
 import type { NewsStore } from "./db.js";
 import { SeasonService } from "./season.js";
 import { registerCloud } from "./cloud.js";
+import { registerGhosts } from "./ghosts.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
 import type { ProofreadConfig, TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
@@ -336,6 +337,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get("/v1/season", async () => ({ fallback: false, ...(await seasons.current()) }));
 
   registerCloud(app, { store: deps.store, ...(deps.cloudClaimLimiter ? { claimLimiter: deps.cloudClaimLimiter } : {}) });
+  registerGhosts(app, deps.store);
 
   app.get("/health", async () => ({ ok: true, model: deps.model }));
 

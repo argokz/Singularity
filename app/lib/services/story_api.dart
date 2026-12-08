@@ -266,6 +266,33 @@ class StoryApi {
     );
   }
 
+  // --- призраки ---------------------------------------------------------------
+
+  /// Опубликовать призрака из законченной партии; ответ — постоянный код.
+  Future<String?> ghostPublish(String token, Map<String, dynamic> ghost) async {
+    final r = await _postStatus('/v1/ghost/publish', {'token': token, 'ghost': ghost});
+    return r.status == 200 ? (r.json?['code'] as String?) : null;
+  }
+
+  /// Профиль призрака друга по коду.
+  Future<({int status, Map<String, dynamic>? ghost})> ghostFetch(String code) async {
+    final r = await _postStatus('/v1/ghost/fetch', {'code': code});
+    final g = r.json?['ghost'];
+    return (status: r.status, ghost: g is Map<String, dynamic> ? g : null);
+  }
+
+  /// Открытка владельцу побеждённого призрака.
+  Future<bool> ghostPostcard(String code, String winner, String era) async =>
+      (await _postStatus('/v1/ghost/postcard', {'code': code, 'winner': winner, 'era': era})).status == 200;
+
+  /// Забрать открытки (ящик на сервере очищается).
+  Future<List<Map<String, dynamic>>?> ghostInbox(String token) async {
+    final r = await _postStatus('/v1/ghost/inbox', {'token': token});
+    final list = r.json?['postcards'];
+    if (r.status != 200 || list is! List) return null;
+    return [for (final c in list.whereType<Map>()) c.cast<String, dynamic>()];
+  }
+
   Future<bool> health() async {
     if (!configured) return false;
     try {

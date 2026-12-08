@@ -1677,6 +1677,12 @@ class WorldState {
   bool autoSort;
   int lastAutoTrain;
 
+  /// Призрак друга в этой партии (см. `sim/ghosts.dart`): код, id соперника
+  /// и ушла ли открытка о победе над ним.
+  String ghostCode;
+  String ghostRivalId;
+  bool ghostPostcardSent;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1776,6 +1782,9 @@ class WorldState {
     this.autoTrain = false,
     this.autoSort = false,
     this.lastAutoTrain = 0,
+    this.ghostCode = '',
+    this.ghostRivalId = '',
+    this.ghostPostcardSent = false,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
@@ -1967,6 +1976,9 @@ class WorldState {
         if (autoTrain) 'autoTrain': true,
         if (autoSort) 'autoSort': true,
         if (lastAutoTrain > 0) 'lastAutoTrain': lastAutoTrain,
+        if (ghostCode.isNotEmpty) 'ghostCode': ghostCode,
+        if (ghostRivalId.isNotEmpty) 'ghostRivalId': ghostRivalId,
+        if (ghostPostcardSent) 'ghostPostcardSent': true,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -2128,6 +2140,9 @@ class WorldState {
       autoTrain: j['autoTrain'] == true,
       autoSort: j['autoSort'] == true,
       lastAutoTrain: _i(j['lastAutoTrain']),
+      ghostCode: _s(j['ghostCode']),
+      ghostRivalId: _s(j['ghostRivalId']),
+      ghostPostcardSent: j['ghostPostcardSent'] == true,
     );
   }
 }

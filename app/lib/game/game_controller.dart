@@ -1,3 +1,4 @@
+import '../core/sim/ghosts.dart';
 import '../core/sim/automation.dart';
 import 'dart:async';
 import 'dart:math';
@@ -427,6 +428,8 @@ class GameController extends ChangeNotifier {
     unawaited(c.refreshSeason());
     // результат «Мира дня», не ушедший в таблицу без сети, — досылаем
     if (c._dailyPending != null) unawaited(c._sendDailyResult());
+    // открытки от друзей, победивших вашего призрака
+    unawaited(c.fetchPostcards());
     c.addListener(c._updateSoundtrack);
     c._startLoop();
     unawaited(c.sync());
@@ -507,6 +510,7 @@ class GameController extends ChangeNotifier {
     if (w.isAlive) {
       if (_deciding) return;
       _advance(w);
+      _sendGhostPostcard(w);
       _deliverProjectCards(w);
       _deliverCaseCards(w);
       _deliverStoryCards(w);
@@ -682,6 +686,12 @@ class GameController extends ChangeNotifier {
     final cause = pickAuditCause(profile.solvedAuditCauses, seed, last: profile.lastAuditCause);
     world!.auditCause = cause.name;
     profile.lastAuditCause = cause.name;
+    // призрак друга, приглашённый в эту кампанию, занимает место соперника
+    if (GhostProfile.fromJson(profile.invitedGhost) case final g?) {
+      installGhost(world!, g);
+      profile.invitedGhost = null;
+      unawaited(saves.saveProfile(profile));
+    }
     aiSaid = null;
     chronicle = null;
     ending = null;
@@ -871,8 +881,12 @@ class GameController extends ChangeNotifier {
     );
     await saves.saveProfile(profile);
     notifyListeners();
-    // партия в архиве — копия наследия в облако (если облако включено)
-    if (cloudEnabled) unawaited(cloudUpload());
+    // партия в архиве — копия наследия в облако (если облако включено),
+    // а ядро этой партии становится призраком для друзей
+    if (cloudEnabled) {
+      unawaited(cloudUpload());
+      unawaited(_publishGhost(w, endingId));
+    }
     // запись НУЛЯ герои тоже обсуждают (когда тайна гаража уже раскрыта)
     final record = hub!.protocolRecord;
     final told = fragment ??
@@ -1931,6 +1945,91 @@ class GameController extends ChangeNotifier {
       cloudBusy = false;
       if (!_disposed) notifyListeners();
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Призраки
+  // ---------------------------------------------------------------------------
+
+  /// Призрак друга, который придёт в следующую кампанию.
+  GhostProfile? get invitedGhost => GhostProfile.fromJson(profile.invitedGhost);
+
+  Future<void> _publishGhost(WorldState w, String endingId) async {
+    if (!cloudEnabled || !api.configured) return;
+    final code = await api.ghostPublish(profile.cloudToken, {
+      'name': w.core.name,
+      'habit': coreCharacter(w)?.name ?? '',
+      'ending': endingId,
+      'era': w.era.name,
+      'won': w.status == RunStatus.won,
+      'country': w.country,
+    });
+    if (code == null || _disposed) return;
+    profile.ghostCode = code;
+    await saves.saveProfile(profile);
+    notifyListeners();
+  }
+
+  /// Пригласить призрака друга по коду. null — получилось, иначе текст ошибки.
+  Future<String?> inviteGhost(String raw) async {
+    if (!api.configured) return 'Сначала подключите сервер рассказчика.';
+    final code = raw.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    if (code.isEmpty) return 'Введите код призрака друга.';
+    if (code == profile.ghostCode) return 'Это код вашего собственного призрака.';
+    final r = await api.ghostFetch(code);
+    if (_disposed) return null;
+    final g = GhostProfile.fromJson({...?r.ghost, 'code': code});
+    if (r.status != 200 || g == null) {
+      return r.status == 404 ? 'Призрак с таким кодом не найден.' : _cloudError(r.status);
+    }
+    profile.invitedGhost = g.toJson();
+    await saves.saveProfile(profile);
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> cancelGhostInvite() async {
+    profile.invitedGhost = null;
+    await saves.saveProfile(profile);
+    notifyListeners();
+  }
+
+  bool _postcardSending = false;
+
+  /// Призрак друга побеждён — открытка владельцу (один раз за партию).
+  void _sendGhostPostcard(WorldState w) {
+    if (!ghostPostcardDue(w) || _postcardSending || !api.configured) return;
+    _postcardSending = true;
+    unawaited(() async {
+      try {
+        final ok = await api.ghostPostcard(w.ghostCode, w.core.name, w.era.name);
+        if (!ok || _disposed) return;
+        w.ghostPostcardSent = true;
+        w.addLog('✉ Владелец призрака получит открытку о вашей победе.', LogKind.good);
+        await saves.saveRun(w);
+      } finally {
+        _postcardSending = false;
+      }
+    }());
+  }
+
+  /// Забрать открытки с сервера в профиль (непрочитанные видны в меню).
+  Future<void> fetchPostcards() async {
+    if (!cloudEnabled || !api.configured) return;
+    final cards = await api.ghostInbox(profile.cloudToken);
+    if (cards == null || cards.isEmpty || _disposed) return;
+    profile.postcards.addAll(cards);
+    while (profile.postcards.length > 20) {
+      profile.postcards.removeAt(0);
+    }
+    await saves.saveProfile(profile);
+    notifyListeners();
+  }
+
+  Future<void> dismissPostcards() async {
+    profile.postcards.clear();
+    await saves.saveProfile(profile);
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------

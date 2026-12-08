@@ -165,6 +165,12 @@ class Profile {
   String cloudToken;
   String cloudSavedAt;
 
+  /// Призраки: код вашего призрака (выдаёт сервер), призрак друга, который
+  /// придёт в следующую кампанию, и непрочитанные открытки.
+  String ghostCode;
+  Map<String, dynamic>? invitedGhost;
+  final List<Map<String, dynamic>> postcards;
+
   /// Причины исчезновения ночного рейса, которые игрок уже разгадал, и
   /// причина прошлой партии: следующая партия даёт новую загадку.
   final Set<String> solvedAuditCauses;
@@ -209,6 +215,9 @@ class Profile {
     this.lastAuditCause = '',
     this.cloudToken = '',
     this.cloudSavedAt = '',
+    this.ghostCode = '',
+    this.invitedGhost,
+    List<Map<String, dynamic>>? postcards,
     this.lastSeason,
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
@@ -225,6 +234,7 @@ class Profile {
         knownRecipes = knownRecipes ?? {},
         bestScores = bestScores ?? {},
         solvedAuditCauses = solvedAuditCauses ?? {},
+        postcards = postcards ?? [],
         loreFound = loreFound ?? [],
         lastHubLines = lastHubLines ?? [];
 
@@ -258,6 +268,9 @@ class Profile {
         if (lastAuditCause.isNotEmpty) 'lastAuditCause': lastAuditCause,
         if (cloudToken.isNotEmpty) 'cloudToken': cloudToken,
         if (cloudSavedAt.isNotEmpty) 'cloudSavedAt': cloudSavedAt,
+        if (ghostCode.isNotEmpty) 'ghostCode': ghostCode,
+        if (invitedGhost != null) 'invitedGhost': invitedGhost,
+        if (postcards.isNotEmpty) 'postcards': postcards,
         if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
         'recordsAudit': recordsAuditVersion,
@@ -293,6 +306,11 @@ class Profile {
         lastAuditCause: j['lastAuditCause'] as String? ?? '',
         cloudToken: j['cloudToken'] as String? ?? '',
         cloudSavedAt: j['cloudSavedAt'] as String? ?? '',
+        ghostCode: j['ghostCode'] as String? ?? '',
+        invitedGhost: (j['invitedGhost'] as Map?)?.cast<String, dynamic>(),
+        postcards: [
+          for (final c in ((j['postcards'] as List?) ?? const []).whereType<Map>()) c.cast<String, dynamic>(),
+        ],
         lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)

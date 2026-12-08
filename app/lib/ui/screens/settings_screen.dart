@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/sim/ghosts.dart' show ghostRivalName;
 import '../../main.dart';
 import '../manga.dart';
 
@@ -80,6 +81,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           const SizedBox(height: 28),
           const _CloudPanel(),
+          const SizedBox(height: 16),
+          const _GhostPanel(),
           const SizedBox(height: 16),
           MangaPanel(
             child: Row(
@@ -300,6 +303,97 @@ class _CloudPanelState extends State<_CloudPanel> {
           if (_message case final m?) ...[
             const SizedBox(height: 8),
             Text(m, key: const Key('cloud-message'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Призраки: ваш код для друзей и призрак друга в следующей кампании.
+class _GhostPanel extends StatefulWidget {
+  const _GhostPanel();
+
+  @override
+  State<_GhostPanel> createState() => _GhostPanelState();
+}
+
+class _GhostPanelState extends State<_GhostPanel> {
+  final _code = TextEditingController();
+  String? _message;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _invite() async {
+    setState(() => _busy = true);
+    final err = await GameScope.read(context).inviteGhost(_code.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = err;
+      if (err == null) _code.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final mine = game.profile.ghostCode;
+    final invited = game.invitedGhost;
+    return MangaPanel(
+      key: const Key('ghost-panel'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ПРИЗРАКИ', style: Manga.label),
+          const SizedBox(height: 4),
+          if (mine.isNotEmpty) ...[
+            const Text('Код вашего призрака — дайте его другу:', style: TextStyle(fontSize: 13)),
+            SelectableText(mine, key: const Key('ghost-own-code'), style: Manga.title(26)),
+            const Text(
+              'Ядро из вашей последней партии придёт соперником в его мир. Победит его — вам придёт открытка.',
+              style: TextStyle(fontSize: 12, color: Manga.muted),
+            ),
+          ] else
+            Text(
+              game.cloudEnabled
+                  ? 'Код появится, когда закончится партия: ядро из неё станет вашим призраком.'
+                  : 'Включите облачное сохранение — после партии ядро станет призраком для друзей.',
+              style: const TextStyle(fontSize: 13),
+            ),
+          const SizedBox(height: 12),
+          if (invited != null) ...[
+            Text(
+              'В следующую кампанию придёт: ${ghostRivalName(invited)} — ядро ${invited.trait}.',
+              key: const Key('ghost-invited'),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextButton(onPressed: game.cancelGhostInvite, child: const Text('Отменить приглашение')),
+          ] else ...[
+            TextField(
+              key: const Key('ghost-code-input'),
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(hintText: 'Код призрака друга: ABC234'),
+            ),
+            const SizedBox(height: 8),
+            MangaButton(
+              'ПРИГЛАСИТЬ ПРИЗРАКА',
+              key: const Key('ghost-invite'),
+              color: Manga.paper,
+              expand: true,
+              onPressed: _busy ? null : _invite,
+            ),
+          ],
+          if (_message case final m?) ...[
+            const SizedBox(height: 8),
+            Text(m, style: const TextStyle(fontWeight: FontWeight.w700, color: Manga.danger)),
           ],
         ],
       ),

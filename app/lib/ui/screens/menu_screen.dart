@@ -1,3 +1,4 @@
+import '../../core/sim/ghosts.dart' show ghostPostcardText;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,6 +58,34 @@ class MenuScreen extends StatelessWidget {
                       style: Manga.title(16, color: Manga.paper),
                     ),
                     const SizedBox(height: 32),
+                    // открытки от друзей, победивших вашего призрака
+                    if (game.profile.postcards.isNotEmpty) ...[
+                      MangaPanel(
+                        key: const Key('postcards'),
+                        shadow: Manga.acid,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('ОТКРЫТКИ ОТ ДРУЗЕЙ', style: Manga.label),
+                            const SizedBox(height: 4),
+                            for (final c in game.profile.postcards.reversed.take(5))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(ghostPostcardText(c), style: const TextStyle(fontSize: 14)),
+                              ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                key: const Key('postcards-dismiss'),
+                                onPressed: game.dismissPostcards,
+                                child: const Text('ПРОЧИТАНО'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     // забег отложен кнопкой «В главное меню»: он сохранён и ждёт
                     if (parked != null) ...[
                       MangaButton('ПРОДОЛЖИТЬ',
