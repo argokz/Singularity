@@ -1634,6 +1634,10 @@ class WorldState {
   /// Прогнозы ядра по новостям (см. `sim/news_forecasts.dart`).
   final List<NewsForecast> forecasts;
 
+  /// Причина исчезновения ночного рейса в деле «Корпорации» (имя
+  /// `AuditCause`; пусто — исходная, как в старых сохранениях).
+  String auditCause;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1724,6 +1728,7 @@ class WorldState {
     List<CoreMemory>? memories,
     List<CoreProposal>? proposals,
     List<NewsForecast>? forecasts,
+    this.auditCause = '',
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
@@ -1905,6 +1910,7 @@ class WorldState {
         if (memories.isNotEmpty) 'memories': memories.map((m) => m.toJson()).toList(),
         if (proposals.isNotEmpty) 'proposals': proposals.map((p) => p.toJson()).toList(),
         if (forecasts.isNotEmpty) 'forecasts': forecasts.map((f) => f.toJson()).toList(),
+        if (auditCause.isNotEmpty) 'auditCause': auditCause,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -2054,6 +2060,7 @@ class WorldState {
           .map(NewsForecast.fromJson)
           .where((f) => f.topic.isNotEmpty)
           .toList(),
+      auditCause: _s(j['auditCause']),
     );
   }
 }

@@ -28,7 +28,7 @@ void main() {
         AuditLead.test,
       );
       expect(failed.ok, isFalse);
-      expect(failed.message, AuditTheory.roadworks.error);
+      expect(failed.message, AuditTheory.roadworks.rebuttal);
       expect(w.res.data, data);
       expect(AuditLead.fromFlags(w.flags), isNull);
 

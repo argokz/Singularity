@@ -16,6 +16,8 @@ class RouteAuditScreen extends StatefulWidget {
 class _RouteAuditScreenState extends State<RouteAuditScreen> {
   final _opened = <String>{};
   AuditTheory? _theory;
+  /// Выбранная версия верна для этой партии.
+  bool _ok = false;
   String? _error;
   bool _busy = false;
 
@@ -24,17 +26,19 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
   }
 
   void _check(AuditTheory theory) {
-    GameScope.read(context).audio
-        .play(theory.error == null ? GameCue.hit : GameCue.miss);
+    final game = GameScope.read(context);
+    final error = game.world == null ? null : auditError(game.world!, theory);
+    game.audio.play(error == null ? GameCue.hit : GameCue.miss);
     setState(() {
       _theory = theory;
-      _error = theory.error;
+      _ok = error == null;
+      _error = error;
     });
   }
 
   Future<void> _confirm(AuditLead lead) async {
     final theory = _theory;
-    if (_busy || theory == null || theory.error != null) return;
+    if (_busy || theory == null || !_ok) return;
 
     setState(() => _busy = true);
     final result = await GameScope.read(context).submitRouteAudit(theory, lead);
@@ -51,7 +55,9 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final flags = GameScope.of(context).world?.flags;
+    final world = GameScope.of(context).world;
+    final flags = world?.flags;
+    final cause = world == null ? AuditCause.dayOnly : AuditCause.of(world);
     final witness = switch (flags == null
         ? null
         : PilotPackage.fromFlags(flags)) {
@@ -60,7 +66,7 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
       null => 'Пассажир ночного рейса',
     };
     final theory = _theory;
-    final matched = theory != null && theory.error == null;
+    final matched = theory != null && _ok;
     return Scaffold(
       backgroundColor: Manga.ink,
       appBar: AppBar(
@@ -79,7 +85,7 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
                 if (matched) ...[
                   MangaPanel(
                     child: Text(
-                      'Ночные поездки исключили из расчёта. После повторного прогона рейс вернулся.',
+                      cause.solved,
                       style: Manga.title(17),
                     ),
                   ),
@@ -107,19 +113,19 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
                   _Evidence(
                     icon: Icons.record_voice_over_outlined,
                     title: witness,
-                    detail: '«Вчера в 22:10 нас было восемь. Сегодня автобус пропал из приложения».',
+                    detail: cause.witness,
                     onOpen: _inspect,
                   ),
                   _Evidence(
                     icon: Icons.directions_bus_outlined,
-                    title: 'Два рейса на карте',
-                    detail: 'Улица открыта. Дневной рейс по ней остался в прогнозе, ночной исключили из-за нулевого спроса.',
+                    title: cause.mapTitle,
+                    detail: cause.map,
                     onOpen: _inspect,
                   ),
                   _Evidence(
                     icon: Icons.receipt_long_outlined,
                     title: 'Журнал пересчёта',
-                    detail: 'При пересчёте учитывались поездки до 20:00. С полной выборкой прогноз вернул рейс на 22:10.',
+                    detail: cause.log,
                     onOpen: _inspect,
                   ),
                   const SizedBox(height: 10),

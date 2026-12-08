@@ -676,6 +676,10 @@ class GameController extends ChangeNotifier {
       world!.core.look = look;
       profile.lastLook = look;
     }
+    // дело о ночном рейсе: причина, которую игрок ещё не разгадывал
+    final cause = pickAuditCause(profile.solvedAuditCauses, seed, last: profile.lastAuditCause);
+    world!.auditCause = cause.name;
+    profile.lastAuditCause = cause.name;
     aiSaid = null;
     chronicle = null;
     ending = null;
@@ -1274,10 +1278,12 @@ class GameController extends ChangeNotifier {
           'Причина исчезновения рейса уже записана.',
         );
       }
-      if (theory.error case final error?) {
+      if (auditError(w, theory) case final error?) {
         return ActionResult.fail(error);
       }
       w.flags[lead.flag] = w.tick;
+      profile.solvedAuditCauses.add(AuditCause.of(w).name);
+      unawaited(saves.saveProfile(profile));
       w.res.data += routeAuditData;
       w.addLog(
         '${w.cast.journalist.name.nom} подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',

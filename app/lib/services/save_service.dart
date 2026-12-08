@@ -160,6 +160,11 @@ class Profile {
   /// не пропадали с экрана, и уходит в таблицу, когда сервер доступен.
   DailyResult? dailyResult;
 
+  /// Причины исчезновения ночного рейса, которые игрок уже разгадал, и
+  /// причина прошлой партии: следующая партия даёт новую загадку.
+  final Set<String> solvedAuditCauses;
+  String lastAuditCause;
+
   /// Последний сезон недели с сервера (null — ещё не было).
   Season? lastSeason;
 
@@ -195,6 +200,8 @@ class Profile {
     this.lastLook = const CoreLook(),
     this.dailyPlayed = '',
     this.dailyResult,
+    Set<String>? solvedAuditCauses,
+    this.lastAuditCause = '',
     this.lastSeason,
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
@@ -210,6 +217,7 @@ class Profile {
         history = history ?? [],
         knownRecipes = knownRecipes ?? {},
         bestScores = bestScores ?? {},
+        solvedAuditCauses = solvedAuditCauses ?? {},
         loreFound = loreFound ?? [],
         lastHubLines = lastHubLines ?? [];
 
@@ -239,6 +247,8 @@ class Profile {
         'lastLook': lastLook.toJson(),
         'dailyPlayed': dailyPlayed,
         if (dailyResult != null) 'dailyResult': dailyResult!.toJson(),
+        if (solvedAuditCauses.isNotEmpty) 'solvedAuditCauses': solvedAuditCauses.toList(),
+        if (lastAuditCause.isNotEmpty) 'lastAuditCause': lastAuditCause,
         if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
         'recordsAudit': recordsAuditVersion,
@@ -270,6 +280,8 @@ class Profile {
         lastLook: CoreLook.fromJson((j['lastLook'] as Map?)?.cast<String, dynamic>()),
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
         dailyResult: DailyResult.fromJson(j['dailyResult']),
+        solvedAuditCauses: ((j['solvedAuditCauses'] as List?) ?? const []).whereType<String>().toSet(),
+        lastAuditCause: j['lastAuditCause'] as String? ?? '',
         lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
