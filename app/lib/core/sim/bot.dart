@@ -33,6 +33,7 @@ import 'run_generator.dart';
 import 'world_tick.dart';
 import 'agent_dreams.dart';
 import 'contact_arc_sim.dart';
+import '../content/seasons.dart';
 
 /// Синтетическое событие для бота и тестов (без Claude).
 /// Один вариант обычно безопасный, другой — жадный и рискованный.
@@ -915,5 +916,7 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
 }
 
 /// Удобный конструктор забега для бота.
-WorldState Function(int) runFactory(Difficulty difficulty, {bool withCampaign = false, int protocol = 0}) =>
-    (seed) => generateRun(seed: seed, difficulty: difficulty, withCampaign: withCampaign, protocol: protocol);
+WorldState Function(int) runFactory(Difficulty difficulty,
+        {bool withCampaign = false, int protocol = 0, Season? season}) =>
+    (seed) => generateRun(
+        seed: seed, difficulty: difficulty, withCampaign: withCampaign, protocol: protocol, season: season);

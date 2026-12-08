@@ -12,6 +12,7 @@ import '../core/difficulty.dart';
 import '../core/models.dart';
 import '../core/sim/schedule.dart';
 import '../core/content/protocols.dart';
+import '../core/content/seasons.dart';
 
 /// Запись в архиве забегов профиля.
 class RunRecord {
@@ -142,6 +143,9 @@ class Profile {
   /// День, в который уже сыграна попытка «Мира дня».
   String dailyPlayed;
 
+  /// Последний сезон недели с сервера (null — ещё не было).
+  Season? lastSeason;
+
   /// Рекорды мини-игр: имя активности → лучший счёт.
   final Map<String, int> bestScores;
 
@@ -173,6 +177,7 @@ class Profile {
     this.lastCountry = 'ru',
     this.lastLook = const CoreLook(),
     this.dailyPlayed = '',
+    this.lastSeason,
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
     this.lightAnimations = false,
@@ -215,6 +220,7 @@ class Profile {
         'lastCountry': lastCountry,
         'lastLook': lastLook.toJson(),
         'dailyPlayed': dailyPlayed,
+        if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
         'lastHubLines': [for (final (sp, t) in lastHubLines) {'speaker': sp, 'text': t}],
         'lightAnimations': lightAnimations,
@@ -243,6 +249,7 @@ class Profile {
         lastCountry: j['lastCountry'] as String? ?? 'ru',
         lastLook: CoreLook.fromJson((j['lastLook'] as Map?)?.cast<String, dynamic>()),
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
+        lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
             if (e.value is num) '${e.key}': (e.value as num).toInt(),

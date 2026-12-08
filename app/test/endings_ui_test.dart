@@ -58,13 +58,18 @@ void main() {
     final scroll = find.byType(Scrollable).first;
     await t.scrollUntilVisible(find.textContaining('«Тихое вето»'), 200, scrollable: scroll);
     await t.scrollUntilVisible(find.byKey(const ValueKey('endings_button')), 200, scrollable: scroll);
+    // меню длиннее экрана (плашка сезона): кнопка должна целиком попасть в кадр
+    await t.ensureVisible(find.byKey(const ValueKey('endings_button')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('endings_button')));
     await waitFor(t, find.byType(EndingsScreen));
     expect(find.descendant(of: find.byType(EndingsScreen), matching: find.text('КОНЦОВКИ · 1 / $endingsTotal')),
         findsOneWidget);
     expect(find.descendant(of: find.byType(EndingsScreen), matching: find.text('Тихое вето')), findsOneWidget);
     await t.tap(find.byTooltip('Назад'));
-    await waitFor(t, find.text('НОВЫЙ МИР'));
+    await waitFor(t, find.byKey(const ValueKey('endings_button')));
+    // меню осталось прокрученным вниз: возвращаемся к кнопкам
+    await t.scrollUntilVisible(find.text('НОВЫЙ МИР'), -200, scrollable: find.byType(Scrollable).first);
 
     // 3. Проигрыш: эпилог характера ядра
     await game.startRun(Difficulty.engineer, 'Тест');

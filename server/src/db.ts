@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { SEASON_MODS, type Season, type SeasonMod } from "./season.js";
 
 export interface StoredNews {
   id: string;
@@ -64,6 +65,14 @@ export class NewsStore {
         PRIMARY KEY (date, player)
       );
       CREATE INDEX IF NOT EXISTS daily_scores_rank ON daily_scores (date, score DESC);
+      CREATE TABLE IF NOT EXISTS seasons (
+        week TEXT PRIMARY KEY,
+        mod TEXT NOT NULL,
+        title TEXT NOT NULL,
+        text TEXT NOT NULL,
+        headline TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS spend (
         day TEXT NOT NULL,
         player TEXT NOT NULL,
@@ -183,6 +192,21 @@ export class NewsStore {
   /** Старые сутки не нужны: храним две недели. */
   pruneSpend(beforeDay: string): void {
     this.db.prepare("DELETE FROM spend WHERE day < ?").run(beforeDay);
+  }
+
+  /** Сезон недели (см. season.ts) или null, если его ещё не собирали. */
+  season(week: string): Season | null {
+    const row = this.db.prepare("SELECT week, mod, title, text, headline FROM seasons WHERE week = ?").get(week) as
+      | { week: string; mod: string; title: string; text: string; headline: string }
+      | undefined;
+    if (!row || !(SEASON_MODS as readonly string[]).includes(row.mod)) return null;
+    return { ...row, mod: row.mod as SeasonMod };
+  }
+
+  saveSeason(s: Season, now = new Date()): void {
+    this.db
+      .prepare("INSERT OR REPLACE INTO seasons (week, mod, title, text, headline, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(s.week, s.mod, s.title, s.text, s.headline, now.toISOString());
   }
 
   close(): void {

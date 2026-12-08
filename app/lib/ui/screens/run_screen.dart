@@ -19,6 +19,7 @@ import '../tabs/map_tab.dart';
 import '../../core/sim/schedule.dart';
 import '../../game/game_controller.dart';
 import '../abandon_dialog.dart';
+import '../season_panel.dart';
 import 'codex_screen.dart';
 import 'cycle_screen.dart';
 import 'cutscene_screen.dart';
@@ -275,6 +276,20 @@ class _Header extends StatelessWidget {
                           color: Manga.pulse, textColor: Manga.white),
                     ),
                   ),
+                  if (seasonOfRun(w.season, w.seasonTitle, w.seasonText, w.seasonHeadline) case final s?) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('season_tag'),
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        backgroundColor: Manga.ink,
+                        builder: (_) => SafeArea(
+                          child: Padding(padding: const EdgeInsets.all(16), child: SeasonPanel(season: s)),
+                        ),
+                      ),
+                      child: const Tag('🌦', color: Manga.teal, textColor: Manga.ink),
+                    ),
+                  ],
                   if (w.protocol > 0) ...[
                     const SizedBox(width: 8),
                     GestureDetector(

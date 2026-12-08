@@ -54,6 +54,7 @@ import '../core/sim/story_plan.dart';
 import '../core/sim/agent_dreams.dart';
 import '../core/sim/contact_arc_sim.dart';
 import '../core/content/protocols.dart';
+import '../core/content/seasons.dart';
 
 /// Связывает симуляцию, рассказчика, сохранения, расписание и уведомления.
 /// Интерфейс только читает состояние и вызывает методы.
@@ -421,6 +422,7 @@ class GameController extends ChangeNotifier {
       c.resumeNote = resumeLine(w);
     }
     c._updateSoundtrack();
+    unawaited(c.refreshSeason());
     c.addListener(c._updateSoundtrack);
     c._startLoop();
     unawaited(c.sync());
@@ -666,6 +668,7 @@ class GameController extends ChangeNotifier {
       coreName: name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
       protocol: protocol,
+      season: season,
     );
     if (look != null) {
       world!.core.look = look;
@@ -686,6 +689,24 @@ class GameController extends ChangeNotifier {
     audio.play(GameCue.relay);
     notifyListeners();
     unawaited(sync());
+  }
+
+  /// Сезон этой недели: с сервера (кэш в профиле) или по умолчанию.
+  Season get season {
+    final week = isoWeek(DateTime.now());
+    final s = profile.lastSeason;
+    return s != null && s.week == week ? s : defaultSeason(week);
+  }
+
+  /// Спросить у сервера сезон недели (раз в неделю он меняется).
+  Future<void> refreshSeason() async {
+    final week = isoWeek(DateTime.now());
+    if (profile.lastSeason?.week == week && profile.lastSeason!.headline.isNotEmpty) return;
+    final s = await api.season();
+    if (_disposed || s == null || s.week != week) return;
+    profile.lastSeason = s;
+    await saves.saveProfile(profile);
+    if (!_disposed) notifyListeners();
   }
 
   /// «Серверная» после партии (null — сразу меню).

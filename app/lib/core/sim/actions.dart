@@ -23,6 +23,7 @@ import 'world_tick.dart';
 import '../content/protocols.dart';
 import 'agent_dreams.dart';
 import 'contact_arc_sim.dart';
+import '../content/seasons.dart';
 
 /// Результат действия игрока: удалось или почему нет.
 class ActionResult {
@@ -68,7 +69,8 @@ double rentRate(WorldState w) =>
     (0.5 + w.globals.market / 100) *
     rentDiscount(w) *
     (hasMod(w, 'chip_crisis') ? 2 : 1) *
-    protocolRentMult(w);
+    protocolRentMult(w) *
+    seasonRentMult(w);
 
 /// Аренда облачной мощности: быстрый выход из троттлинга за 💰.
 ActionResult rentCapacity(WorldState w, double flops) {
@@ -104,7 +106,7 @@ ActionResult fineTune(WorldState w) {
 ({double money, double flops}) hireCost(WorldState w, AgentClass cls) {
   final info = agentClasses[cls]!;
   final m = 1 + w.era.index * 0.5;
-  return (money: info.costMoney * m, flops: 3.0);
+  return (money: info.costMoney * m * seasonHireMult(w), flops: 3.0);
 }
 
 String? hireBlocker(WorldState w, AgentClass cls) {
@@ -249,7 +251,7 @@ double learnCost(WorldState w, NeuralModule m) =>
 
 /// Срок обучения модуля в днях.
 int learnDays(WorldState w, NeuralModule m) =>
-    (m.days * learningSpeedup(w) * codexProduct(w, (d) => d.learnDaysMult)).ceil();
+    (m.days * learningSpeedup(w) * codexProduct(w, (d) => d.learnDaysMult) * seasonLearnDaysMult(w)).ceil();
 
 String? learnBlocker(WorldState w, NeuralModule m) {
   if (m.hybrid) return 'Гибрид получают только в Синтез-ядре';

@@ -6,6 +6,7 @@ import type { SpendBudget } from "./budget.js";
 import { parsePartialJson, trimAtPath } from "./partialJson.js";
 import { costOf } from "./pricing.js";
 import type { NewsStore } from "./db.js";
+import { SeasonService } from "./season.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
 import type { ProofreadConfig, TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
@@ -43,6 +44,8 @@ export const PREVIEW_EVERY_MS = 150;
 
 export interface AppDeps {
   claude: Claude;
+  /** Сезон недели; нет — собирается из store и claude (см. season.ts). */
+  seasons?: SeasonService;
   store: NewsStore;
   limiter: RateLimiter;
   /** Второй лимит — по IP: x-device-id клиент придумывает сам, его легко менять. */
@@ -318,6 +321,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.get("/v1/news", async () => deps.store.latest());
+
+  // Сезон недели: одно правило мира из главной новости (Claude — раз в неделю)
+  const seasons =
+    deps.seasons ??
+    new SeasonService({
+      claude: deps.claude,
+      store: deps.store,
+      canSpend: deps.budget ? () => deps.budget!.check(null).allowed : undefined,
+    });
+  app.get("/v1/season", async () => ({ fallback: false, ...(await seasons.current()) }));
 
   app.get("/health", async () => ({ ok: true, model: deps.model }));
 

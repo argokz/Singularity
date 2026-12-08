@@ -1386,6 +1386,13 @@ class WorldState {
 
   /// Ступень «Протоколов НУЛЯ» (0 — обычная партия), см. content/protocols.dart.
   final int protocol;
+
+  /// Сезон недели (content/seasons.dart): правило ('' — без сезона),
+  /// название, пояснение рассказчика и новость, из которой он вырос.
+  final String season;
+  final String seasonTitle;
+  final String seasonText;
+  final String seasonHeadline;
   int chaptersDone;
 
   /// Сжатый «сюжет на сейчас» (пишет рассказчик в конце каждого цикла).
@@ -1578,6 +1585,10 @@ class WorldState {
     this.storySoFar = '',
     this.daily = '',
     this.protocol = 0,
+    this.season = '',
+    this.seasonTitle = '',
+    this.seasonText = '',
+    this.seasonHeadline = '',
     this.chaptersDone = 0,
     List<CycleRecap>? recaps,
     this.lastRecapCycle = 0,
@@ -1751,6 +1762,12 @@ class WorldState {
         'storySoFar': storySoFar,
         'daily': daily,
         'protocol': protocol,
+        if (season.isNotEmpty) ...{
+          'season': season,
+          'seasonTitle': seasonTitle,
+          'seasonText': seasonText,
+          'seasonHeadline': seasonHeadline,
+        },
         'chaptersDone': chaptersDone,
         'recaps': recaps.map((r) => r.toJson()).toList(),
         'lastRecapCycle': lastRecapCycle,
@@ -1846,6 +1863,10 @@ class WorldState {
       storySoFar: _s(j['storySoFar']),
       daily: _s(j['daily']),
       protocol: _i(j['protocol']).clamp(0, 10),
+      season: _s(j['season']),
+      seasonTitle: _s(j['seasonTitle']),
+      seasonText: _s(j['seasonText']),
+      seasonHeadline: _s(j['seasonHeadline']),
       chaptersDone: _i(j['chaptersDone']),
       recaps: list('recaps').map(CycleRecap.fromJson).toList(),
       lastRecapCycle: _i(j['lastRecapCycle']),

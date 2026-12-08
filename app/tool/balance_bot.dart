@@ -12,12 +12,15 @@
 // стиль игрока и средние привычки ядра в конце забега.
 // --seed=N сдвигает начальное зерно забегов (по умолчанию 1000), чтобы
 // проверить, что результат устойчив, а не случаен.
+// --seasons гоняет «Инженера» и «Архитектора» по каждому сезону недели
+// (первая строка — без сезона).
 // --protocols гоняет «Сингулярность» по ступеням Протоколов НУЛЯ 0–10
 // вместо четырёх сложностей.
 // --lore считает, что фрагмент «Письмо самому себе» найден (опытный игрок):
 // только тогда возможна секретная концовка.
 import 'package:voskhod/core/content/endings.dart';
 import 'package:voskhod/core/content/protocols.dart';
+import 'package:voskhod/core/content/seasons.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/bot.dart';
@@ -35,9 +38,16 @@ void main(List<String> args) {
   final skipArg = opt('skip');
   final skip = skipArg == null ? <String>{} : skipArg.split(',').where((s) => s.isNotEmpty).toSet();
   final baseSeed = int.parse(opt('seed') ?? '1000');
+  final seasonSweep = args.contains('--seasons');
   final levels = args.contains('--protocols')
-      ? [for (var p = 0; p <= maxProtocol; p++) (Difficulty.singularity, p)]
-      : [for (final d in Difficulty.values) (d, 0)];
+      ? [for (var p = 0; p <= maxProtocol; p++) (Difficulty.singularity, p, null)]
+      : seasonSweep
+          ? [
+              for (final d in [Difficulty.engineer, Difficulty.architect])
+                for (final r in [null, ...seasonRules])
+                  (d, 0, r == null ? null : Season(week: 'bot', mod: r.id, title: r.title, text: r.text)),
+            ]
+          : [for (final d in Difficulty.values) (d, 0, null)];
   final personaArg = opt('persona') ?? 'mixed';
   final personas = personaArg == 'all'
       ? BotPersona.values
@@ -48,7 +58,7 @@ void main(List<String> args) {
     if (personas.length > 1 || persona != BotPersona.mixed) print('=== стиль бота: ${persona.name} ===\n');
     final allWins = <String, int>{};
     var allWinCount = 0;
-    for (final (d, protocol) in levels) {
+    for (final (d, protocol, season) in levels) {
       var wins = 0;
       var winTicks = 0;
       var totalTicks = 0;
@@ -65,7 +75,7 @@ void main(List<String> args) {
       suspicionDebug = {};
       var allTicks = 0;
       for (var i = 0; i < runs; i++) {
-        final r = simulateRun(baseSeed + i * 7919, runFactory(d, withCampaign: true, protocol: protocol),
+        final r = simulateRun(baseSeed + i * 7919, runFactory(d, withCampaign: true, protocol: protocol, season: season),
             skill: skill, skip: skip, persona: persona);
         if (r.status == RunStatus.won) {
           wins++;
@@ -98,7 +108,11 @@ void main(List<String> args) {
         }
       }
       final pct = (wins * 100 / runs).toStringAsFixed(1);
-      final label = protocol > 0 ? 'Протокол $protocol' : d.params.title;
+      final label = protocol > 0
+          ? 'Протокол $protocol'
+          : season != null
+              ? '${d.params.title[0]}·${season.rule.title}'
+              : d.params.title;
       print('${label.padRight(14)} победы $pct%  средняя длина ${(totalTicks / runs).toStringAsFixed(0)} дн.'
           '${wins > 0 ? ', победа за ${(winTicks / wins).toStringAsFixed(0)} дн.' : ''}');
       print('   проигрыши: ${reasons.entries.map((e) => '${lossReasonTitles[e.key]} ${e.value}').join(', ')}');

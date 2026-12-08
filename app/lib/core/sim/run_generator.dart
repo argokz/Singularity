@@ -11,6 +11,7 @@ import 'actions.dart';
 import 'balance.dart';
 import 'compute.dart';
 import '../content/protocols.dart';
+import '../content/seasons.dart';
 
 /// Создаёт новый забег. Один и тот же seed даёт один и тот же мир.
 WorldState generateRun({
@@ -31,6 +32,8 @@ WorldState generateRun({
   String? dailyMod,
   /// Ступень «Протоколов НУЛЯ» (0 — нет); играется только на «Сингулярности».
   int protocol = 0,
+  /// Сезон недели (null — без сезона: «Мир дня», тесты, бот).
+  Season? season,
 }) {
   final rng = Rng(seed);
   final p = difficulty.params;
@@ -146,6 +149,10 @@ WorldState generateRun({
     mode: mode,
     daily: daily,
     protocol: protocol,
+    season: season?.mod ?? '',
+    seasonTitle: season?.title ?? '',
+    seasonText: season?.text ?? '',
+    seasonHeadline: season?.headline ?? '',
     hallucination: protocolStartHallucination(protocol),
     pending: [],
     appliedNews: {},

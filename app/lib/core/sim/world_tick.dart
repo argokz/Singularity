@@ -24,6 +24,7 @@ import 'rival_deals.dart' show expireCartels;
 import 'run_generator.dart';
 import '../content/protocols.dart';
 import 'agent_dreams.dart';
+import '../content/seasons.dart';
 
 /// Отладка баланса: если задано, сюда копится прирост тревоги по фазам тика.
 Map<String, double>? suspicionDebug;
@@ -129,8 +130,9 @@ void advanceTick(WorldState w) {
 void _income(WorldState w, double k) {
   final inc = dailyIncome(w, k);
   final flood = hasMod(w, 'data_flood');
-  w.res.data += inc.data * (flood ? 1.6 : 1);
-  w.res.money += inc.money > 0 && flood ? inc.money * 0.7 : inc.money;
+  w.res.data += inc.data * (flood ? 1.6 : 1) * (inc.data > 0 ? seasonDataMult(w) : 1);
+  final money = inc.money > 0 && flood ? inc.money * 0.7 : inc.money;
+  w.res.money += money > 0 ? money * seasonMoneyMult(w) : money;
 }
 
 /// Эффекты включённых модулей и галлюцинации.
@@ -161,7 +163,8 @@ void _modules(WorldState w, double k) {
 void _spread(WorldState w, double k) {
   final rate = moduleSum(w, (m) => m.spread) * (w.res.mask / 100) * k * contactSpreadMult(w) *
       (hasMod(w, 'hype_week') ? 1.4 : 1) *
-      codexProduct(w, (d) => d.spreadMult);
+      codexProduct(w, (d) => d.spreadMult) *
+      seasonSpreadMult(w);
   // связь в телекоме или «Всеобщий переводчик»: языки и границы не преграда
   final throughCensorship = spreadIgnoresCensorship(w) || translatorOpensBorders(w);
   if (rate <= 0) return;
@@ -195,12 +198,13 @@ void _trace(WorldState w) {
     // закрытый цензурой регион отрезан: трафика меньше — и следа тоже
     if (r.closed) gain *= 0.7;
     if (hasMod(w, 'regulator_holiday')) gain *= 0.8;
-    gain *= p.suspicionGain * lowMask * gainMult * protocolTraceGainMult(w);
+    gain *= p.suspicionGain * lowMask * gainMult * protocolTraceGainMult(w) * seasonTraceGainMult(w);
     final decay = (p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) * 0.35 +
             r.trace * 0.012) *
         (0.7 + w.res.mask / 250) *
         decayMult *
-        contactTraceDecay(w, r);
+        contactTraceDecay(w, r) *
+        seasonTraceDecayMult(w);
     r.trace = clampD(r.trace + gain - decay, 0, 100);
   }
 }
@@ -212,6 +216,7 @@ void _mask(WorldState w) {
   w.res.mask -= w.worldControl * 0.02;
   if (w.alarm > 50) w.res.mask -= (w.alarm - 50) * 0.01;
   if (hasMod(w, 'hype_week')) w.res.mask -= 0.1;
+  w.res.mask += seasonMaskPerDay(w);
   w.res.mask += rivalMaskPerDay(w);
 }
 
@@ -264,7 +269,7 @@ void _agents(WorldState w, Rng rng) {
     if (broke) drift -= 2.5;
     // Жёсткий «Контроль» пугает агентов, «Доброта» их держит.
     drift += w.morality * 0.004;
-    drift += codexSum(w, (d) => d.loyaltyPerDay);
+    drift += codexSum(w, (d) => d.loyaltyPerDay) + seasonLoyaltyPerDay(w);
     // у агентов из старых сохранений мечты не было
     assignDream(w, a);
     drift = dreamLoyaltyDrift(a, drift);

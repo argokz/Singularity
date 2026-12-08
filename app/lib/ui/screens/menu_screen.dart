@@ -10,6 +10,7 @@ import '../../core/content/protocols.dart';
 import '../../services/save_service.dart';
 import '../abandon_dialog.dart';
 import '../manga.dart';
+import '../season_panel.dart';
 import 'difficulty_screen.dart';
 import 'endings_screen.dart';
 import 'schedule_screen.dart';
@@ -123,6 +124,11 @@ class MenuScreen extends StatelessWidget {
                         color: Manga.paper,
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => const SettingsScreen()))),
+                    const SizedBox(height: 24),
+                    SeasonPanel(
+                      season: game.season,
+                      note: 'Действует во всех новых мирах этой недели, кроме «Мира дня».',
+                    ),
                     if (history.isNotEmpty) ...[
                       const SizedBox(height: 32),
                       Text('ЛЕТОПИСЬ ПРОШЛЫХ МИРОВ', style: Manga.label.copyWith(color: Manga.acid)),

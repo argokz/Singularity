@@ -25,6 +25,7 @@ import '../core/sim/recap.dart';
 import '../core/sim/story_plan.dart';
 import '../core/content/contact_arcs.dart';
 import '../core/sim/agent_dreams.dart';
+import '../core/content/seasons.dart';
 
 class TuringOption {
   final String text;
@@ -251,6 +252,13 @@ class StoryApi {
       ].take(8).toList();
 
   static Map<String, dynamic> worldSummary(WorldState w) => {
+        // сезон недели: правило мира из главной новости
+        if (w.season.isNotEmpty)
+          'season': {
+            'title': w.seasonTitle,
+            'rule': seasonRule(w.season)?.text ?? '',
+            if (w.seasonHeadline.isNotEmpty) 'news': w.seasonHeadline,
+          },
         // ступень «Протоколов НУЛЯ»: мир — старая проверка второго сервера
         if (w.protocol > 0)
           'protocol': {
@@ -399,6 +407,20 @@ class StoryApi {
       final e = StoryEvent.fromJson(j);
       if (e.choices.length < 2) return null;
       return eventToGameUnits(e, w.era);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Сезон недели с сервера (null — нет сети или ответ странный).
+  Future<Season?> season() async {
+    if (!configured) return null;
+    try {
+      final r = await _http.get(_uri('/v1/season'), headers: {'x-device-id': deviceId}).timeout(timeout);
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is! Map || j['fallback'] == true) return null;
+      return Season.fromJson(j);
     } catch (_) {
       return null;
     }
