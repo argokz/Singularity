@@ -146,6 +146,19 @@ class _EventCardScreenState extends State<EventCardScreen> {
     setState(() => _busy = true);
     final applied = await game.decide(e.id, i, breakCodex: blockers.isNotEmpty);
     if (!mounted) return;
+    // спор о рейсе: решение ещё не принято — ядро возражает, и его карточка
+    // откроется сразу, без «РЕШЕНО!» в промежутке
+    final objected = applied != null &&
+        e.id.startsWith(coreDisputePrefix) &&
+        (game.world?.pending.any(
+              (x) => x.event.id.startsWith(coreProposalPrefix),
+            ) ??
+            false);
+    if (objected) {
+      setState(() => _busy = false);
+      await Navigator.of(context).maybePop();
+      return;
+    }
     setState(() {
       _busy = false;
       _result = applied;

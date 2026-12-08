@@ -1369,9 +1369,12 @@ class GameController extends ChangeNotifier {
   /// авторский: он цитирует уже решённый исход.
   void _deliverCoreProposals(WorldState w) {
     deliverCoreCheck(w);
+    deliverCoreResult(w);
     final kind = coreProposalDue(w);
     if (kind == null) return;
-    if (!api.configured || !_foreground) {
+    // спор о рейсе — авторский: возражение ядра цитирует договор «Гаража»
+    // слово в слово, а первым решает игрок
+    if (!api.configured || !_foreground || isCoreDispute(kind)) {
       deliverCoreProposal(w, kind);
     } else if (!_narratingProposal) {
       _narratingProposal = true;

@@ -8,6 +8,7 @@ import 'package:voskhod/core/activities/route_case.dart';
 import 'package:voskhod/core/content/ai_lines.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/content/codex.dart';
+import 'package:voskhod/core/content/countries.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
@@ -33,13 +34,15 @@ WorldState foundWorld({int seed = 42}) {
   return w;
 }
 
-/// Дождаться предложения ядра и выдать авторскую карточку.
+/// Дождаться предложения ядра и выдать авторскую карточку. В споре о рейсе
+/// игрок сначала закрывает рейс — тогда приходит возражение ядра.
 CoreProposal propose(WorldState w, CoreProposalKind kind) {
   for (var i = 0; i < 10 && coreProposalDue(w) == null; i++) {
     w.tick++;
   }
   expect(coreProposalDue(w), kind);
   deliverCoreProposal(w, kind);
+  if (isCoreDispute(kind)) resolveDecision(w, coreDisputeEventId(kind), 0);
   return coreProposalOf(w, kind)!;
 }
 
@@ -262,19 +265,20 @@ void main() {
   });
 
   group('предложение ядра и «Почему?»', () {
-    test('через несколько дней после дела ядро просит оставить рейс', () {
+    test('через несколько дней после дела ядро возражает против закрытия', () {
       final w = foundWorld();
       expect(coreProposalDue(w), isNull, reason: 'не в тот же день');
       final solved = w.tick;
       final p = propose(w, CoreProposalKind.nightRoute);
       expect(w.tick - solved, inInclusiveRange(coreProposalMinDelay, coreProposalMaxDelay));
       final e = card(w, coreProposalEventId(CoreProposalKind.nightRoute));
-      expect(e.title, 'Оставить убыточный вечерний рейс?');
+      expect(e.title, '${w.core.name} против закрытия рейса');
       expect(e.speaker, w.core.name);
       expect(e.choices, hasLength(3));
-      expect(e.choices[1].label, startsWith('Попросить проверку'));
-      expect(e.choices[2].label, contains('под свою ответственность'));
-      expect(campaignEventLabel(e), 'ПРЕДЛОЖЕНИЕ ЯДРА');
+      expect(e.choices[0].label, 'Оставить рейс, как просит ядро');
+      expect(e.choices[1].label, 'Запросить ведомость (1 дн.)');
+      expect(e.choices[2].label, 'Настоять на закрытии');
+      expect(campaignEventLabel(e), 'ЯДРО ВОЗРАЖАЕТ');
       // своей идеи и капризов у собственного предложения нет
       w.hallucination = 90;
       expect(aiOwnChoiceAvailable(w, e), isFalse);
@@ -316,7 +320,7 @@ void main() {
       expect(w.res.money, lessThan(money));
       expect(w.habits[Habit.care]!, greaterThan(care));
       expect(w.memories.last.kind, MemoryKind.proposal);
-      expect(w.memories.last.text, contains('по моему совету'));
+      expect(w.memories.last.text, contains('после моего возражения'));
       expect(w.memories.last.pinned, isTrue);
     });
 
@@ -338,7 +342,7 @@ void main() {
       expect(coreRapportLine(w), contains('моё предложение отменили'));
     });
 
-    test('проверка: немного 📊, через 2–3 дня карточка подтверждает или опровергает', () {
+    test('ведомость: немного 📊, на следующий день подтверждает или опровергает', () {
       for (final result in [ProposalCheck.confirmed, ProposalCheck.refuted]) {
         final w = foundWorld();
         final p = propose(w, CoreProposalKind.nightRoute);
@@ -347,8 +351,8 @@ void main() {
         expect(w.res.data, lessThan(data));
         expect(p.status, ProposalStatus.checking);
         expect(p.check, isNot(ProposalCheck.none));
-        expect(p.checkTick - w.tick, inInclusiveRange(coreCheckMinDays, coreCheckMaxDays));
-        expect(w.memories.last.text, contains('отправили на проверку'));
+        expect(p.checkTick - w.tick, 1);
+        expect(w.memories.last.text, contains('запросить ведомость'));
         p.check = result; // исход задаём явно, чтобы проверить обе ветки
         expect(coreCheckDue(w), isNull);
         deliverCoreCheck(w);
@@ -357,17 +361,20 @@ void main() {
         deliverCoreCheck(w);
         expect(p.status, ProposalStatus.checked);
         final e = card(w, coreCheckEventId(CoreProposalKind.nightRoute));
-        expect(campaignEventLabel(e), 'ПРОВЕРКА ЯДРА');
+        expect(campaignEventLabel(e), 'ВЕДОМОСТЬ');
+        // ведомость приносит агент, а не ядро
+        expect(e.speaker, 'Ника');
+        expect(e.text, startsWith('Ника приносит ведомость'));
         expect(e.choices, hasLength(2));
         expect(coreProposalDue(w), isNull, reason: 'пока проверка не решена');
         if (result == ProposalCheck.confirmed) {
-          expect(e.title, 'Проверка подтвердила ядро');
+          expect(e.title, 'Ведомость подтвердила ядро');
           expect(e.text, contains('Данные ядра верны'));
           resolveDecision(w, e.id, 0);
           expect(p.status, ProposalStatus.accepted);
           expect(w.routes, hasLength(1));
         } else {
-          expect(e.title, 'Проверка не подтвердила ядро');
+          expect(e.title, 'Ведомость не подтвердила ядро');
           expect(e.text, contains('устарели'));
           resolveDecision(w, e.id, 0);
           expect(p.status, ProposalStatus.dropped);
@@ -445,28 +452,49 @@ void main() {
 
     test('рассказчик пишет текст, а варианты и последствия — свои', () {
       final w = foundWorld();
+      propose(w, CoreProposalKind.nightRoute);
+      resolveDecision(w, coreProposalEventId(CoreProposalKind.nightRoute), 0);
+      w.era = Era.startup;
+      w.tick += coreProposalGap + coreProposalMaxDelay;
+      expect(coreProposalDue(w), CoreProposalKind.promise);
+      final focus = coreProposalFocus(w, CoreProposalKind.promise);
+      expect(focus['facts'], isNotEmpty);
+      deliverCoreProposal(
+        w,
+        CoreProposalKind.promise,
+        narrated: ev(
+          id: 'srv',
+          title: 'Ядро о слове',
+          text: 'Ядро вспоминает день, когда дали слово.',
+          speaker: 'Кто-то',
+          choices: [Choice(label: 'чужой', effects: const {'money': 99})],
+        ),
+      );
+      final e = card(w, coreProposalEventId(CoreProposalKind.promise));
+      expect(e.title, 'Ядро о слове');
+      expect(e.speaker, w.core.name);
+      expect(e.choices, hasLength(3));
+      expect(e.choices.first.label, 'Согласиться: показать отчёт');
+    });
+
+    test('спор о рейсе рассказчик не переписывает: довод цитирует договор', () {
+      final w = foundWorld();
       for (var i = 0; i < 10 && coreProposalDue(w) == null; i++) {
         w.tick++;
       }
-      final focus = coreProposalFocus(w, CoreProposalKind.nightRoute);
-      expect(focus['facts'], isNotEmpty);
-      expect((focus['facts'] as List).join(), contains(w.routeCase!.missingStop));
       deliverCoreProposal(
         w,
         CoreProposalKind.nightRoute,
         narrated: ev(
           id: 'srv',
-          title: 'Ядро за вечерний рейс',
-          text: 'Ядро вспоминает день, когда нашлась остановка.',
-          speaker: 'Кто-то',
+          title: 'Чужой заголовок',
+          text: 'Чужой текст.',
           choices: [Choice(label: 'чужой', effects: const {'money': 99})],
         ),
       );
-      final e = card(w, coreProposalEventId(CoreProposalKind.nightRoute));
-      expect(e.title, 'Ядро за вечерний рейс');
-      expect(e.speaker, w.core.name);
-      expect(e.choices, hasLength(3));
-      expect(e.choices.first.label, 'Согласиться: оставить рейс');
+      final e = card(w, coreDisputeEventId(CoreProposalKind.nightRoute));
+      expect(e.title, 'Закрыть вечерний рейс?');
+      expect(e.speaker, w.cast.guide.full.nom);
     });
 
     test('реплики ядра вспоминают итог предложения', () {
@@ -500,6 +528,156 @@ void main() {
       }
       expect(proposals, greaterThan(0));
       expect(settled, greaterThan(0));
+    });
+  });
+
+  group('спор о ночном рейсе', () {
+    /// Карточка спора: решает игрок (рейс в споре ещё не закрыт).
+    StoryEvent dispute(WorldState w) {
+      for (var i = 0; i < 10 && coreProposalDue(w) == null; i++) {
+        w.tick++;
+      }
+      deliverCoreProposal(w, CoreProposalKind.nightRoute);
+      return card(w, coreDisputeEventId(CoreProposalKind.nightRoute));
+    }
+
+    const k = CoreProposalKind.nightRoute;
+
+    test('первой решает игрок: героиня спрашивает, ядро пока молчит', () {
+      final w = foundWorld();
+      final e = dispute(w);
+      expect(e.speaker, w.cast.guide.full.nom);
+      expect(e.title, 'Закрыть вечерний рейс?');
+      expect(campaignEventLabel(e), 'ВАШЕ РЕШЕНИЕ');
+      expect(e.choices.map((c) => c.label),
+          ['Закрыть вечерний рейс', 'Оставить вечерний рейс']);
+      expect(defaultChoiceIndex(e), 0, reason: 'по таймауту совет закрывает');
+      expect(w.pending.where((p) => p.event.id == coreProposalEventId(k)), isEmpty);
+      expect(coreProposalOf(w, k)!.status, ProposalStatus.open);
+    });
+
+    test('игрок сам оставил рейс: ядро согласно, наутро — итог', () {
+      final w = foundWorld();
+      final care = w.habits[Habit.care]!;
+      final e = dispute(w);
+      resolveDecision(w, e.id, 1);
+      final p = coreProposalOf(w, k)!;
+      expect(p.status, ProposalStatus.accepted);
+      expect(w.pending.where((x) => x.event.id == coreProposalEventId(k)), isEmpty,
+          reason: 'возражать не с чем');
+      expect(w.routes, hasLength(1));
+      expect(w.habits[Habit.care]!, greaterThan(care));
+      expect(w.memories.last.text, contains('по твоему решению'));
+      expect(w.log.any((l) => l.text.contains('согласно с вашим решением')), isTrue);
+      // в тот же день итога нет, наутро приносит агент
+      deliverCoreResult(w);
+      expect(w.pending.where((x) => x.event.id == coreResultEventId(k)), isEmpty);
+      w.tick++;
+      w.flags['core_nightRoute_right'] = 1;
+      deliverCoreResult(w);
+      final r = card(w, coreResultEventId(k));
+      expect(r.speaker, 'Ника');
+      expect(r.title, 'Последний рейс');
+      expect(r.text, startsWith('Ника приносит отметки водителя'));
+      expect(campaignEventLabel(r), 'ИТОГ РЕШЕНИЯ');
+      // один раз
+      resolveDecision(w, r.id, 0);
+      w.tick += 5;
+      deliverCoreResult(w);
+      expect(w.pending.where((x) => x.event.id == coreResultEventId(k)), isEmpty);
+    });
+
+    test('игрок закрывает — ядро возражает сразу и ссылается на договор', () {
+      for (final (verdict, quote) in [
+        ('campaign_pilot_open', 'считаем тех, кого не видно в отчёте'),
+        ('campaign_pilot_exclusive', 'прогноз для её района'),
+        ('campaign_pilot_limited', 'тест на одном маршруте'),
+      ]) {
+        final w = foundWorld();
+        w.flags
+          ..remove('campaign_pilot_open')
+          ..remove('campaign_pilot_exclusive')
+          ..remove('campaign_pilot_limited')
+          ..[verdict] = 0;
+        final money = w.res.money;
+        final e = dispute(w);
+        resolveDecision(w, e.id, 0);
+        expect(w.res.money, money, reason: 'пока спор не решён, денег нет');
+        final o = card(w, coreProposalEventId(k));
+        expect(o.text, startsWith('«Ты хочешь закрыть вечерний рейс. Я против»'));
+        expect(o.text, contains(quote), reason: verdict);
+        expect(o.text, contains(w.cast.guide.name.nom.substring(0, 3)));
+        expect(w.log.any((l) => l.text.contains('возражает')), isTrue);
+      }
+    });
+
+    test('настоять на закрытии: наутро агент приносит, к чему это привело', () {
+      for (final right in [true, false]) {
+        final w = foundWorld();
+        resolveDecision(w, dispute(w).id, 0);
+        w.flags['core_nightRoute_right'] = right ? 1 : 0;
+        final money = w.res.money;
+        resolveDecision(w, coreProposalEventId(k), 2);
+        expect(w.res.money, greaterThan(money));
+        expect(coreProposalOf(w, k)!.status, ProposalStatus.overruled);
+        expect(w.routes, isEmpty);
+        expect(w.log.any((l) => l.text.contains('настояли на закрытии')), isTrue);
+        w.tick++;
+        deliverCoreResult(w);
+        final r = card(w, coreResultEventId(k));
+        expect(r.title, 'Утро после закрытия');
+        expect(r.speaker, 'Ника');
+        if (right) {
+          expect(r.text, contains('Автобус не пришёл'));
+          expect(r.choices.first.label, 'Оплатить им такси на неделю');
+        } else {
+          expect(r.text, contains('Рейс закрыли по делу'));
+        }
+      }
+    });
+
+    test('решение по ведомости: итог уже в ней, отдельной карточки нет', () {
+      final w = foundWorld();
+      resolveDecision(w, dispute(w).id, 0);
+      resolveDecision(w, coreProposalEventId(k), 1);
+      final p = coreProposalOf(w, k)!..check = ProposalCheck.confirmed;
+      w.tick = p.checkTick;
+      deliverCoreCheck(w);
+      resolveDecision(w, coreCheckEventId(k), 0);
+      expect(p.status, ProposalStatus.accepted);
+      w.tick += 3;
+      deliverCoreResult(w);
+      expect(w.pending.where((x) => x.event.id == coreResultEventId(k)), isEmpty);
+    });
+
+    test('без агентов итог приносит водитель рейса', () {
+      final w = foundWorld();
+      w.agents.clear();
+      resolveDecision(w, dispute(w).id, 1);
+      w.tick++;
+      deliverCoreResult(w);
+      final r = card(w, coreResultEventId(k));
+      expect(r.speaker, campaignDriverName(w));
+      expect(r.text, startsWith(campaignDriverName(w)));
+    });
+
+    test('ГСЧ мира не трогается, исход «прав ли» решается один раз', () {
+      final w = foundWorld();
+      final rng = w.rngState;
+      resolveDecision(w, dispute(w).id, 0);
+      resolveDecision(w, coreProposalEventId(k), 2);
+      w.tick++;
+      deliverCoreResult(w);
+      expect(w.rngState, rng);
+      final p = coreProposalOf(w, k)!;
+      final first = coreWasRight(w, p);
+      w.hallucination = 100 - w.hallucination;
+      expect(coreWasRight(w, p), first);
+      // переживает сохранение
+      final again = WorldState.fromJson(
+        jsonDecode(jsonEncode(w.toJson())) as Map<String, dynamic>,
+      );
+      expect(coreWasRight(again, coreProposalOf(again, k)!), first);
     });
   });
 

@@ -42,13 +42,33 @@ void main() {
     await t.pumpWidget(const SingularityApp(enableAudio: false));
     await waitFor(t, find.byType(EventCardScreen), tries: 120);
     await t.pump(const Duration(milliseconds: 500));
-    expect(find.text('Оставить убыточный вечерний рейс?'), findsWidgets);
-    expect(find.text('ПРЕДЛОЖЕНИЕ ЯДРА'), findsOneWidget);
+    // сначала решает игрок: героиня спрашивает, закрывать ли рейс
+    expect(find.text('ВАШЕ РЕШЕНИЕ'), findsOneWidget);
     expect(
-      find.text('Оставить убыточный вечерний рейс?'),
+      find.text('Закрыть вечерний рейс?'),
       findsWidgets,
       reason: 'карточку выдал контроллер',
     );
+    final close = find.text('Закрыть вечерний рейс');
+    await t.scrollUntilVisible(
+      close,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(EventCardScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await Scrollable.ensureVisible(t.element(close), alignment: 0.5);
+    await t.pump();
+    await t.tap(close.hitTestable());
+    // ядро возражает: карточка открывается сама, без «РЕШЕНО!» — решение
+    // ещё не принято
+    await waitFor(t, find.text('ЯДРО ВОЗРАЖАЕТ'), tries: 120);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Ты хочешь закрыть вечерний рейс'), findsOneWidget);
+    expect(find.text('РЕШЕНО!'), findsNothing);
 
     final scrollable = find
         .descendant(
@@ -70,8 +90,8 @@ void main() {
     }
     expect(find.textContaining('рейс нужен'), findsOneWidget);
 
-    // отменить самому — под свою ответственность
-    final cancel = find.text('Закрыть рейс под свою ответственность');
+    // настоять на своём — под свою ответственность
+    final cancel = find.text('Настоять на закрытии');
     await t.scrollUntilVisible(cancel, 120, scrollable: scrollable);
     final game = GameScope.read(t.element(cancel));
     await Scrollable.ensureVisible(t.element(cancel), alignment: 0.5);

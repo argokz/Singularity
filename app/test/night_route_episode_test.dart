@@ -117,24 +117,31 @@ void main() {
       expect(saved.routes.single.regionId, home.id);
       expect(homeMapState(saved), HomeMapState.litStop);
 
-      // 7. Через несколько дней ядро само предлагает оставить рейс.
-      String? proposalId;
-      for (var d = 0; d < 14 && proposalId == null && w.isAlive; d++) {
+      // 7. Через несколько дней совет кооператива хочет закрыть рейс:
+      // решает игрок. Игрок закрывает — ядро сразу возражает.
+      String? disputeId;
+      for (var d = 0; d < 14 && disputeId == null && w.isAlive; d++) {
         runTicks(w, 1);
         await game.sync(refreshStory: false);
-        proposalId = w.pending
+        disputeId = w.pending
             .map((p) => p.event.id)
-            .where((id) => id == coreProposalEventId(CoreProposalKind.nightRoute))
+            .where((id) => id == coreDisputeEventId(CoreProposalKind.nightRoute))
             .firstOrNull;
-        if (proposalId == null) await _answerOthers(game);
+        if (disputeId == null) await _answerOthers(game);
       }
-      expect(proposalId, isNotNull, reason: 'предложение ядра пришло');
+      expect(disputeId, isNotNull, reason: 'спор о рейсе начался');
+      final ask = w.pending.singleWhere((x) => x.event.id == disputeId).event;
+      expect(ask.speaker, w.cast.guide.full.nom);
+      expect(await game.decide(disputeId!, 0), isNotNull);
+      final proposalId = coreProposalEventId(CoreProposalKind.nightRoute);
       final p = coreProposalOf(w, CoreProposalKind.nightRoute)!;
       final pitch = w.pending
           .singleWhere((x) => x.event.id == proposalId)
           .event;
       expect(pitch.speaker, w.core.name);
       expect(pitch.choices, hasLength(3));
+      // довод — договор «Гаража», который заключил сам игрок
+      expect(pitch.text, contains('Мы договорились'));
 
       // 8. «Почему?»: ядро цитирует сохранённые факты буква в букву.
       final why = coreProposalWhy(w, p);
@@ -153,16 +160,27 @@ void main() {
         reason: 'факт дела агента: потерянная остановка',
       );
 
-      // 9. Принять предложение: рейс остаётся, итог виден в журнале,
-      // памяти ядра и на финале.
-      expect(await game.decide(proposalId!, 0), isNotNull);
+      // 9. Уступить ядру: рейс остаётся, итог виден в журнале, памяти
+      // ядра и на финале.
+      expect(await game.decide(proposalId, 0), isNotNull);
       expect(p.status, ProposalStatus.accepted);
       expect(w.routes.single.regionId, home.id);
       expect(homeMapState(w), HomeMapState.litStop);
       expect(
-        w.log.any((l) => l.text.contains('Сделали, как предлагал')),
+        w.log.any((l) => l.text.contains('вы уступили')),
         isTrue,
       );
+      // наутро агент приносит итог именно этого решения
+      runTicks(w, 1);
+      await game.sync(refreshStory: false);
+      final result = w.pending
+          .singleWhere(
+            (x) => x.event.id == coreResultEventId(CoreProposalKind.nightRoute),
+          )
+          .event;
+      expect(result.speaker, agent.name);
+      expect(result.title, 'Последний рейс');
+      expect(await game.decide(result.id, 0), isNotNull);
       final lessons = shapingMemories(w);
       expect(lessons.length, inInclusiveRange(2, 3));
       expect(lessons.any((m) => m.kind == MemoryKind.promise), isTrue);

@@ -951,6 +951,7 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
     // предложения ядра из его памяти и итоги их проверки
     if (!skip.contains('core_proposals')) {
       deliverCoreCheck(w);
+      deliverCoreResult(w);
       if (coreProposalDue(w) case final kind?) deliverCoreProposal(w, kind);
     }
   }

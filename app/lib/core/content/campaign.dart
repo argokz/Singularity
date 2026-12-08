@@ -414,6 +414,11 @@ String? campaignEventLabel(StoryEvent event) {
   if (event.id.startsWith('campaign_report_')) return 'ОТЧЁТ ПАРТНЁРА';
   if (event.id.startsWith('campaign_case_')) return 'ДЕЛО АГЕНТА';
   if (event.id.startsWith('deadline_')) return 'СРОК БЛИЗКО';
+  // спор о ночном рейсе: решает игрок, ядро возражает, итог приносят люди
+  if (event.id == 'core_proposal_nightRoute') return 'ЯДРО ВОЗРАЖАЕТ';
+  if (event.id.startsWith('core_dispute_')) return 'ВАШЕ РЕШЕНИЕ';
+  if (event.id.startsWith('core_result_')) return 'ИТОГ РЕШЕНИЯ';
+  if (event.id == 'core_check_nightRoute') return 'ВЕДОМОСТЬ';
   if (event.id.startsWith('core_proposal_')) return 'ПРЕДЛОЖЕНИЕ ЯДРА';
   if (event.id.startsWith('core_check_')) return 'ПРОВЕРКА ЯДРА';
   return null;

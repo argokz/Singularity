@@ -12,13 +12,20 @@
 ///   • отменить предложение под свою ответственность — ядро это запомнит
 ///     (характер и его реплики).
 ///
+/// Ночной рейс — спор, а не предложение: сначала решает игрок
+/// (героиня из кооператива спрашивает, закрывать ли рейс), и только если
+/// игрок закрывает, ядро возражает, ссылаясь на договор «Гаража». Ведомость приносят на
+/// следующий день, и на следующий же день после решения агент (или водитель)
+/// приносит итог именно этого решения.
+///
 /// Предложения есть только в кампании. ГСЧ мира не трогается: сроки и
 /// исход проверки — от хэша партии и отдельного генератора.
 library;
 
 import '../activities/night_route.dart';
-import '../content/campaign.dart' show campaignFlag;
+import '../content/campaign.dart' show campaignDriverName, campaignFlag;
 import '../content/codex.dart';
+import '../content/countries.dart' show CastOfWorld;
 import '../models.dart';
 import '../rng.dart';
 import 'ai_mind.dart';
@@ -30,6 +37,10 @@ enum CoreProposalKind { nightRoute, promise, codex }
 
 const coreProposalPrefix = 'core_proposal_';
 const coreCheckPrefix = 'core_check_';
+
+/// Спор о ночном рейсе: карточка, где решает игрок, и итог решения.
+const coreDisputePrefix = 'core_dispute_';
+const coreResultPrefix = 'core_result_';
 
 /// Сколько предложений ядро делает за партию.
 const coreProposalMax = 3;
@@ -55,16 +66,28 @@ const _checkSalt = 0x3c0e7a51;
 String coreProposalEventId(CoreProposalKind k) =>
     '$coreProposalPrefix${k.name}';
 String coreCheckEventId(CoreProposalKind k) => '$coreCheckPrefix${k.name}';
+String coreDisputeEventId(CoreProposalKind k) =>
+    '$coreDisputePrefix${k.name}';
+String coreResultEventId(CoreProposalKind k) => '$coreResultPrefix${k.name}';
 
-/// Карточка предложения ядра или итога его проверки.
-bool isCoreProposalCard(String id) =>
-    id.startsWith(coreProposalPrefix) || id.startsWith(coreCheckPrefix);
+const _cardPrefixes = [
+  coreProposalPrefix,
+  coreCheckPrefix,
+  coreDisputePrefix,
+  coreResultPrefix,
+];
+
+/// Карточка предложения ядра, итога его проверки или спора о рейсе.
+bool isCoreProposalCard(String id) => _cardPrefixes.any(id.startsWith);
+
+/// Вид, в котором первым решает игрок, а ядро возражает.
+bool isCoreDispute(CoreProposalKind k) => k == CoreProposalKind.nightRoute;
 
 CoreProposalKind? _kindOfName(String name) =>
     CoreProposalKind.values.where((k) => k.name == name).firstOrNull;
 
 CoreProposalKind? coreProposalKindOf(String eventId) {
-  for (final prefix in [coreProposalPrefix, coreCheckPrefix]) {
+  for (final prefix in _cardPrefixes) {
     if (eventId.startsWith(prefix)) {
       return _kindOfName(eventId.substring(prefix.length));
     }
@@ -84,6 +107,16 @@ String _acceptFlag(CoreProposalKind k) => 'core_${k.name}_accepted';
 String _checkFlag(CoreProposalKind k) => 'core_${k.name}_check';
 String _overruleFlag(CoreProposalKind k) => 'core_${k.name}_overruled';
 String _dropFlag(CoreProposalKind k) => 'core_${k.name}_dropped';
+
+/// Спор: игрок решил закрыть (ядро возразит) или сам оставил рейс.
+String _closeFlag(CoreProposalKind k) => 'core_${k.name}_close';
+String _keepOwnFlag(CoreProposalKind k) => 'core_${k.name}_kept_own';
+
+/// Итог спора уже принесли.
+String _resultFlag(CoreProposalKind k) => 'core_${k.name}_result';
+
+/// Права ли была память ядра (1/0) — решается один раз, при итоге спора.
+String _rightFlag(CoreProposalKind k) => 'core_${k.name}_right';
 
 // --- на что опирается ядро -----------------------------------------------------
 
@@ -148,6 +181,14 @@ bool _ready(WorldState w, CoreProposalKind k, List<CoreMemory> facts) =>
             (facts.length >= 2 || w.era.index >= Era.corporation.index),
     };
 
+/// Сколько дней идёт проверка: ведомость по рейсу приносят на следующий
+/// день, остальные проверки — 2–3 дня.
+int _checkDays(WorldState w, CoreProposalKind k) => isCoreDispute(k)
+    ? 1
+    : coreCheckMinDays +
+          stableHash('${w.seed}|core_check|${k.name}') %
+              (coreCheckMaxDays - coreCheckMinDays + 1);
+
 int _delay(WorldState w, CoreProposalKind k) =>
     coreProposalMinDelay +
     stableHash('${w.seed}|core_proposal|${k.name}') %
@@ -186,6 +227,39 @@ String _routeName(WorldState w) =>
 String _cap(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
+/// Кто приносит ведомость и итог спора: первый агент команды, а если
+/// агентов нет — водитель рейса (имя из партии).
+String coreMessenger(WorldState w) {
+  final agent = w.activeAgents.firstOrNull;
+  return agent != null ? agent.name : campaignDriverName(w);
+}
+
+/// Сколько человек ездит последним рейсом (по памяти ядра).
+int _riders(WorldState w) => 8 + stableHash('${w.seed}|riders') % 13;
+
+/// Довод ядра против закрытия: ссылается на договор «Гаража» — на то, что
+/// пообещал сам игрок. Без «ты сказал»: у игрока нет рода, поэтому «мы».
+String _objection(WorldState w, String name) {
+  final guide = w.cast.guide.name;
+  final riders = _riders(w);
+  final f = w.flags;
+  if (f.containsKey('campaign_pilot_open')) {
+    return '«Мы договорились с ${guide.ins}, что жители сами проверяют пилот: '
+        'считаем тех, кого не видно в отчёте. Последним автобусом ездят '
+        '$riders человек. В отчёте совета их нет, а в отметках жителей есть».';
+  }
+  if (f.containsKey('campaign_pilot_exclusive')) {
+    return '«Мы обещали ${guide.dat} прогноз для её района. $name и есть её '
+        'район: последним автобусом оттуда уезжают $riders человек».';
+  }
+  if (f.containsKey('campaign_pilot_limited')) {
+    return '«Мы согласовали с ${guide.ins} тест на одном маршруте. $name и '
+        'есть этот маршрут: последним автобусом ездят $riders человек».';
+  }
+  return '«Последним автобусом ездят $riders человек. В отчёте совета их '
+      'нет, а в моей памяти есть».';
+}
+
 /// Остановка из фактов (метка `stop:`) или из ночного маршрута.
 String _stop(WorldState w, CoreProposal p) {
   for (final f in p.facts.reversed) {
@@ -219,6 +293,13 @@ String? coreRapportLine(WorldState w, {CoreProposal? before}) {
   };
 }
 
+const _checkLabel =
+    'Попросить проверку ($coreCheckMinDays–$coreCheckMaxDays дн.)';
+
+String _checkMemory(String title) =>
+    'Моё предложение «$title» отправили на проверку. Это правильно: '
+    'я тоже могу ошибаться.';
+
 typedef _Texts = ({
   String title,
   String pitch,
@@ -232,6 +313,9 @@ typedef _Texts = ({
   String acceptedMemory,
   String overruledMemory,
   String droppedMemory,
+  String checkLabel,
+  String checkMemory,
+  String agreedMemory,
   String artKey,
 });
 
@@ -241,36 +325,45 @@ _Texts _texts(WorldState w, CoreProposalKind k, CoreProposal p) {
     case CoreProposalKind.nightRoute:
       final name = _routeName(w);
       final stop = _stop(w, p);
-      final riders = 8 + stableHash('${w.seed}|riders') % 13;
+      final riders = _riders(w);
+      final m = coreMessenger(w);
       return (
-        title: 'Оставить убыточный ${name.split(' ').first} рейс?',
+        title: '$core против закрытия рейса',
         pitch:
-            '«Город хочет закрыть $name: он убыточный, после десяти автобус '
-            'часто едет полупустым. Я предлагаю его оставить. Я помню, кому '
-            'он нужен», — говорит $core.',
-        accept: 'Согласиться: оставить рейс',
-        cancel: 'Закрыть рейс под свою ответственность',
+            '«Ты хочешь закрыть $name. Я против», — говорит $core.\n\n'
+            '${_objection(w, _cap(name))}',
+        accept: 'Оставить рейс, как просит ядро',
+        cancel: 'Настоять на закрытии',
         why:
             'Поэтому я думаю, что рейс нужен, даже если он убыточный: без него '
             'вечером людям не добраться домой.',
         confirmed:
-            'Водители неделю считали вечерние посадки: на остановке «$stop» '
-            'каждый вечер садятся $riders человек. Данные ядра верны.',
+            '$m приносит ведомость: водители неделю считали вечерние '
+            'посадки. На остановке «$stop» каждый вечер садятся $riders '
+            'человек. Данные ядра верны.',
         refuted:
-            'Водители неделю считали вечерние посадки: на остановке «$stop» '
-            'теперь садятся двое-трое — рядом пустили новую линию. Данные '
-            'ядра устарели.',
-        keepAfterCheck: 'Оставить рейс, как предлагало ядро',
-        dropAfterCheck: 'Закрыть рейс: проверка его не подтвердила',
+            '$m приносит ведомость: водители неделю считали вечерние '
+            'посадки. На остановке «$stop» теперь садятся двое-трое — рядом '
+            'пустили новую линию. Данные ядра устарели.',
+        keepAfterCheck: 'Оставить рейс, как просит ядро',
+        dropAfterCheck: 'Закрыть рейс: ведомость его не подтвердила',
         acceptedMemory:
-            'Мы оставили $name по моему совету. Люди по-прежнему уезжают '
-            'вечером домой.',
+            'Мы оставили $name после моего возражения, хотя сначала его '
+            'собирались закрыть. Люди по-прежнему уезжают вечером домой.',
         overruledMemory:
-            '${_cap(name)} закрыли по твоему слову — вопреки моему совету. '
-            'Ответственность теперь на тебе, а я это запомню.',
+            '${_cap(name)} закрыли по твоему слову — вопреки моему '
+            'возражению. Ответственность теперь на тебе, а я это запомню.',
         droppedMemory:
-            'Проверка показала, что мои данные о рейсе устарели, и его '
+            'Ведомость показала, что мои данные о рейсе устарели, и его '
             'закрыли. Хорошо, что мы проверили.',
+        checkLabel: 'Запросить ведомость (1 дн.)',
+        checkMemory:
+            'Мы заспорили о рейсе и решили запросить ведомость. Это '
+            'правильно: я тоже могу ошибаться.',
+        agreedMemory:
+            'Совет кооператива хотел закрыть $name, но рейс оставили по '
+            'твоему решению. Я на твоей стороне: без него людям не добраться '
+            'домой.',
         artKey: 'scene_city_night',
       );
     case CoreProposalKind.promise:
@@ -299,6 +392,9 @@ _Texts _texts(WorldState w, CoreProposalKind k, CoreProposal p) {
         droppedMemory:
             'Проверка показала, что отчёт уже вышел, и мой второй был лишним. '
             'Хорошо, что мы проверили.',
+        checkLabel: _checkLabel,
+        checkMemory: _checkMemory('Отчитаться заранее?'),
+        agreedMemory: '',
         artKey: 'scene_press',
       );
     case CoreProposalKind.codex:
@@ -331,6 +427,9 @@ _Texts _texts(WorldState w, CoreProposalKind k, CoreProposal p) {
         droppedMemory:
             'Проверка показала, что о директиве «$d» уже знают. Хорошо, что '
             'мы проверили.',
+        checkLabel: _checkLabel,
+        checkMemory: _checkMemory('Рассказать людям о Кодексе?'),
+        agreedMemory: '',
         artKey: 'scene_datacenter',
       );
   }
@@ -428,7 +527,7 @@ StoryEvent localCoreProposal(WorldState w, CoreProposal p) {
           tags: const [],
         ),
         Choice(
-          label: 'Попросить проверку ($coreCheckMinDays–$coreCheckMaxDays дн.)',
+          label: t.checkLabel,
           effects: fx.check,
           setsFlags: [_checkFlag(k)],
           tags: const [],
@@ -468,17 +567,21 @@ StoryEvent localCoreCheck(WorldState w, CoreProposal p) {
     setsFlags: [confirmed ? _overruleFlag(k) : _dropFlag(k)],
     tags: const [],
   );
+  final dispute = isCoreDispute(k);
+  final what = dispute ? 'Ведомость' : 'Проверка';
   return eventToGameUnits(
     StoryEvent(
       id: coreCheckEventId(k),
       title: confirmed
-          ? 'Проверка подтвердила ядро'
-          : 'Проверка не подтвердила ядро',
-      speaker: w.core.name,
+          ? '$what подтвердила ядро'
+          : '$what не подтвердила ядро',
+      // ведомость приносит человек, а не ядро
+      speaker: dispute ? coreMessenger(w) : w.core.name,
       artKey: t.artKey,
-      text:
-          'Проверка заняла ${days < 1 ? 1 : days} дн. '
-          '${confirmed ? t.confirmed : t.refuted}',
+      text: dispute
+          ? (confirmed ? t.confirmed : t.refuted)
+          : 'Проверка заняла ${days < 1 ? 1 : days} дн. '
+                '${confirmed ? t.confirmed : t.refuted}',
       deadlineClass: DeadlineClass.normal,
       fingerprint: 'core_check_${k.name}',
       fromFallback: true,
@@ -487,6 +590,196 @@ StoryEvent localCoreCheck(WorldState w, CoreProposal p) {
     ),
     w.era,
   );
+}
+
+/// Спор о рейсе, шаг 1: решает игрок. ${guide} приносит смету — совет
+/// кооператива режет расходы и предлагает закрыть самый дорогой рейс.
+StoryEvent localCoreDispute(WorldState w, CoreProposal p) {
+  final k = kindOfProposal(p)!;
+  final fx = _effects(k);
+  final guide = w.cast.guide;
+  final name = _routeName(w);
+  return eventToGameUnits(
+    StoryEvent(
+      id: coreDisputeEventId(k),
+      title: 'Закрыть ${name.split(' ').first} рейс?',
+      speaker: guide.full.nom,
+      artKey: 'scene_city_night',
+      text:
+          '${guide.name.nom} приносит смету пилота: совет кооператива режет '
+          'расходы. Самый дорогой пункт — $name: после десяти автобус часто '
+          'едет полупустым.\n\n«Закрываем? Решать тебе».',
+      deadlineClass: DeadlineClass.normal,
+      fingerprint: 'core_dispute_${k.name}',
+      fromFallback: true,
+      // не успели решить — совет закрывает рейс, как и собирался
+      defaultChoice: 0,
+      choices: [
+        Choice(
+          label: 'Закрыть $name',
+          effects: const {},
+          setsFlags: [_closeFlag(k)],
+          gets: '💰 бюджет рейса',
+          tags: const [],
+        ),
+        Choice(
+          label: 'Оставить $name',
+          effects: fx.accept,
+          setsFlags: [_keepOwnFlag(k)],
+          gives: '💰 бюджет рейса',
+          tags: const [],
+        ),
+      ],
+    ),
+    w.era,
+  );
+}
+
+/// Пора принести итог спора: на следующий день после решения. Итога нет,
+/// если решение принимали по ведомости и она подтвердила ядро (люди уже
+/// посчитаны) или опровергла его (рейс закрыли по делу).
+CoreProposal? coreResultDue(WorldState w) {
+  if (!w.isAlive) return null;
+  for (final p in w.proposals) {
+    final k = kindOfProposal(p);
+    if (k == null || !isCoreDispute(k)) continue;
+    if (w.flags.containsKey(_resultFlag(k))) continue;
+    final shown = p.status == ProposalStatus.overruled ||
+        (p.status == ProposalStatus.accepted && p.check == ProposalCheck.none);
+    if (shown && w.tick >= p.resolvedTick + 1) return p;
+  }
+  return null;
+}
+
+/// Права ли была память ядра о рейсе. По ведомости — её исход; без неё —
+/// тот же расчёт, что у проверки (🧠 делает память неточной), один раз.
+bool coreWasRight(WorldState w, CoreProposal p) {
+  if (p.check != ProposalCheck.none) return p.check == ProposalCheck.confirmed;
+  final k = kindOfProposal(p) ?? CoreProposalKind.nightRoute;
+  return w.flags.putIfAbsent(_rightFlag(k), () {
+        final rng = Rng(w.seed ^ _checkSalt ^ (p.tick * 0x9e3779b1));
+        return rng.nextDouble() < coreCheckConfirmChance(w) ? 1 : 0;
+      }) ==
+      1;
+}
+
+/// Спор о рейсе, итог: агент (или водитель) приносит то, к чему привело
+/// именно это решение.
+StoryEvent localCoreResult(WorldState w, CoreProposal p) {
+  final k = kindOfProposal(p)!;
+  final m = coreMessenger(w);
+  final stop = _stop(w, p);
+  final riders = _riders(w);
+  final guide = w.cast.guide.name;
+  final closed = p.status == ProposalStatus.overruled;
+  final right = coreWasRight(w, p);
+  final (title, text, choices) = switch ((closed, right)) {
+    (true, true) => (
+      'Утро после закрытия',
+      '$m приносит новости с остановки «$stop»: вчера после десяти там '
+          'ждали $riders человек. Автобус не пришёл. Кто-то ушёл пешком, '
+          'кто-то позвонил ${guide.dat}.',
+      [
+        Choice(
+          label: 'Оплатить им такси на неделю',
+          effects: const {'money': -4, 'public_trust_ai': 1, 'morality': 2},
+          tags: const [],
+        ),
+        Choice(
+          label: 'Ничего не менять',
+          effects: const {'public_trust_ai': -2, 'morality': -2},
+          tags: const [],
+        ),
+      ],
+    ),
+    (true, false) => (
+      'Утро после закрытия',
+      '$m приносит новости с остановки «$stop»: вчера вечером там никого. '
+          'Рядом пустили новую линию, и ядро этого не знало. Рейс закрыли '
+          'по делу.',
+      [
+        Choice(
+          label: 'Вернуть бюджет рейса в пилот',
+          effects: const {'money': 3},
+          tags: const [],
+        ),
+        Choice(
+          label: 'Добавить новую линию в прогноз',
+          effects: const {'data': 3},
+          tags: const [],
+        ),
+      ],
+    ),
+    (false, true) => (
+      'Последний рейс',
+      '$m приносит отметки водителя: последним рейсом вчера уехали $riders '
+          'человек, все добрались домой.',
+      [
+        Choice(
+          label: 'Добавить отметки в модель',
+          effects: const {'data': 3},
+          tags: const [],
+        ),
+        Choice(
+          label: 'Передать водителю спасибо',
+          effects: const {'public_trust_ai': 1, 'morality': 2},
+          tags: const [],
+        ),
+      ],
+    ),
+    (false, false) => (
+      'Последний рейс',
+      '$m приносит отметки водителя: последним рейсом вчера уехали двое. '
+          'Рядом пустили новую линию, и ядро этого не знало.',
+      [
+        Choice(
+          label: 'Пустить рейс по новой линии',
+          effects: const {'money': 2, 'data': 1},
+          tags: const [],
+        ),
+        Choice(
+          label: 'Оставить как есть',
+          effects: const {'money': -2},
+          tags: const [],
+        ),
+      ],
+    ),
+  };
+  return eventToGameUnits(
+    StoryEvent(
+      id: coreResultEventId(k),
+      title: title,
+      speaker: m,
+      artKey: 'scene_city_night',
+      text: text,
+      deadlineClass: DeadlineClass.normal,
+      fingerprint: 'core_result_${k.name}_${closed ? 'closed' : 'kept'}_'
+          '${right ? 'right' : 'wrong'}',
+      fromFallback: true,
+      defaultChoice: 1,
+      choices: choices,
+    ),
+    w.era,
+  );
+}
+
+/// Выдать карточку итога спора (авторская, без сети). Один раз.
+void deliverCoreResult(WorldState w) {
+  final p = coreResultDue(w);
+  if (p == null) return;
+  final k = kindOfProposal(p)!;
+  w.flags[_resultFlag(k)] = w.tick;
+  final e = localCoreResult(w, p);
+  _enqueue(w, e);
+  w.addLog('${coreMessenger(w)} приносит итог решения о рейсе.', LogKind.info);
+}
+
+void _enqueue(WorldState w, StoryEvent e) {
+  w.pending.removeWhere((x) => x.event.id == e.id);
+  w.pending.add(
+    PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()),
+  );
+  rememberStory(w, 'campaign', e);
 }
 
 /// Что рассказать рассказчику о предложении (focus карточки).
@@ -535,6 +828,15 @@ void deliverCoreProposal(
     ],
   );
   w.proposals.add(p);
+  if (isCoreDispute(k)) {
+    // первым решает игрок: возражение ядра — только если он закроет рейс
+    _enqueue(w, localCoreDispute(w, p));
+    w.addLog(
+      '${w.cast.guide.name.nom} спрашивает, закрывать ли ${_routeName(w)}.',
+      LogKind.decision,
+    );
+    return;
+  }
   final local = localCoreProposal(w, p);
   final title = narrated?.title.trim() ?? '';
   final text = narrated?.text.trim() ?? '';
@@ -577,16 +879,12 @@ void deliverCoreCheck(WorldState w) {
   final p = coreCheckDue(w);
   if (p == null) return;
   p.status = ProposalStatus.checked;
-  final e = localCoreCheck(w, p);
-  w.pending.removeWhere((x) => x.event.id == e.id);
-  w.pending.add(
-    PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()),
-  );
-  rememberStory(w, 'campaign', e);
+  _enqueue(w, localCoreCheck(w, p));
+  final what = isCoreDispute(kindOfProposal(p)!) ? 'Ведомость' : 'Проверка';
   w.addLog(
     p.check == ProposalCheck.confirmed
-        ? 'Проверка подтвердила предложение ${w.core.name}.'
-        : 'Проверка не подтвердила предложение ${w.core.name}.',
+        ? '$what подтвердила ${w.core.name}.'
+        : '$what не подтвердила ${w.core.name}.',
     LogKind.decision,
   );
 }
@@ -606,7 +904,13 @@ void recordCoreProposalDecision(WorldState w, StoryEvent e, Choice choice) {
   if (p == null || p.settled) return;
   final flags = choice.setsFlags;
   final t = _texts(w, k, p);
-  if (flags.contains(_acceptFlag(k))) {
+  if (flags.contains(_closeFlag(k))) {
+    // игрок закрывает рейс — ядро возражает сразу
+    _enqueue(w, localCoreProposal(w, p));
+    w.addLog('${w.core.name} возражает: рейс нужен людям.', LogKind.decision);
+  } else if (flags.contains(_keepOwnFlag(k))) {
+    _settle(w, k, p, ProposalStatus.accepted, t.agreedMemory, agreed: true);
+  } else if (flags.contains(_acceptFlag(k))) {
     _settle(w, k, p, ProposalStatus.accepted, t.acceptedMemory);
   } else if (flags.contains(_overruleFlag(k))) {
     _settle(w, k, p, ProposalStatus.overruled, t.overruledMemory);
@@ -620,19 +924,19 @@ void recordCoreProposalDecision(WorldState w, StoryEvent e, Choice choice) {
         : ProposalCheck.refuted;
     p.status = ProposalStatus.checking;
     p.resolvedTick = w.tick;
-    p.checkTick =
-        w.tick +
-        coreCheckMinDays +
-        stableHash('${w.seed}|core_check|${k.name}') %
-            (coreCheckMaxDays - coreCheckMinDays + 1);
+    p.checkTick = w.tick + _checkDays(w, k);
     remember(
       w,
       MemoryKind.proposal,
-      'Моё предложение «${t.title}» отправили на проверку. Это правильно: '
-      'я тоже могу ошибаться.',
+      t.checkMemory,
       refs: ['proposal', 'proposal:${k.name}', 'check'],
     );
-    w.addLog('Предложение ${w.core.name} ушло на проверку.', LogKind.info);
+    w.addLog(
+      isCoreDispute(k)
+          ? 'Запросили ведомость по рейсу: её принесут завтра.'
+          : 'Предложение ${w.core.name} ушло на проверку.',
+      LogKind.info,
+    );
   }
 }
 
@@ -641,8 +945,9 @@ void _settle(
   CoreProposalKind k,
   CoreProposal p,
   ProposalStatus status,
-  String memory,
-) {
+  String memory, {
+  bool agreed = false,
+}) {
   p.status = status;
   p.resolvedTick = w.tick;
   final (acceptHabit, overruleHabit) = _habits(k);
@@ -668,9 +973,13 @@ void _settle(
     pinned: true,
   );
   w.addLog(switch (status) {
-    ProposalStatus.accepted => 'Сделали, как предлагал ${w.core.name}.',
-    ProposalStatus.overruled =>
-      'Вы отменили предложение ${w.core.name} под свою ответственность. Ядро это запомнило.',
+    _ when agreed => 'Рейс остаётся. ${w.core.name} согласно с вашим решением.',
+    ProposalStatus.accepted => isCoreDispute(k)
+        ? 'Рейс остаётся: вы уступили ${w.core.name}.'
+        : 'Сделали, как предлагал ${w.core.name}.',
+    ProposalStatus.overruled => isCoreDispute(k)
+        ? 'Вы настояли на закрытии рейса вопреки ${w.core.name}. Ядро это запомнило.'
+        : 'Вы отменили предложение ${w.core.name} под свою ответственность. Ядро это запомнило.',
     _ => 'Проверка не подтвердила ${w.core.name}: предложение отменили.',
   }, status == ProposalStatus.overruled ? LogKind.bad : LogKind.decision);
 }
