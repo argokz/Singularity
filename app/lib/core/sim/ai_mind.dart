@@ -270,7 +270,9 @@ bool aiOwnChoiceFits(StoryEvent e) =>
     // срок под угрозой: решают люди, а не фантазия ядра
     !e.id.startsWith('deadline_') &&
     // предложение ядра — уже его собственная идея
-    !e.id.startsWith('core_');
+    !e.id.startsWith('core_') &&
+    // голосование совета: карты разыгрываются на экране совета
+    !e.id.startsWith('council_');
 
 /// Есть ли у карточки собственный вариант ядра прямо сейчас.
 bool aiOwnChoiceAvailable(WorldState w, StoryEvent e) =>

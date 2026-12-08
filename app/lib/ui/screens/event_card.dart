@@ -20,6 +20,8 @@ import '../../services/game_audio.dart';
 import '../activities/city_pilots_screen.dart';
 import '../activities/night_route_screen.dart';
 import '../activities/route_audit_screen.dart';
+import '../activities/council_screen.dart';
+import '../../core/sim/council.dart' show isCouncilCard;
 import '../activities/route_case_screen.dart';
 import '../../core/content/countries.dart';
 import '../../game/impact.dart';
@@ -321,6 +323,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
         enabled: !_busy,
         reward: auditLead == null ? null : 'Данные +${routeAuditData.toInt()}',
         reply: auditLead?.reply,
+      ),
+      final id when isCouncilCard(id) => _CampaignActivity(
+        label: 'ПОДГОТОВИТЬСЯ К ГОЛОСОВАНИЮ',
+        icon: Icons.how_to_vote,
+        page: const CouncilScreen(),
+        enabled: !_busy && w.council != null,
       ),
       routeCaseEventId => _CampaignActivity(
         label: 'СШИТЬ ЖУРНАЛ',

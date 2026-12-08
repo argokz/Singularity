@@ -18,6 +18,7 @@ import '../core/activities/arcade.dart';
 import '../core/activities/city_pilots.dart';
 import '../core/activities/night_route.dart';
 import '../core/activities/route_audit.dart';
+import '../core/sim/council.dart';
 import '../core/activities/route_case.dart';
 import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
@@ -1298,6 +1299,19 @@ class GameController extends ChangeNotifier {
       return const ActionResult.ok();
     },
   );
+
+  /// Голосование совета региона с разыгранными картами.
+  Future<({bool ok, String message, bool won})> castCouncilVote(Set<CouncilCard> cards) async {
+    var won = false;
+    final r = await _act((w) {
+      _advance(w);
+      final v = voteCouncil(w, cards);
+      won = v.won ?? false;
+      return v.ok ? ActionResult.ok(v.message) : ActionResult.fail(v.message);
+    });
+    if (r.ok) audio.play(won ? GameCue.success : GameCue.failure, tactile: true);
+    return (ok: r.ok, message: r.message, won: won);
+  }
 
   /// Принять директиву «Кодекса ИИ» (навсегда).
   Future<ActionResult> adoptCodexDirective(String directiveId) async {

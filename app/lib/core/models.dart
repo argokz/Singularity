@@ -872,6 +872,29 @@ class NewsForecast {
       );
 }
 
+/// Заседание совета региона в «Корпорации» (см. `sim/council.dart`).
+class CouncilSession {
+  /// Порядковый номер заседания в партии (id карточки).
+  final int number;
+
+  /// Закон на голосовании (имя `CouncilBill`).
+  final String bill;
+  final String regionId;
+  final int tick;
+
+  const CouncilSession({required this.number, required this.bill, required this.regionId, required this.tick});
+
+  Map<String, dynamic> toJson() => {'number': number, 'bill': bill, 'regionId': regionId, 'tick': tick};
+
+  static CouncilSession? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final bill = raw['bill'];
+    final region = raw['regionId'];
+    if (bill is! String || region is! String || bill.isEmpty || region.isEmpty) return null;
+    return CouncilSession(number: _i(raw['number']), bill: bill, regionId: region, tick: _i(raw['tick']));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Мир: регионы, соперники, глобальные переменные
 // ---------------------------------------------------------------------------
@@ -1638,6 +1661,12 @@ class WorldState {
   /// `AuditCause`; пусто — исходная, как в старых сохранениях).
   String auditCause;
 
+  /// Совет региона: идущее заседание, сколько прошло и день следующего
+  /// (0 — эпоха совета ещё не началась).
+  CouncilSession? council;
+  int councilCount;
+  int councilNext;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1729,6 +1758,9 @@ class WorldState {
     List<CoreProposal>? proposals,
     List<NewsForecast>? forecasts,
     this.auditCause = '',
+    this.council,
+    this.councilCount = 0,
+    this.councilNext = 0,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
@@ -1911,6 +1943,9 @@ class WorldState {
         if (proposals.isNotEmpty) 'proposals': proposals.map((p) => p.toJson()).toList(),
         if (forecasts.isNotEmpty) 'forecasts': forecasts.map((f) => f.toJson()).toList(),
         if (auditCause.isNotEmpty) 'auditCause': auditCause,
+        if (council != null) 'council': council!.toJson(),
+        if (councilCount > 0) 'councilCount': councilCount,
+        if (councilNext > 0) 'councilNext': councilNext,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -2061,6 +2096,9 @@ class WorldState {
           .where((f) => f.topic.isNotEmpty)
           .toList(),
       auditCause: _s(j['auditCause']),
+      council: CouncilSession.fromJson(j['council']),
+      councilCount: _i(j['councilCount']),
+      councilNext: _i(j['councilNext']),
     );
   }
 }

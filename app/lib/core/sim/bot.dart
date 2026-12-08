@@ -1,3 +1,4 @@
+import 'council.dart';
 import 'dart:math' as math;
 
 import '../activities/route_case.dart';
@@ -335,6 +336,13 @@ class BalanceBot {
     for (final p in [...w.pending]) {
       if (isDeadlineCard(p.event.id)) {
         _decideDeadline(w, p);
+        continue;
+      }
+      if (isCouncilCard(p.event.id)) {
+        // совет региона: самый дешёвый выигрышный набор карт или без карт
+        if (voteCouncil(w, bestCouncilPlay(w, prefer: personaHabit[persona])).ok == false) {
+          resolveDecision(w, p.event.id, 0);
+        }
         continue;
       }
       if (p.event.id == routeCaseEventId ||

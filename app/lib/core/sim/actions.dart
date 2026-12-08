@@ -19,6 +19,7 @@ import 'deadline_cards.dart';
 import '../content/modules.dart';
 import 'missions.dart';
 import 'news_forecasts.dart';
+import 'council.dart' show recordCouncilDecision;
 import 'partners.dart';
 import 'world_tick.dart';
 import '../content/protocols.dart';
@@ -435,6 +436,8 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordCoreProposalDecision(w, event, choice);
   // прогноз ядра по новости: согласие или спор
   recordForecastDecision(w, event, choice, timedOut: timedOut);
+  // совет региона: голосование без подготовки
+  recordCouncilDecision(w, event, choice);
   // личные линии «Связей» и «Старый знакомый»
   recordContactArcDecision(w, event, choice);
   recordDefectorDecision(w, event, choice);
