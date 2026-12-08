@@ -155,6 +155,19 @@ String _derivedPrice(Effects effects, {required bool give}) {
   return parts.isEmpty ? 'ничего заметного' : parts.join(', ');
 }
 
+/// Цена одной строкой для свёрнутого варианта: только сами ресурсы, без
+/// пояснений. «☯️ доброту: соседи останутся без прогноза, 👁️ след растёт»
+/// → «☯️ доброту, 👁️ след растёт». Пояснения видны, когда вариант раскрыт.
+String shortPrice(String price) {
+  // запятая разделяет ресурсы, только если за ней идёт новый значок:
+  // запятые внутри пояснения («соседи, у которых …») — не граница
+  final parts = price.split(RegExp(r',\s*(?=[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}])', unicode: true));
+  return parts
+      .map((p) => p.split(':').first.trim())
+      .where((p) => p.isNotEmpty)
+      .join(', ');
+}
+
 /// Обещание одной фразой: «Вы пообещали Динаре …».
 String promiseSentence(String clause) {
   final text = clause.trim();

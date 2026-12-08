@@ -229,6 +229,10 @@ void main() {
         );
         expect(pos.maxScrollExtent, greaterThan(0));
         expect(_cue(t, sheet), 1, reason: 'в шторке есть ещё ответы ниже');
+        // свёрнутые варианты: цена одной строкой, подробностей нет
+        expect(_in(sheet, find.textContaining('ПОЛУЧАЕТЕ', findRichText: true)), findsNothing);
+        await t.tap(find.text(e.choices.first.label).hitTestable());
+        await _settle(t);
         // «ПОЛУЧАЕТЕ» уже в цене ответа — второй строки «Получаете:» нет
         expect(_in(sheet, find.textContaining('ПОЛУЧАЕТЕ', findRichText: true)), findsWidgets);
         expect(_in(sheet, find.textContaining('Получаете:')), findsNothing);

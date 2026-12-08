@@ -1093,18 +1093,45 @@ class _AnswerBar extends StatelessWidget {
   );
 }
 
-/// Шторка ответа: каждый вариант с ценой — что отдаёте, что получаете
-/// и что обещаете. Возвращает индекс выбранного варианта.
-class _AnswerSheet extends StatelessWidget {
+/// Шторка ответа. Сначала все варианты — короткими строками: подпись и
+/// цена одной строкой. Нажатие раскрывает вариант целиком (что отдаёте,
+/// получаете и обещаете) и показывает кнопку подтверждения. Возвращает
+/// индекс выбранного варианта.
+class _AnswerSheet extends StatefulWidget {
   final StoryEvent event;
   const _AnswerSheet({required this.event});
+
+  @override
+  State<_AnswerSheet> createState() => _AnswerSheetState();
+}
+
+class _AnswerSheetState extends State<_AnswerSheet> {
+  /// Раскрытый вариант; null — все свёрнуты.
+  int? _open;
+  final _keys = <int, GlobalKey>{};
+
+  void _toggle(int i) {
+    setState(() => _open = _open == i ? null : i);
+    if (_open == null) return;
+    // раскрытый вариант с кнопкой «Выбрать» целиком на экране
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _keys[i]?.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 200),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     // вопрос мог решиться без шторки (в часах реального времени — по сроку):
     // тогда закрываемся, а не предлагаем ответ на уже закрытую карточку
     final live = GameScope.of(context).world;
-    if (live == null || !live.pending.any((p) => p.event.id == event.id)) {
+    final e = widget.event;
+    if (live == null || !live.pending.any((p) => p.event.id == e.id)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
           Navigator.of(context).pop();
@@ -1113,7 +1140,6 @@ class _AnswerSheet extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final w = live;
-    final e = event;
     final bored = aiBoredChoiceIndex(w, e);
     final locks = codexLocks(w, e);
     final ownIdea = aiOwnChoiceAvailable(w, e);
@@ -1157,10 +1183,10 @@ class _AnswerSheet extends StatelessWidget {
               const SizedBox(height: 6),
             ],
             const Text(
-              'У каждого ответа своя цена. Решение окончательно.',
+              'Нажмите ответ, чтобы увидеть цену целиком. Решение окончательно.',
               style: TextStyle(color: Manga.paper, fontSize: 13),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             for (var i = 0; i < e.choices.length; i++) ...[
               if (i == bored)
                 _BoredChoice(
@@ -1177,23 +1203,25 @@ class _AnswerSheet extends StatelessWidget {
                 )
               else
                 _PricedChoice(
-                  key: Key('answer-choice-$i'),
+                  key: _keys.putIfAbsent(i, GlobalKey.new),
+                  index: i,
                   world: w,
                   choice: e.choices[i],
                   price: choicePrice(w, e, i),
-                  // все варианты на равных: ни один не выглядит «нерекомендуемым»;
-                  // кислотный цвет уходит идее ядра, когда она есть
-                  color: ownIdea ? Manga.paper : Manga.acid,
-                  onPressed: () => pick(i),
+                  open: _open == i,
+                  onToggle: () => _toggle(i),
+                  onConfirm: () => pick(i),
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
             ],
-            if (ownIdea)
+            if (ownIdea) ...[
+              const SizedBox(height: 6),
               _OwnIdeaChoice(
                 coreName: w.core.name,
                 label: aiOwnChoice(w, e).choice.label,
                 onPressed: () => pick(aiOwnChoiceIndex(e)),
               ),
+            ],
           ],
         ),
       ),
@@ -1201,47 +1229,173 @@ class _AnswerSheet extends StatelessWidget {
   }
 }
 
-/// Вариант ответа и его цена простыми словами.
+/// Вариант ответа. Свёрнутый — подпись и цена одной строкой
+/// («− 💰 немного денег  + 📊 много данных»), раскрытый — цена целиком
+/// и кнопка «Выбрать». Все варианты на равных: ни один не выделен заранее.
 class _PricedChoice extends StatelessWidget {
+  final int index;
   final WorldState world;
   final Choice choice;
   final ChoicePrice price;
-  final Color color;
-  final VoidCallback onPressed;
+  final bool open;
+  final VoidCallback onToggle;
+  final VoidCallback onConfirm;
   const _PricedChoice({
     super.key,
+    required this.index,
     required this.world,
     required this.choice,
     required this.price,
-    required this.color,
-    required this.onPressed,
+    required this.open,
+    required this.onToggle,
+    required this.onConfirm,
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      MangaButton(
-        choice.label,
-        expand: true,
-        color: color,
-        onPressed: onPressed,
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 6, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _PriceRow('ОТДАЁТЕ', price.gives, Manga.pulse),
-            _PriceRow('ПОЛУЧАЕТЕ', price.gets, Manga.acid),
-            if (price.promise.isNotEmpty)
-              _PriceRow('ОБЕЩАЕТЕ', price.promise, Manga.teal),
-          ],
+  Widget build(BuildContext context) {
+    final risk = choiceRisk(world, choice);
+    final gives = shortPrice(price.gives);
+    final gets = shortPrice(price.gets);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: open ? Manga.graphite : Manga.ink,
+        border: Border.all(
+          color: open ? Manga.acid : Manga.paper.withValues(alpha: 0.55),
+          width: open ? 3 : 1.5,
         ),
       ),
-      // цена уже написана строками ОТДАЁТЕ/ПОЛУЧАЕТЕ: здесь — только предупреждения
-      _ChoiceForecast(world: world, choice: choice, showGets: false, showHints: false),
-    ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            selected: open,
+            child: InkWell(
+              key: Key('answer-choice-$index'),
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            choice.label,
+                            style: Manga.title(
+                              17,
+                              color: open ? Manga.acid : Manga.white,
+                            ),
+                          ),
+                          if (!open) ...[
+                            const SizedBox(height: 4),
+                            Text.rich(
+                              key: Key('answer-short-$index'),
+                              TextSpan(
+                                children: [
+                                  if (gives.isNotEmpty) ...[
+                                    const TextSpan(
+                                      text: '− ',
+                                      style: TextStyle(
+                                        color: Manga.pulse,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    TextSpan(text: keepIconsWithWords(gives)),
+                                  ],
+                                  if (gives.isNotEmpty && gets.isNotEmpty)
+                                    const TextSpan(text: '   '),
+                                  if (gets.isNotEmpty) ...[
+                                    const TextSpan(
+                                      text: '+ ',
+                                      style: TextStyle(
+                                        color: Manga.acid,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    TextSpan(text: keepIconsWithWords(gets)),
+                                  ],
+                                ],
+                              ),
+                              style: const TextStyle(
+                                color: Manga.paper,
+                                fontSize: 13,
+                                height: 1.3,
+                              ),
+                            ),
+                            if (risk.shutdown || risk.debt)
+                              Text(
+                                [
+                                  if (risk.shutdown) '⚠ возможна зачистка',
+                                  if (risk.debt) '⚠ уйдёте в долг',
+                                ].join(' · '),
+                                style: const TextStyle(
+                                  color: Manga.danger,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      open ? Icons.expand_less : Icons.expand_more,
+                      color: open ? Manga.acid : Manga.paper,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PriceRow('ОТДАЁТЕ', price.gives, Manga.pulse),
+                  _PriceRow('ПОЛУЧАЕТЕ', price.gets, Manga.acid),
+                  if (price.promise.isNotEmpty)
+                    _PriceRow('ОБЕЩАЕТЕ', price.promise, Manga.teal),
+                  // цена уже написана строками ОТДАЁТЕ/ПОЛУЧАЕТЕ:
+                  // здесь — только предупреждения
+                  _ChoiceForecast(
+                    world: world,
+                    choice: choice,
+                    showGets: false,
+                    showHints: false,
+                  ),
+                  const SizedBox(height: 12),
+                  MangaButton(
+                    'Выбрать этот ответ',
+                    key: const Key('answer-confirm'),
+                    icon: Icons.check,
+                    expand: true,
+                    onPressed: onConfirm,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Опасные последствия варианта: зачистка в самом «засвеченном» регионе
+/// или уход в долг. Видны и в свёрнутой строке, и в раскрытой цене.
+({bool shutdown, bool debt}) choiceRisk(WorldState world, Choice choice) {
+  final applied = clampEffects(choice.effects, world.params, world.era);
+  final trace = applied['suspicion'] ?? 0;
+  final money = applied['money'] ?? 0;
+  return (
+    // след ложится на самый «засвеченный» регион: на 100 там будет зачистка
+    shutdown: trace > 0 && world.mostExposed.trace + trace >= 100,
+    debt: money < 0 && world.res.money + money < 0,
   );
 }
 
@@ -1348,13 +1502,10 @@ class _ChoiceForecast extends StatelessWidget {
   Widget build(BuildContext context) {
     final params = world.params;
     final applied = clampEffects(choice.effects, params, world.era);
-    // след ложится на самый «засвеченный» регион: на 100 там будет зачистка
-    final hot = world.mostExposed;
-    final canBeShutDown =
-        hot.trace + (applied['suspicion'] ?? 0) >= 100 &&
-        (applied['suspicion'] ?? 0) > 0;
+    final risk = choiceRisk(world, choice);
+    final canBeShutDown = risk.shutdown;
+    final worsensDebt = risk.debt;
     final money = applied['money'] ?? 0;
-    final worsensDebt = money < 0 && world.res.money + money < 0;
     // маскировку двигают три ключа с разным весом (как в applyEffects)
     final mask = (applied['influence'] ?? 0) * 0.35 + (applied['mask'] ?? 0) + (applied['public_trust_ai'] ?? 0) * 0.3;
     final trust = applied['public_trust_ai'] ?? 0;

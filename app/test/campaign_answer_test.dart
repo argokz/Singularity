@@ -95,6 +95,55 @@ List<String> _clippedTexts(WidgetTester t) {
 
 void main() {
   group('цена ответа и обещание (модель)', () {
+    test('короткая цена: ресурсы без пояснений, запятые внутри пояснения '
+        'не режут', () {
+      expect(
+        shortPrice('💰 немного денег: проверки жителей стоят времени'),
+        '💰 немного денег',
+      );
+      expect(
+        shortPrice('☯️ доброту: соседи, у которых нет машины, останутся '
+            'без прогноза, 👁️ след растёт'),
+        '☯️ доброту, 👁️ след растёт',
+      );
+      expect(shortPrice('📊 много данных, 🤝 доверие жителей'),
+          '📊 много данных, 🤝 доверие жителей');
+      expect(shortPrice('ничего заметного'), 'ничего заметного');
+    });
+
+    test('короткая цена каждого вопроса эпохи: все значки на месте, '
+        'строка короче полной', () {
+      final icon = RegExp(r'[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]',
+          unicode: true);
+      for (final country in ['kz', 'ng', 'us', 'jp']) {
+        for (final era in Era.values) {
+          final w = _questionOf(era, country);
+          final e = w.pending.single.event;
+          for (var i = 0; i < e.choices.length; i++) {
+            final price = choicePrice(w, e, i);
+            for (final full in [price.gives, price.gets]) {
+              final short = shortPrice(full);
+              final why = '$country $era $i: $full';
+              expect(short, isNotEmpty, reason: why);
+              expect(short.length, lessThanOrEqualTo(full.length), reason: why);
+              expect(short, isNot(contains(':')), reason: why);
+              // значок, с которого начинается ресурс, остаётся;
+              // значки внутри пояснения («вернёт часть 💰») уходят с ним
+              final leads = RegExp(
+                r'(?:^|,\s*)([\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}])',
+                unicode: true,
+              ).allMatches(full).map((m) => m[1]!).toList();
+              final kept = icon.allMatches(short).map((m) => m[0]!).toList();
+              for (final lead in leads) {
+                expect(kept, contains(lead), reason: why);
+              }
+              expect(short.length, lessThanOrEqualTo(60), reason: why);
+            }
+          }
+        }
+      }
+    });
+
     test('у каждого вопроса эпохи у каждого варианта есть цена и обещание', () {
       for (final country in ['kz', 'ng', 'us']) {
         for (final era in Era.values) {
@@ -284,15 +333,41 @@ void main() {
         await t.tap(answer);
         await _settle(t);
         expect(find.byKey(const Key('answer-sheet')), findsOneWidget);
-        expect(find.text(first), findsOneWidget);
-        expect(find.textContaining('ОТДАЁТЕ'), findsWidgets);
-        expect(find.textContaining('ПОЛУЧАЕТЕ'), findsWidgets);
-        expect(
-          find.textContaining('ОБЕЩАЕТЕ  ${guide.name.dat}'),
-          findsWidgets,
-        );
+        // все варианты сразу на экране — короткими строками, без прокрутки
+        final choices = w.pending.single.event.choices;
+        for (var i = 0; i < choices.length; i++) {
+          expect(find.text(choices[i].label).hitTestable(), findsOneWidget,
+              reason: choices[i].label);
+          expect(find.byKey(Key('answer-short-$i')), findsOneWidget);
+        }
+        // подробная цена и кнопка подтверждения — только у раскрытого
+        expect(find.textContaining('ОТДАЁТЕ'), findsNothing);
+        expect(find.byKey(const Key('answer-confirm')), findsNothing);
 
         await t.tap(find.text(first));
+        await _settle(t);
+        expect(find.textContaining('ОТДАЁТЕ'), findsOneWidget);
+        expect(find.textContaining('ПОЛУЧАЕТЕ'), findsOneWidget);
+        expect(
+          find.textContaining('ОБЕЩАЕТЕ  ${guide.name.dat}'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('answer-short-0')), findsNothing);
+        // нажатие на вариант ещё не решение
+        final before = GameScope.read(t.element(find.byType(EventCardScreen)));
+        expect(before.world!.pending, hasLength(1));
+        // другой вариант раскрывается вместо первого
+        await t.tap(find.text(choices[1].label));
+        await _settle(t);
+        expect(find.byKey(const Key('answer-short-0')), findsOneWidget);
+        expect(find.byKey(const Key('answer-short-1')), findsNothing);
+        expect(find.textContaining('ОТДАЁТЕ'), findsOneWidget);
+        await t.tap(find.text(first));
+        await _settle(t);
+
+        final confirm = find.byKey(const Key('answer-confirm'));
+        expect(confirm.hitTestable(), findsOneWidget);
+        await t.tap(confirm);
         await waitFor(t, find.text('РЕШЕНО!'));
         final promise = find.byKey(const Key('result-promise'));
         expect(promise, findsOneWidget);
@@ -399,6 +474,13 @@ void main() {
         await t.ensureVisible(pick);
         await t.pump(const Duration(milliseconds: 100));
         await t.tap(pick.hitTestable());
+        await _settle(t);
+        // раскрытый вариант с кнопкой целиком на экране и без переполнения
+        final confirm = find.byKey(const Key('answer-confirm'));
+        expect(confirm.hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull);
+        expect(_clippedTexts(t), isEmpty);
+        await t.tap(confirm);
         await waitFor(t, find.text('РЕШЕНО!'));
         expect(t.takeException(), isNull);
         expect(find.byKey(const Key('result-promise')), findsOneWidget);

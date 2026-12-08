@@ -14,7 +14,8 @@ Future<void> waitFor(WidgetTester t, Finder f, {int tries = 40}) async {
   fail('Не дождались: $f');
 }
 
-/// Вопрос эпохи: закреплённая кнопка «Ответить …» → вариант в шторке.
+/// Вопрос эпохи: закреплённая кнопка «Ответить …» → вариант в шторке →
+/// «Выбрать этот ответ».
 Future<void> answerCampaign(WidgetTester t, String label) async {
   await t.tap(find.byKey(const Key('campaign-answer')));
   final choice = find.text(label);
@@ -33,7 +34,14 @@ Future<void> answerCampaign(WidgetTester t, String label) async {
         .first,
   );
   await t.pump(const Duration(milliseconds: 100));
+  // нажатие раскрывает цену, решение — кнопкой подтверждения
   await t.tap(choice.hitTestable());
+  final confirm = find.byKey(const Key('answer-confirm'));
+  await waitFor(t, confirm);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 60)); // прокрутка к кнопке
+  }
+  await t.tap(confirm.hitTestable());
 }
 
 void main() {
