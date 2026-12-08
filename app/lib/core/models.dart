@@ -1667,6 +1667,11 @@ class WorldState {
   int councilCount;
   int councilNext;
 
+  /// «Сингулярность»: как ядро взяло каждую сферу жизни (имя сферы → имя
+  /// уровня, см. `sim/mandate.dart`) и день следующего предложения.
+  final Map<String, String> mandates;
+  int mandateNext;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1761,11 +1766,14 @@ class WorldState {
     this.council,
     this.councilCount = 0,
     this.councilNext = 0,
+    Map<String, String>? mandates,
+    this.mandateNext = 0,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
         proposals = proposals ?? [],
         forecasts = forecasts ?? [],
+        mandates = mandates ?? {},
         promises = promises ?? {},
         projectStages = projectStages ?? {},
         contacts = contacts ?? [],
@@ -1946,6 +1954,8 @@ class WorldState {
         if (council != null) 'council': council!.toJson(),
         if (councilCount > 0) 'councilCount': councilCount,
         if (councilNext > 0) 'councilNext': councilNext,
+        if (mandates.isNotEmpty) 'mandates': mandates,
+        if (mandateNext > 0) 'mandateNext': mandateNext,
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -2099,6 +2109,11 @@ class WorldState {
       council: CouncilSession.fromJson(j['council']),
       councilCount: _i(j['councilCount']),
       councilNext: _i(j['councilNext']),
+      mandates: {
+        for (final e in ((j['mandates'] as Map?) ?? const {}).entries)
+          if (e.value is String) '${e.key}': e.value as String,
+      },
+      mandateNext: _i(j['mandateNext']),
     );
   }
 }

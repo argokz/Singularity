@@ -1,3 +1,4 @@
+import '../sim/mandate.dart' show mandateEpilogue;
 import '../models.dart';
 import '../sim/ai_mind.dart' show dominantHabit, habitLeadMargin, habitsGrown;
 import 'codex.dart';
@@ -487,6 +488,7 @@ List<String> _epilogue(WorldState w,
   }
   final projects = [for (final p in megaprojects) if (projectDone(w, p.id)) '${p.emoji} ${p.title}'];
   if (projects.isNotEmpty) lines.add('Мировые проекты достроены: ${projects.join(', ')}.');
+  if (mandateEpilogue(w) case final m?) lines.add(m);
   final breaks = codexBreaksTotal(w);
   final codex = codexOf(w);
   if (codex.isNotEmpty) {

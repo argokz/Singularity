@@ -1,3 +1,4 @@
+import '../../core/sim/mandate.dart';
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,6 +56,11 @@ class _MapTabState extends State<MapTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // «Сингулярность»: карта становится шкалой того, что люди доверили ИИ
+        if (world.era == Era.singularity || world.mandates.isNotEmpty) ...[
+          _MandatePanel(world: world),
+          const SizedBox(height: 14),
+        ],
         MangaPanel(
           color: Manga.graphite,
           shadow: Manga.pulse,
@@ -1002,5 +1008,73 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
     await sendAgentToRegion(context, regionId);
   } else if (action.startsWith('rescue:')) {
     await rescueSheet(context, action.substring('rescue:'.length));
+  }
+}
+
+
+/// «Что люди доверили ИИ»: шесть сфер жизни и как ядро их взяло.
+class _MandatePanel extends StatelessWidget {
+  final WorldState world;
+  const _MandatePanel({required this.world});
+
+  @override
+  Widget build(BuildContext context) {
+    final score = mandateScore(world);
+    final total = PlanetDomain.values.length;
+    return MangaPanel(
+      key: const Key('mandate-panel'),
+      shadow: Manga.acid,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ЧТО ЛЮДИ ДОВЕРИЛИ ИИ', style: Manga.label),
+          const SizedBox(height: 4),
+          Text(
+            '${score.trusted} из $total сфер'
+            '${score.covert > 0 ? ' · ещё ${score.covert} взято тайно' : ''}',
+            key: const Key('mandate-score'),
+            style: Manga.title(18),
+          ),
+          const SizedBox(height: 8),
+          ClipRect(
+            child: SizedBox(
+              height: 12,
+              child: Row(
+                children: [
+                  for (final d in PlanetDomain.values)
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        color: switch (mandateOf(world, d)) {
+                          MandateLevel.full => Manga.acid,
+                          MandateLevel.help => Manga.teal,
+                          MandateLevel.covert => Manga.pulse,
+                          null => Manga.muted,
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final d in PlanetDomain.values)
+                Text(
+                  '${d.emoji} ${d.title}: ${switch (mandateOf(world, d)) {
+                    final l? => l.label,
+                    null when world.mandates.containsKey(d.name) => 'людям',
+                    null => 'ждёт',
+                  }}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

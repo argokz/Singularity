@@ -428,6 +428,7 @@ String? campaignEventLabel(StoryEvent event) {
   if (event.id.startsWith('core_dispute_')) return 'ВАШЕ РЕШЕНИЕ';
   if (event.id.startsWith('core_forecast_')) return 'ПРОГНОЗ ЯДРА';
   if (event.id.startsWith('council_')) return 'СОВЕТ РЕГИОНА';
+  if (event.id.startsWith('mandate_')) return 'ПЛАНЕТАРНОЕ РЕШЕНИЕ';
   if (event.id.startsWith('core_result_')) return 'ИТОГ РЕШЕНИЯ';
   if (event.id == 'core_check_nightRoute') return 'ВЕДОМОСТЬ';
   if (event.id.startsWith('core_proposal_')) return 'ПРЕДЛОЖЕНИЕ ЯДРА';

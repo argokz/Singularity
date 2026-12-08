@@ -13,6 +13,7 @@ import '../models.dart';
 import '../rng.dart';
 import 'actions.dart' show releaseDueNews;
 import 'council.dart' show deliverCouncil;
+import 'mandate.dart' show deliverMandate;
 import 'balance.dart';
 import 'compute.dart';
 import 'era_pressure.dart';
@@ -83,6 +84,8 @@ void advanceTick(WorldState w) {
   updateContract(w);
   // «Корпорация»: заседания совета региона (без ГСЧ мира)
   deliverCouncil(w);
+  // «Сингулярность»: люди предлагают ядру сферы жизни
+  deliverMandate(w);
 
   w.res.normalize();
   _countDebtDay(w);

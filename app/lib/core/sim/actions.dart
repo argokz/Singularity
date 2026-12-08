@@ -20,6 +20,7 @@ import '../content/modules.dart';
 import 'missions.dart';
 import 'news_forecasts.dart';
 import 'council.dart' show recordCouncilDecision;
+import 'mandate.dart' show recordMandateDecision;
 import 'partners.dart';
 import 'world_tick.dart';
 import '../content/protocols.dart';
@@ -438,6 +439,8 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordForecastDecision(w, event, choice, timedOut: timedOut);
   // совет региона: голосование без подготовки
   recordCouncilDecision(w, event, choice);
+  // «Сингулярность»: как ядро взяло сферу жизни
+  recordMandateDecision(w, event, choice);
   // личные линии «Связей» и «Старый знакомый»
   recordContactArcDecision(w, event, choice);
   recordDefectorDecision(w, event, choice);
