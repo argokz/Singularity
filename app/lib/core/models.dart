@@ -100,6 +100,12 @@ class Contact {
   /// Последняя реплика фигуры (от рассказчика или запасная).
   String line;
 
+  /// Личная линия (content/contact_arcs.dart): сколько сцен уже было (0–4),
+  /// накопленное доверие и итог развязки ('' / ally / neutral / broken).
+  int arcStep;
+  int arcTrust;
+  String arcOutcome;
+
   Contact({
     required this.id,
     required this.role,
@@ -108,6 +114,9 @@ class Contact {
     this.rank = 0,
     this.line = '',
     this.gender = Gender.m,
+    this.arcStep = 0,
+    this.arcTrust = 0,
+    this.arcOutcome = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -118,6 +127,9 @@ class Contact {
         'rank': rank,
         'line': line,
         'gender': gender.name,
+        if (arcStep > 0) 'arcStep': arcStep,
+        if (arcTrust != 0) 'arcTrust': arcTrust,
+        if (arcOutcome.isNotEmpty) 'arcOutcome': arcOutcome,
       };
 
   factory Contact.fromJson(Map<String, dynamic> j) => Contact(
@@ -128,6 +140,9 @@ class Contact {
         rank: _i(j['rank']),
         line: _s(j['line']),
         gender: _enum(Gender.values, j['gender'], Gender.m),
+        arcStep: _i(j['arcStep']).clamp(0, 4),
+        arcTrust: _i(j['arcTrust']),
+        arcOutcome: _s(j['arcOutcome']),
       );
 }
 
@@ -410,6 +425,22 @@ class Agent {
   /// старых сохранений до миграции и у агентов, собранных вручную в тестах.
   AgentClass? portrait;
 
+  /// Мечта агента (sim/agent_dreams.dart): id, параметр (регион), прогресс
+  /// и сбылась ли. Пусто — у агентов из старых сохранений.
+  String dream;
+  String dreamParam;
+  int dreamProgress;
+  bool dreamDone;
+
+  /// Друг по команде (id агента): сложился на удачном задании в паре.
+  String bondId;
+
+  /// Ушёл к сопернику: id соперника и день ухода; предложение вернуться
+  /// уже было (карточка «Старый знакомый»).
+  String defectedTo;
+  int defectedTick;
+  bool returnOffered;
+
   Agent({
     required this.id,
     required this.name,
@@ -424,6 +455,14 @@ class Agent {
     this.mission,
     this.gender = Gender.m,
     this.portrait,
+    this.dream = '',
+    this.dreamParam = '',
+    this.dreamProgress = 0,
+    this.dreamDone = false,
+    this.bondId = '',
+    this.defectedTo = '',
+    this.defectedTick = 0,
+    this.returnOffered = false,
   });
 
   bool get isActive =>
@@ -444,6 +483,14 @@ class Agent {
         'mission': mission?.toJson(),
         'gender': gender.name,
         if (portrait != null) 'portrait': portrait!.name,
+        if (dream.isNotEmpty) 'dream': dream,
+        if (dreamParam.isNotEmpty) 'dreamParam': dreamParam,
+        if (dreamProgress != 0) 'dreamProgress': dreamProgress,
+        if (dreamDone) 'dreamDone': true,
+        if (bondId.isNotEmpty) 'bondId': bondId,
+        if (defectedTo.isNotEmpty) 'defectedTo': defectedTo,
+        if (defectedTick != 0) 'defectedTick': defectedTick,
+        if (returnOffered) 'returnOffered': true,
       };
 
   factory Agent.fromJson(Map<String, dynamic> j) => Agent(
@@ -462,6 +509,14 @@ class Agent {
             : null,
         gender: _enum(Gender.values, j['gender'], Gender.m),
         portrait: _enumOrNull(AgentClass.values, j['portrait']),
+        dream: _s(j['dream']),
+        dreamParam: _s(j['dreamParam']),
+        dreamProgress: _i(j['dreamProgress']),
+        dreamDone: j['dreamDone'] == true,
+        bondId: _s(j['bondId']),
+        defectedTo: _s(j['defectedTo']),
+        defectedTick: _i(j['defectedTick']),
+        returnOffered: j['returnOffered'] == true,
       );
 }
 

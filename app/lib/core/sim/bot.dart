@@ -31,6 +31,8 @@ import 'operations.dart';
 import 'partners.dart';
 import 'run_generator.dart';
 import 'world_tick.dart';
+import 'agent_dreams.dart';
+import 'contact_arc_sim.dart';
 
 /// Синтетическое событие для бота и тестов (без Claude).
 /// Один вариант обычно безопасный, другой — жадный и рискованный.
@@ -897,6 +899,11 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
     }
     // слушания с водителем «Дела агента» (в игре их выдаёт контроллер)
     deliverRouteHearing(w);
+    // личные линии «Связей» и «Старый знакомый» (в игре их выдаёт контроллер)
+    if (!skip.contains('stories')) {
+      if (contactArcDue(w) case final c?) deliverContactArc(w, c);
+      deliverDefectorCard(w);
+    }
     // предложения ядра из его памяти и итоги их проверки
     if (!skip.contains('core_proposals')) {
       deliverCoreCheck(w);

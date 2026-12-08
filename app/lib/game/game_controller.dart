@@ -51,6 +51,8 @@ import '../core/content/lore.dart';
 import '../core/sim/recap.dart';
 import '../core/sim/rescue.dart';
 import '../core/sim/story_plan.dart';
+import '../core/sim/agent_dreams.dart';
+import '../core/sim/contact_arc_sim.dart';
 import '../core/content/protocols.dart';
 
 /// Связывает симуляцию, рассказчика, сохранения, расписание и уведомления.
@@ -288,6 +290,7 @@ class GameController extends ChangeNotifier {
     if (changed) {
       _deliverProjectCards(w);
       _deliverCaseCards(w);
+      _deliverStoryCards(w);
     }
     if (changed) unawaited(saves.saveRun(w));
     if (!w.isAlive) unawaited(_loadFinale());
@@ -500,6 +503,7 @@ class GameController extends ChangeNotifier {
       _advance(w);
       _deliverProjectCards(w);
       _deliverCaseCards(w);
+      _deliverStoryCards(w);
       if (refreshStory && w.isAlive) {
         unawaited(_maybeFetchNews(w));
         unawaited(_prefetch());
@@ -1281,6 +1285,39 @@ class GameController extends ChangeNotifier {
     if (!_current(w) || _closing) return;
     deliverProjectCard(w, p, narrated: e);
     if (e != null) profile.addFingerprint(e.fingerprint);
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
+  }
+
+  /// Сцену личной линии «Связей» сейчас пишет рассказчик (id фигуры).
+  String? _narratingArc;
+
+  /// Личные истории: сцена «Связей» (текст — от рассказчика, если он
+  /// подключён) и «Старый знакомый» от ушедшего агента.
+  void _deliverStoryCards(WorldState w) {
+    deliverDefectorCard(w);
+    final c = contactArcDue(w);
+    if (c == null || _narratingArc != null) return;
+    if (!api.configured || !_foreground) {
+      deliverContactArc(w, c);
+      return;
+    }
+    _narratingArc = c.id;
+    unawaited(_narrateArc(w, c));
+  }
+
+  Future<void> _narrateArc(WorldState w, Contact c) async {
+    StoryEvent? e;
+    try {
+      final known = profile.fingerprints.skip(max(0, profile.fingerprints.length - 40)).toList();
+      e = await api.fetchEvent(w, fingerprints: known, plan: StoryPlan('contact', arcFocus(w, c)));
+    } catch (_) {
+      e = null;
+    } finally {
+      _narratingArc = null;
+    }
+    if (!_current(w) || _closing) return;
+    deliverContactArc(w, c, narrated: e);
     await saves.saveRun(w);
     if (_current(w)) notifyListeners();
   }

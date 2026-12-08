@@ -245,7 +245,8 @@ void main() {
 
     test('секретная концовка у бота: редкий, но настоящий забег', () {
       // tool/balance_bot.dart 300 --endings --persona=all --lore: ≈1% побед
-      final r = simulateRun(64352, runFactory(Difficulty.intern, withCampaign: true), persona: BotPersona.kind);
+      // мир подобран заново после личных историй (у бота сдвинулся ход партии)
+      final r = simulateRun(60787, runFactory(Difficulty.intern, withCampaign: true), persona: BotPersona.kind);
       expect(r.status, RunStatus.won);
       expect(resolveEnding(r.world)!.id, isNot(endingSecret), reason: 'без «Письма» секрета нет');
       expect(resolveEnding(r.world, loreFound: {secretLoreFragment})!.id, endingSecret);

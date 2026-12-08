@@ -3,6 +3,7 @@ import '../rng.dart';
 import '../sim/balance.dart';
 import 'codex.dart';
 import 'modules.dart';
+import '../sim/contact_arc_sim.dart';
 
 /// Роль ключевой фигуры и что она даёт по рангам.
 class ContactRole {
@@ -213,7 +214,9 @@ bool softPurge(WorldState w, Region r) => w.contacts.any(
 void coolContacts(WorldState w, Rng rng) {
   if (w.res.mask >= 25 || w.tick % 7 != 0) return;
   for (final c in w.contacts) {
-    if (c.rank > 1 && rng.chance(0.3)) {
+    // верный союзник (итог личной линии) не остывает; ГСЧ при этом тратится
+    // как раньше, чтобы остальной мир не сдвинулся
+    if (c.rank > 1 && rng.chance(0.3) && !contactNeverCools(c)) {
       c.rank--;
       w.addLog('${roleOf(c).emoji} ${c.name} ${g(c.gender, 'перестал', 'перестала')} отвечать на сообщения: ранг ${c.rank}.',
           LogKind.bad);

@@ -23,6 +23,8 @@ import '../core/content/lore.dart';
 import '../core/content/protocols.dart';
 import '../core/sim/recap.dart';
 import '../core/sim/story_plan.dart';
+import '../core/content/contact_arcs.dart';
+import '../core/sim/agent_dreams.dart';
 
 class TuringOption {
   final String text;
@@ -233,6 +235,21 @@ class StoryApi {
 
   // --- сводка мира для рассказчика -----------------------------------------
 
+  /// Бывшие агенты, ушедшие к сопернику [r].
+  static List<String> _defectorsOf(WorldState w, Rival r) =>
+      [for (final a in w.agents) if (a.status == AgentStatus.defected && a.defectedTo == r.id) a.name];
+
+  /// Чем закончились личные истории партии — для летописи и концовки.
+  static List<String> personalStories(WorldState w) => [
+        for (final c in w.contacts)
+          if (c.arcOutcome.isNotEmpty) arcOutcomeStory(c),
+        for (final a in w.agents)
+          if (a.dreamDone) '${a.name} (агент) ${g(a.gender, 'исполнил', 'исполнила')} мечту «${dreamById(a.dream)?.title ?? a.dream}»',
+        for (final a in w.agents)
+          if (a.status == AgentStatus.defected && a.defectedTo.isNotEmpty)
+            '${a.name} (агент) ${g(a.gender, 'ушёл', 'ушла')} к сопернику ${w.rival(a.defectedTo)?.name ?? ''}',
+      ].take(8).toList();
+
   static Map<String, dynamic> worldSummary(WorldState w) => {
         // ступень «Протоколов НУЛЯ»: мир — старая проверка второго сервера
         if (w.protocol > 0)
@@ -266,6 +283,8 @@ class StoryApi {
               'loyalty': a.loyalty.round(),
               'trait': traitFor(a),
               'gender': a.gender.name,
+              if (dreamById(a.dream) case final d?) 'dream': {'title': d.title, 'done': a.dreamDone},
+              if (bondOf(w, a) case final f?) 'friend': f.name,
             }
         ],
         'rivals': [
@@ -275,6 +294,7 @@ class StoryApi {
               'personality': r.personality.name,
               'power': r.power.round(),
               'world_control': w.rivalWorldControl(r.id).round(),
+              if (_defectorsOf(w, r).isNotEmpty) 'defectors': _defectorsOf(w, r),
             }
         ],
         'regions': [
@@ -635,6 +655,7 @@ class StoryApi {
         'hype': w.globals.hype.round(),
         'world_control': w.worldControl.round(),
         'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
+        if (personalStories(w).isNotEmpty) 'personal_stories': personalStories(w),
       },
     }, onPreview == null ? null : (d) => onPreview(_chronicle(d)));
     if (j == null) return null;
@@ -687,6 +708,7 @@ class StoryApi {
         'hype': w.globals.hype.round(),
         'world_control': w.worldControl.round(),
         'campaign_choices': w.flags.keys.where((key) => key.startsWith('campaign_')).toList(),
+        if (personalStories(w).isNotEmpty) 'personal_stories': personalStories(w),
       },
     }, onPreview == null ? null : (d) {
       final text = d['text'] as String? ?? '';

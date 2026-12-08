@@ -21,6 +21,8 @@ import 'missions.dart';
 import 'partners.dart';
 import 'world_tick.dart';
 import '../content/protocols.dart';
+import 'agent_dreams.dart';
+import 'contact_arc_sim.dart';
 
 /// Результат действия игрока: удалось или почему нет.
 class ActionResult {
@@ -154,6 +156,8 @@ ActionResult hireAgent(WorldState w, AgentClass cls, String name) {
       gender: gender,
     );
   });
+  // мечта — по seed и id: без ГСЧ мира
+  assignDream(w, agent);
   // лицо выдаётся один раз: дальнейшие наймы его уже не меняют
   assignMissingPortraits(w.agents);
   assignPortrait(agent, w.agents);
@@ -426,6 +430,9 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordDeadlineDecision(w, event, choice);
   // предложения ядра: согласие, проверка или отмена под ответственность
   recordCoreProposalDecision(w, event, choice);
+  // личные линии «Связей» и «Старый знакомый»
+  recordContactArcDecision(w, event, choice);
+  recordDefectorDecision(w, event, choice);
   // память ядра: обещания, крупные решения, решения по таймауту
   rememberDecision(w, event, choice, timedOut: timedOut, ownIdea: own != null);
   if (choice.hiddenConsequence.isNotEmpty || choice.delayedEffects.isNotEmpty) {

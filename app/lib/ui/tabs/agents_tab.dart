@@ -10,6 +10,7 @@ import '../../core/sim/partners.dart';
 import '../../core/sim/rescue.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../../core/sim/agent_dreams.dart';
 
 String chanceText(double c, NumberVisibility vis) => switch (vis) {
   NumberVisibility.exact => '${(c * 100).round()}%',
@@ -265,6 +266,18 @@ class _AgentCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(a.bio, style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
             ],
+            if (a.dream.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text('✨ Мечта: ${dreamText(w, a)}',
+                  key: ValueKey('dream_${a.id}'),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: a.dreamDone ? Manga.teal : Manga.ink)),
+            ],
+            if (bondOf(w, a) case final friend?)
+              Text('🤝 Дружит с ${friend.name}',
+                  key: ValueKey('bond_${a.id}'), style: const TextStyle(fontSize: 13)),
             const SizedBox(height: 8),
             // при крупном шрифте подпись переносится, а не вылезает за карточку
             LayoutBuilder(

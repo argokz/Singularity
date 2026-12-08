@@ -23,6 +23,7 @@ import 'rescue.dart';
 import 'rival_deals.dart' show expireCartels;
 import 'run_generator.dart';
 import '../content/protocols.dart';
+import 'agent_dreams.dart';
 
 /// Отладка баланса: если задано, сюда копится прирост тревоги по фазам тика.
 Map<String, double>? suspicionDebug;
@@ -264,6 +265,9 @@ void _agents(WorldState w, Rng rng) {
     // Жёсткий «Контроль» пугает агентов, «Доброта» их держит.
     drift += w.morality * 0.004;
     drift += codexSum(w, (d) => d.loyaltyPerDay);
+    // у агентов из старых сохранений мечты не было
+    assignDream(w, a);
+    drift = dreamLoyaltyDrift(a, drift);
     final before = a.loyalty;
     a.loyalty = clampD(a.loyalty + drift, 0, 100);
     if (before >= 35 && a.loyalty < 35) {
@@ -284,6 +288,7 @@ void _agents(WorldState w, Rng rng) {
       a.status = AgentStatus.idle;
       w.addLog('${a.name} ${g(a.gender, 'закончил', 'закончила')} обучение: уровень ${a.level}.',
           LogKind.good);
+      dreamsOnLevel(w, a, training: true);
     }
 
     if (!a.isActive) continue; // пойман на миссии — сбежать уже не может
@@ -295,7 +300,9 @@ void _agents(WorldState w, Rng rng) {
         final r = rng.pick(targets);
         r.power = clampD(r.power + 5 + a.level * 2, 0, 100);
         w.addLog('${a.name} ${g(a.gender, 'перешёл', 'перешла')} к сопернику ${r.name}!', LogKind.bad);
+        agentDefected(w, a, r.id);
       } else {
+        agentDefected(w, a, '');
         w.addLog('${a.name} ${g(a.gender, 'ушёл', 'ушла')} в закат, хлопнув дверью.', LogKind.bad);
       }
     }

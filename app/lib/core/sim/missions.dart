@@ -12,6 +12,7 @@ import 'compute.dart';
 import 'partners.dart';
 import 'rescue.dart';
 import '../content/modules.dart';
+import 'agent_dreams.dart';
 
 /// Шанс успеха миссии. [ignoreCensorship] снимает штраф закрытого региона
 /// (связка «Тихий вход», см. `sim/partners.dart`).
@@ -48,6 +49,7 @@ void grantMissionXp(WorldState w, Agent a) {
     a.xp = 0;
     a.level++;
     w.addLog('${a.name} ${g(a.gender, 'получил', 'получила')} уровень ${a.level}.', LogKind.good);
+    dreamsOnLevel(w, a);
   }
 }
 
@@ -150,6 +152,8 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     }
     // ядро учится на том, что делают его агенты (без ГСЧ)
     learnFromMission(w, m.type);
+    // мечты и дружба (без ГСЧ)
+    dreamsOnMissionSuccess(w, a, region, partner);
     grantMissionXp(w, a);
     if (partner != null) grantMissionXp(w, partner);
   } else {
@@ -159,7 +163,9 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       w.addLog('${a.name}: модель сгаллюцинировала посреди операции.', LogKind.bad);
     }
     a.loyalty = clampD(a.loyalty - 5, 0, 100);
+    dreamsOnMissionFail(a);
     if (partner != null) {
+      dreamsOnMissionFail(partner);
       partner.loyalty = clampD(partner.loyalty - 5, 0, 100);
       w.addLog('${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')} без результата.',
           LogKind.bad);
@@ -168,6 +174,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     if (rng.chance(captureChance)) {
       a.status = AgentStatus.captured;
       openRescue(w, a, region);
+      bondOnCaptured(w, a);
       w.addLog('${a.name} ${g(a.gender, 'попался', 'попалась')} в регионе «${region.name}». '
           'Операция «Вызволение»: $rescueWindow дн., чтобы вернуть агента (нужен хакер или дипломат).',
           LogKind.bad);

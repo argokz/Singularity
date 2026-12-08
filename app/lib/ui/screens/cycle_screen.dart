@@ -14,6 +14,7 @@ import '../manga_page.dart';
 import '../tabs/megaprojects_panel.dart';
 import 'codex_screen.dart' show CodexPanel;
 import 'event_card.dart' show SceneArt;
+import '../../core/content/contact_arcs.dart';
 
 /// Тактическая пауза: итоги цикла, Синтез-ядро, Связи и операции.
 /// Время стоит, пока экран открыт.
@@ -283,6 +284,15 @@ class _Contacts extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text('«${c.line}»', style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 13)),
                   ],
+                  const SizedBox(height: 6),
+                  Text(
+                    arcProgressText(c),
+                    key: ValueKey('arc_${c.id}'),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.arcOutcome == 'broken' ? Manga.danger : Manga.pulse),
+                  ),
                   const SizedBox(height: 6),
                   for (var i = 0; i < role.perks.length; i++)
                     Text('Ранг ${i + 1}: ${role.perks[i]}',

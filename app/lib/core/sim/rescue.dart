@@ -4,6 +4,7 @@ import '../rng.dart';
 import 'actions.dart';
 import 'ai_mind.dart';
 import 'missions.dart';
+import 'agent_dreams.dart';
 
 /// Операция «Вызволение»: когда агента ловят на задании, в его регионе
 /// на [rescueWindow] дней открывается спасательная миссия. Идти может только
@@ -123,6 +124,7 @@ void resolveRescue(WorldState w, Agent a, Rng rng) {
       target.bio = target.bio.isEmpty ? veteran : '${target.bio}\n$veteran';
     }
     w.rescues.removeWhere((r) => r.agentId == target.id);
+    bondOnRescued(w, target);
     region.trace = clampD(region.trace + info.suspicionOnSuccess * missionTraceMult(w, a), 0, 100);
     grantMissionXp(w, a);
     learnFromMission(w, MissionType.rescue);
