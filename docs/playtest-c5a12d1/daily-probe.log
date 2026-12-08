@@ -1,0 +1,6 @@
+00:00 +0: loading /home/hatboy/aiCopalicsis/app/build/playtest/retest-c5a12d1/daily_probe_test.dart
+00:00 +0: Личный результат после возвращения в офлайн-турнир
+Уведомления недоступны: LateInitializationError: Field '_instance@1999271368' has not been initialized.
+Экран результата: 101. Повторная попытка: false
+Повторный вход: null. Таблица: null. Попытка доступна: false
+00:00 +1: All tests passed!
