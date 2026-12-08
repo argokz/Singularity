@@ -29,7 +29,14 @@ class _DailyScreenState extends State<DailyScreen> {
     final mod = dailyModFor(date);
     final board = game.dailyBoard;
     final played = game.profile.dailyPlayed == date;
-    return Scaffold(
+    final result = game.dailyToday;
+    // системная «Назад» ведёт туда же, куда стрелка: в меню, а не из игры
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) game.leaveDaily();
+      },
+      child: Scaffold(
       backgroundColor: Manga.paper,
       appBar: AppBar(
         backgroundColor: Manga.ink,
@@ -46,6 +53,15 @@ class _DailyScreenState extends State<DailyScreen> {
                 Text('ВАШ РЕЗУЛЬТАТ', style: Manga.label),
                 Text('${game.dailyLastScore}', style: Manga.title(44)),
                 if (board?.me != null) Text('место ${board!.me!.rank}', style: Manga.title(18)),
+                if (result != null && !result.sent)
+                  Text(
+                    game.api.configured
+                        ? 'Результат сохранён на устройстве. Отправим его в таблицу, когда сервер ответит.'
+                        : 'Результат сохранён на устройстве. В таблицу он попадёт, когда игра подключится к серверу.',
+                    key: const Key('daily-unsent'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13),
+                  ),
               ]),
             ),
             const SizedBox(height: 14),
@@ -95,13 +111,19 @@ class _DailyScreenState extends State<DailyScreen> {
           const SizedBox(height: 20),
           Text('ТАБЛИЦА ДНЯ', style: Manga.label),
           const SizedBox(height: 6),
-          if (board == null)
+          if (board == null && !game.api.configured)
+            const Text('Таблица появится, когда игра подключится к серверу.', style: TextStyle(color: Manga.muted))
+          else if (board == null && game.dailyBoardFailed) ...[
+            const Text('Таблица сейчас недоступна.', key: Key('daily-board-failed'), style: TextStyle(color: Manga.muted)),
+            const SizedBox(height: 8),
+            MangaButton('ПОВТОРИТЬ', key: const Key('daily-retry'), icon: Icons.refresh, onPressed: game.refreshDailyBoard),
+          ] else if (board == null)
+            const Text('Загружаем таблицу…', style: TextStyle(color: Manga.muted))
+          else if (board.top.isEmpty)
             Text(
-              game.api.configured ? 'Загружаем таблицу…' : 'Таблица появится, когда игра подключится к серверу.',
+              played ? 'В таблице дня пока нет результатов.' : 'Сегодня ещё никто не сыграл. Будьте первым!',
               style: const TextStyle(color: Manga.muted),
             )
-          else if (board.top.isEmpty)
-            const Text('Сегодня ещё никто не сыграл. Будьте первым!', style: TextStyle(color: Manga.muted))
           else
             for (final (i, e) in board.top.indexed)
               Padding(
@@ -115,6 +137,7 @@ class _DailyScreenState extends State<DailyScreen> {
           if (board?.me != null && board!.me!.rank > board.top.length)
             Text('… вы на ${board.me!.rank} месте (${board.me!.score})', style: Manga.title(14)),
         ],
+      ),
       ),
     );
   }

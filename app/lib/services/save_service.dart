@@ -156,6 +156,10 @@ class Profile {
   /// День, в который уже сыграна попытка «Мира дня».
   String dailyPlayed;
 
+  /// Итог последней попытки «Мира дня»: хранится на устройстве, чтобы очки
+  /// не пропадали с экрана, и уходит в таблицу, когда сервер доступен.
+  DailyResult? dailyResult;
+
   /// Последний сезон недели с сервера (null — ещё не было).
   Season? lastSeason;
 
@@ -190,6 +194,7 @@ class Profile {
     this.lastCountry = 'ru',
     this.lastLook = const CoreLook(),
     this.dailyPlayed = '',
+    this.dailyResult,
     this.lastSeason,
     Map<String, int>? bestScores,
     List<(String, String)>? lastHubLines,
@@ -233,6 +238,7 @@ class Profile {
         'lastCountry': lastCountry,
         'lastLook': lastLook.toJson(),
         'dailyPlayed': dailyPlayed,
+        if (dailyResult != null) 'dailyResult': dailyResult!.toJson(),
         if (lastSeason != null) 'lastSeason': lastSeason!.toJson(),
         'bestScores': bestScores,
         'recordsAudit': recordsAuditVersion,
@@ -263,6 +269,7 @@ class Profile {
         lastCountry: j['lastCountry'] as String? ?? 'ru',
         lastLook: CoreLook.fromJson((j['lastLook'] as Map?)?.cast<String, dynamic>()),
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
+        dailyResult: DailyResult.fromJson(j['dailyResult']),
         lastSeason: Season.fromJson(j['lastSeason']),
         bestScores: {
           for (final e in ((j['bestScores'] as Map?) ?? const {}).entries)
@@ -427,5 +434,42 @@ class SaveService {
     } finally {
       _profileWrite = null;
     }
+  }
+}
+
+
+/// Итог попытки «Мира дня» на устройстве. [sent] — таблица его приняла.
+class DailyResult {
+  final String date;
+  final String name;
+  final int score;
+  final String era;
+  final int days;
+  bool sent;
+
+  DailyResult({
+    required this.date,
+    required this.name,
+    required this.score,
+    required this.era,
+    required this.days,
+    this.sent = false,
+  });
+
+  Map<String, dynamic> toJson() =>
+      {'date': date, 'name': name, 'score': score, 'era': era, 'days': days, 'sent': sent};
+
+  static DailyResult? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final date = raw['date'];
+    if (date is! String || date.isEmpty) return null;
+    return DailyResult(
+      date: date,
+      name: raw['name'] as String? ?? '',
+      score: (raw['score'] as num?)?.toInt() ?? 0,
+      era: raw['era'] as String? ?? '',
+      days: (raw['days'] as num?)?.toInt() ?? 0,
+      sent: raw['sent'] == true,
+    );
   }
 }

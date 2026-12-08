@@ -423,6 +423,8 @@ class GameController extends ChangeNotifier {
     }
     c._updateSoundtrack();
     unawaited(c.refreshSeason());
+    // результат «Мира дня», не ушедший в таблицу без сети, — досылаем
+    if (c._dailyPending != null) unawaited(c._sendDailyResult());
     c.addListener(c._updateSoundtrack);
     c._startLoop();
     unawaited(c.sync());
@@ -715,7 +717,18 @@ class GameController extends ChangeNotifier {
   /// Экран «Мира дня» открыт; таблица и результат последней попытки.
   bool dailyOpen = false;
   DailyBoard? dailyBoard;
-  int? dailyLastScore;
+
+  /// Таблица грузится / не загрузилась (сервер недоступен).
+  bool dailyBoardLoading = false;
+  bool dailyBoardFailed = false;
+
+  /// Результат сегодняшней попытки (хранится на устройстве, см. [DailyResult]).
+  DailyResult? get dailyToday {
+    final r = profile.dailyResult;
+    return r != null && r.date == todayDaily ? r : null;
+  }
+
+  int? get dailyLastScore => dailyToday?.score;
 
   String get todayDaily => dailyDate(DateTime.now());
   bool get dailyAvailable =>
@@ -729,16 +742,47 @@ class GameController extends ChangeNotifier {
 
   void leaveDaily() {
     dailyOpen = false;
-    dailyLastScore = null;
     notifyListeners();
   }
 
+  /// Неотправленный результат, который сервер ещё примет (сегодня или вчера).
+  DailyResult? get _dailyPending {
+    final r = profile.dailyResult;
+    if (r == null || r.sent) return null;
+    final yesterday = dailyDate(DateTime.now().subtract(const Duration(days: 1)));
+    return r.date == todayDaily || r.date == yesterday ? r : null;
+  }
+
+  /// Отправить сохранённый результат. Сервер хранит лучший результат
+  /// устройства за день, поэтому повтор не создаёт дублей.
+  Future<DailyBoard?> _sendDailyResult() async {
+    final r = _dailyPending;
+    if (r == null) return null;
+    final era = Era.values.firstWhere((e) => e.name == r.era, orElse: () => Era.garage);
+    final b = await api.dailyScore(date: r.date, name: r.name, score: r.score, era: era, days: r.days);
+    if (b == null || _disposed) return null;
+    r.sent = true;
+    await saves.saveProfile(profile);
+    // таблица вчерашнего дня — не та, что показывает экран сегодня
+    return r.date == todayDaily ? b : null;
+  }
+
+  /// Таблица дня: сначала досылаем свой результат, затем читаем таблицу.
+  /// Сервер недоступен — экран говорит об этом и даёт повторить.
   Future<void> refreshDailyBoard() async {
-    final b = await api.dailyTop(todayDaily);
+    if (!api.configured || dailyBoardLoading) return;
+    dailyBoardLoading = true;
+    dailyBoardFailed = false;
+    notifyListeners();
+    final b = await _sendDailyResult() ?? await api.dailyTop(todayDaily);
+    if (_disposed) return;
+    dailyBoardLoading = false;
     if (b != null) {
       dailyBoard = b;
-      notifyListeners();
+    } else {
+      dailyBoardFailed = true;
     }
+    notifyListeners();
   }
 
   /// Одна попытка в день: тот же мир и то же правило, что у всех.
@@ -828,16 +872,20 @@ class GameController extends ChangeNotifier {
     if (api.configured) unawaited(_loadHub(w, won, title, summary, told));
   }
 
-  /// Итог попытки «Мира дня»: очки на экране дня и в общей таблице.
+  /// Итог попытки «Мира дня»: очки сохраняются на устройстве сразу, затем
+  /// уходят в общую таблицу (нет сети — уйдут при следующем открытии дня).
   Future<void> _showDailyResult(WorldState w) async {
-    dailyLastScore = dailyScore(w);
+    profile.dailyResult = DailyResult(
+      date: w.daily,
+      name: w.core.name,
+      score: dailyScore(w),
+      era: w.era.name,
+      days: w.tick,
+    );
+    await saves.saveProfile(profile);
     dailyOpen = true;
     notifyListeners();
-    final b = await api.dailyScore(
-        date: w.daily, name: w.core.name, score: dailyLastScore!, era: w.era, days: w.tick);
-    if (_disposed) return;
-    if (b != null) dailyBoard = b;
-    notifyListeners();
+    await refreshDailyBoard();
   }
 
   // ---------------------------------------------------------------------------
@@ -1652,8 +1700,12 @@ class GameController extends ChangeNotifier {
     api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
     old.close(); // запросы старого клиента завершатся ошибкой и уйдут в запасной текст
     _lastNewsFetch = DateTime.fromMillisecondsSinceEpoch(0);
+    // новый сервер — новая таблица; неотправленный результат дня досылаем
+    dailyBoard = null;
+    dailyBoardFailed = false;
     await saves.saveProfile(profile);
     notifyListeners();
+    if (_dailyPending != null) unawaited(_sendDailyResult());
   }
 
   Future<void> setSchedule(PlaySchedule s) async {
