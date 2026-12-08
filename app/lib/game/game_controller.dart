@@ -51,6 +51,7 @@ import '../core/content/lore.dart';
 import '../core/sim/recap.dart';
 import '../core/sim/rescue.dart';
 import '../core/sim/story_plan.dart';
+import '../core/content/protocols.dart';
 
 /// Связывает симуляцию, рассказчика, сохранения, расписание и уведомления.
 /// Интерфейс только читает состояние и вызывает методы.
@@ -637,11 +638,15 @@ class GameController extends ChangeNotifier {
     String? country,
     String? founder,
     CoreLook? look,
+    int protocol = 0,
   }) async {
     // отложенную кампанию сначала доигрывают или бросают
     if (_closing || world != null || parkedRun != null) return;
     // закрытые ступени и режим открываются победами (наследие ядра)
     if (!difficultyUnlocked(d, profile.pastRuns)) return;
+    // «Протоколы НУЛЯ» — только поверх «Сингулярности» и только открытые
+    if (protocol < 0 || protocol > profile.protocolUnlockedLevel) return;
+    if (protocol > 0 && d != Difficulty.singularity) return;
     if (mode == GameMode.live && !liveModeUnlocked(profile.pastRuns)) mode = GameMode.session;
     final seed = DateTime.now().microsecondsSinceEpoch ^ Random.secure().nextInt(1 << 30);
     // экран не пускает неподходящее имя; если оно всё же дошло — «ВОСХОД»
@@ -656,6 +661,7 @@ class GameController extends ChangeNotifier {
       founder: founder,
       coreName: name,
       nowMs: DateTime.now().millisecondsSinceEpoch,
+      protocol: protocol,
     );
     if (look != null) {
       world!.core.look = look;
@@ -755,6 +761,7 @@ class GameController extends ChangeNotifier {
     final endingId = runEnding?.id ?? '';
     final summary = won ? (ending?.text ?? '') : (chronicle?.summary ?? '');
     final title = won ? (ending?.title ?? '') : (chronicle?.title ?? '');
+    final protocolsBefore = profile.protocolUnlockedLevel;
     try {
       await saves.closeRun(w, profile, ending: endingId);
       world = null;
@@ -774,15 +781,26 @@ class GameController extends ChangeNotifier {
     }
     final fragment = nextLoreFragment(profile.loreFound.toSet(), profile.loreHistory);
     if (fragment != null) profile.loreFound.add(fragment.id);
+    // первая победа на ступени Протоколов открывает запись из памяти НУЛЯ
+    final firstProtocolWin = won &&
+        w.protocol > 0 &&
+        profile.fullRuns.where((h) => h.status == RunStatus.won && h.protocol == w.protocol).length == 1;
+    final protocolsNow = profile.protocolUnlockedLevel;
     hub = HubVisit(
       fragment: fragment,
+      protocolRecord: firstProtocolWin ? protocolRule(w.protocol) : null,
+      protocolOpened: protocolsNow > protocolsBefore ? protocolsNow : null,
       lines: localHubScene(won: won, reason: w.lossReason, era: w.era, cast: w.cast, ending: endingId),
       title: won ? 'Мир ваш. Что дальше?' : 'Гараж после бури',
       loading: api.configured,
     );
     await saves.saveProfile(profile);
     notifyListeners();
-    if (api.configured) unawaited(_loadHub(w, won, title, summary, fragment));
+    // запись НУЛЯ герои тоже обсуждают (когда тайна гаража уже раскрыта)
+    final record = hub!.protocolRecord;
+    final told = fragment ??
+        (record == null ? null : LoreFragment('protocol_${record.level}', record.recordTitle, record.record, (_) => true));
+    if (api.configured) unawaited(_loadHub(w, won, title, summary, told));
   }
 
   /// Итог попытки «Мира дня»: очки на экране дня и в общей таблице.
@@ -906,7 +924,9 @@ class GameController extends ChangeNotifier {
       lastRun: {
         'won': won,
         'era': w.era.name,
-        'difficulty': w.difficulty.params.title,
+        'difficulty': w.protocol > 0
+            ? '${w.difficulty.params.title} · Протокол ${w.protocol}'
+            : w.difficulty.params.title,
         'loss_reason': won ? '' : lossReasonTitles[w.lossReason],
         'days': w.tick,
         'title': title,
@@ -917,14 +937,13 @@ class GameController extends ChangeNotifier {
       previousScene: _clip690([for (final (s, t) in profile.lastHubLines) '$s: $t'].join(' ')),
       onPreview: (d) {
         if (_disposed || hub != visit || visit == null) return;
-        visit = HubVisit(fragment: fragment, title: d.title, lines: d.lines, loading: true);
+        visit = visit!.withScene(title: d.title, lines: d.lines, loading: true);
         hub = visit;
         notifyListeners();
       },
     );
     if (_disposed || hub != visit || local == null) return;
-    hub = HubVisit(
-      fragment: fragment,
+    hub = local.withScene(
       title: r?.title ?? local.title,
       lines: r?.lines ?? local.lines,
       loading: false,
@@ -1664,11 +1683,35 @@ String _clip690(String s) => s.length > 690 ? s.substring(0, 690) : s;
 /// Визит в «Серверную»: сцена героев и найденный фрагмент тайны.
 class HubVisit {
   final LoreFragment? fragment;
+
+  /// Запись НУЛЯ за первую победу на ступени Протоколов.
+  final ProtocolRule? protocolRecord;
+
+  /// Эта партия открыла ступень Протоколов (номер) — или null.
+  final int? protocolOpened;
   final String title;
   final List<(String, String)> lines;
 
   /// Рассказчик ещё пишет сцену (пока показана запасная).
   final bool loading;
-  const HubVisit({required this.fragment, required this.title, required this.lines, required this.loading});
+  const HubVisit({
+    required this.fragment,
+    this.protocolRecord,
+    this.protocolOpened,
+    required this.title,
+    required this.lines,
+    required this.loading,
+  });
+
+  /// Та же находка, новая сцена (черновик или итог рассказчика).
+  HubVisit withScene({required String title, required List<(String, String)> lines, required bool loading}) =>
+      HubVisit(
+        fragment: fragment,
+        protocolRecord: protocolRecord,
+        protocolOpened: protocolOpened,
+        title: title,
+        lines: lines,
+        loading: loading,
+      );
 }
 

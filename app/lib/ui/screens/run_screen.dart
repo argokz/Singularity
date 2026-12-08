@@ -7,6 +7,7 @@ import '../activities/arcade_games.dart';
 import '../../core/content/world_content.dart';
 import '../../core/models.dart';
 import '../../core/content/campaign.dart';
+import '../../core/content/protocols.dart';
 import '../../core/sim/run_generator.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -274,6 +275,14 @@ class _Header extends StatelessWidget {
                           color: Manga.pulse, textColor: Manga.white),
                     ),
                   ),
+                  if (w.protocol > 0) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('protocol_tag'),
+                      onTap: () => showProtocolRules(context, w.protocol),
+                      child: Tag('П${w.protocol}', color: Manga.ink, textColor: Manga.acid),
+                    ),
+                  ],
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
@@ -817,3 +826,32 @@ class _NewsBannerState extends State<_NewsBanner> {
   }
 }
 
+
+/// Какие правила «Протоколов НУЛЯ» действуют в этой партии.
+void showProtocolRules(BuildContext context, int level) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Manga.ink,
+    builder: (_) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('ПРОТОКОЛ $level', style: Manga.title(20, color: Manga.acid)),
+          const SizedBox(height: 8),
+          for (final r in protocolRulesUpTo(level))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '${r.level}. ${r.title}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  TextSpan(text: r.text),
+                ]),
+                style: const TextStyle(color: Manga.paper, fontSize: 14, height: 1.3),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

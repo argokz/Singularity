@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/lore.dart';
+import '../../core/content/protocols.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../../core/content/countries.dart';
@@ -36,6 +37,8 @@ class HubScreen extends StatelessWidget {
     final cast = countryById(game.profile.lastCountry).cast;
     final found = [for (final f in loreFragments) if (game.profile.loreFound.contains(f.id)) f];
     final lock = loreLockHint(game.profile.loreFound.toSet(), game.profile.loreHistory);
+    final records = protocolRulesUpTo(game.profile.protocolWonLevel);
+    final record = visit.protocolRecord;
     return Scaffold(
       backgroundColor: Manga.ink,
       body: SafeArea(
@@ -86,6 +89,33 @@ class HubScreen extends StatelessWidget {
                 ]),
               ),
             ],
+            if (visit.protocolOpened case final opened?) ...[
+              const SizedBox(height: 6),
+              MangaPanel(
+                key: const ValueKey('hub_protocol_opened'),
+                color: Manga.ink,
+                shadow: Manga.pulse,
+                child: Text(
+                  opened == 1
+                      ? '🔓 ОТКРЫТЫ ПРОТОКОЛЫ НУЛЯ. Второй сервер предлагает пройти его старые миры — '
+                          'выберите ступень на «Сингулярности».'
+                      : '🔓 ОТКРЫТ ПРОТОКОЛ $opened: «${protocolRule(opened).title}».',
+                  style: Manga.title(14, color: Manga.acid),
+                ),
+              ),
+            ],
+            if (record != null) ...[
+              const SizedBox(height: 6),
+              MangaPanel(
+                key: const ValueKey('hub_protocol_record'),
+                shadow: Manga.pulse,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('💾 ЗАПИСЬ НУЛЯ ${record.level}: ${record.recordTitle.toUpperCase()}', style: Manga.title(15)),
+                  const SizedBox(height: 6),
+                  Text(record.record, style: const TextStyle(fontSize: 15, height: 1.35)),
+                ]),
+              ),
+            ],
             const SizedBox(height: 16),
             LegacyPanel(profile: game.profile),
             const SizedBox(height: 14),
@@ -113,6 +143,34 @@ class HubScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (game.profile.protocolUnlockedLevel > 0)
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: const ValueKey('hub_protocol_archive'),
+                  tilePadding: EdgeInsets.zero,
+                  iconColor: Manga.paper,
+                  collapsedIconColor: Manga.paper,
+                  title: Text('ЗАПИСИ НУЛЯ · ${records.length} из $maxProtocol',
+                      style: Manga.title(15, color: Manga.paper)),
+                  children: [
+                    for (final r in records)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: '${r.level}. ${r.recordTitle}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                            TextSpan(text: r.record),
+                          ]),
+                          style: const TextStyle(color: Manga.paper, fontSize: 14),
+                        ),
+                      ),
+                    if (records.length < maxProtocol)
+                      Text('Следующая запись — после победы на Протоколе ${records.length + 1}.',
+                          style: const TextStyle(color: Manga.muted, fontSize: 13)),
+                  ],
+                ),
+              ),
             const SizedBox(height: 18),
             MangaButton('НОВЫЙ МИР', expand: true, fontSize: 22, icon: Icons.refresh, onPressed: game.leaveHub),
           ],

@@ -20,6 +20,7 @@ import '../content/modules.dart';
 import 'missions.dart';
 import 'partners.dart';
 import 'world_tick.dart';
+import '../content/protocols.dart';
 
 /// Результат действия игрока: удалось или почему нет.
 class ActionResult {
@@ -61,7 +62,11 @@ ActionResult trainCore(WorldState w, CoreStat stat, double quality) {
 
 /// Цена аренды 1 FLOPS облака на [rentDays] дней.
 double rentRate(WorldState w) =>
-    3.0 * (0.5 + w.globals.market / 100) * rentDiscount(w) * (hasMod(w, 'chip_crisis') ? 2 : 1);
+    3.0 *
+    (0.5 + w.globals.market / 100) *
+    rentDiscount(w) *
+    (hasMod(w, 'chip_crisis') ? 2 : 1) *
+    protocolRentMult(w);
 
 /// Аренда облачной мощности: быстрый выход из троттлинга за 💰.
 ActionResult rentCapacity(WorldState w, double flops) {

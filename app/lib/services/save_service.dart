@@ -11,6 +11,7 @@ import '../core/content/world_content.dart';
 import '../core/difficulty.dart';
 import '../core/models.dart';
 import '../core/sim/schedule.dart';
+import '../core/content/protocols.dart';
 
 /// Запись в архиве забегов профиля.
 class RunRecord {
@@ -29,6 +30,9 @@ class RunRecord {
   /// Партия «Мира дня»: не открывает сложности и тайну.
   final bool daily;
 
+  /// Ступень «Протоколов НУЛЯ» (0 — обычная партия).
+  final int protocol;
+
   const RunRecord({
     required this.seed,
     required this.difficulty,
@@ -40,6 +44,7 @@ class RunRecord {
     required this.finishedAtMs,
     this.legacy = 0,
     this.daily = false,
+    this.protocol = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -53,6 +58,7 @@ class RunRecord {
         'at': finishedAtMs,
         'legacy': legacy,
         'daily': daily,
+        if (protocol > 0) 'protocol': protocol,
       };
 
   factory RunRecord.fromJson(Map<String, dynamic> j) => RunRecord(
@@ -69,6 +75,7 @@ class RunRecord {
         finishedAtMs: (j['at'] as num?)?.toInt() ?? 0,
         legacy: (j['legacy'] as num?)?.toInt() ?? 0,
         daily: j['daily'] == true,
+        protocol: ((j['protocol'] as num?)?.toInt() ?? 0).clamp(0, maxProtocol),
       );
 }
 
@@ -114,6 +121,20 @@ class Profile {
 
   /// Полные партии (без «Мира дня»): по ним открываются сложности и тайна.
   Iterable<RunRecord> get fullRuns => history.where((h) => !h.daily);
+
+  /// Партии для открытия «Протоколов НУЛЯ».
+  Iterable<ProtocolRun> get protocolRuns => history.map((h) => (
+        difficulty: h.difficulty,
+        won: h.status == RunStatus.won,
+        protocol: h.protocol,
+        daily: h.daily,
+      ));
+
+  /// Самая высокая доступная ступень Протоколов (0 — закрыты).
+  int get protocolUnlockedLevel => protocolUnlocked(protocolRuns);
+
+  /// Самая высокая пройденная ступень: столько записей НУЛЯ открыто.
+  int get protocolWonLevel => protocolsWon(protocolRuns);
 
   Iterable<PastRun> get pastRuns =>
       fullRuns.map((h) => (difficulty: h.difficulty, won: h.status == RunStatus.won));
@@ -335,8 +356,14 @@ class SaveService {
       finishedAtMs: DateTime.now().millisecondsSinceEpoch,
       legacy: w.daily.isNotEmpty
           ? w.chaptersDone
-          : legacyFor(era: w.era, chapter: w.chapter, won: w.status == RunStatus.won, difficulty: w.difficulty),
+          : legacyFor(
+              era: w.era,
+              chapter: w.chapter,
+              won: w.status == RunStatus.won,
+              difficulty: w.difficulty,
+              protocol: w.protocol),
       daily: w.daily.isNotEmpty,
+      protocol: w.protocol,
     ));
     if (ending.isNotEmpty) p.endings.add(ending);
     await saveProfile(p);

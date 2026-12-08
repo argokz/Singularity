@@ -20,6 +20,7 @@ import '../core/sim/balance.dart';
 import '../core/sim/flagship.dart';
 import '../core/sim/run_generator.dart';
 import '../core/content/lore.dart';
+import '../core/content/protocols.dart';
 import '../core/sim/recap.dart';
 import '../core/sim/story_plan.dart';
 
@@ -233,6 +234,12 @@ class StoryApi {
   // --- сводка мира для рассказчика -----------------------------------------
 
   static Map<String, dynamic> worldSummary(WorldState w) => {
+        // ступень «Протоколов НУЛЯ»: мир — старая проверка второго сервера
+        if (w.protocol > 0)
+          'protocol': {
+            'level': w.protocol,
+            'rules': [for (final r in protocolRulesUpTo(w.protocol)) r.title],
+          },
         // ключи протокола прежние, смысл новый (см. server/API.md)
         'resources': {
           'compute': capacity(w).round(),

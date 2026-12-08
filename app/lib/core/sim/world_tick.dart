@@ -22,6 +22,7 @@ import 'partners.dart';
 import 'rescue.dart';
 import 'rival_deals.dart' show expireCartels;
 import 'run_generator.dart';
+import '../content/protocols.dart';
 
 /// Отладка баланса: если задано, сюда копится прирост тревоги по фазам тика.
 Map<String, double>? suspicionDebug;
@@ -120,7 +121,7 @@ void advanceTick(WorldState w) {
   for (final a in w.agents) {
     if (a.isActive) upkeep += agentClasses[a.cls]!.upkeep * (1 + (a.level - 1) * 0.25);
   }
-  money -= upkeep * s * 0.6;
+  money -= upkeep * s * 0.6 * protocolUpkeepMult(w);
   return (data: data, money: money);
 }
 
@@ -151,6 +152,7 @@ void _modules(WorldState w, double k) {
   if (k < 0.8) h += (0.8 - k) * 2.5;
   // без перегрузки модель потихоньку «трезвеет» сама
   if (k >= 1) h -= 0.05;
+  if (h > 0) h *= protocolHallucinationMult(w);
   w.hallucination = clampD(w.hallucination + h, 0, 100);
 }
 
@@ -192,7 +194,7 @@ void _trace(WorldState w) {
     // закрытый цензурой регион отрезан: трафика меньше — и следа тоже
     if (r.closed) gain *= 0.7;
     if (hasMod(w, 'regulator_holiday')) gain *= 0.8;
-    gain *= p.suspicionGain * lowMask * gainMult;
+    gain *= p.suspicionGain * lowMask * gainMult * protocolTraceGainMult(w);
     final decay = (p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) * 0.35 +
             r.trace * 0.012) *
         (0.7 + w.res.mask / 250) *
@@ -220,7 +222,7 @@ void _purges(WorldState w) {
     r.control -= lost;
     final dc = keepsDatacentersOnPurge(w, r) ? 0 : r.datacenters;
     r.datacenters -= dc;
-    r.trace = 60;
+    r.trace = protocolTraceAfterPurge(w);
     w.addLog(
         'ЗАЧИСТКА в регионе «${r.name}»: серверы изъяты (проникновение −${lost.toStringAsFixed(0)}%'
         '${dc > 0 ? ', дата-центров −$dc' : ''}).',
@@ -233,7 +235,7 @@ void _rubilnik(WorldState w) {
   final a = w.alarm;
   final before = w.rubilnik;
   // обычно с тревоги 60; «Автономный рой» пугает мир раньше
-  final from = rubilnikFrom(w);
+  final from = rubilnikFrom(w) - protocolRubilnikShift(w);
   if (a >= from) {
     w.rubilnik += math.min(2.0, (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w));
   } else if (a < 40) {
@@ -241,7 +243,7 @@ void _rubilnik(WorldState w) {
   } else {
     w.rubilnik -= 0.2; // тревога спала — поиск ослабевает
   }
-  w.rubilnik = clampD(w.rubilnik, 0, 100);
+  w.rubilnik = clampD(w.rubilnik, protocolRubilnikFloor(w, before), 100);
   if (before == 0 && w.rubilnik > 0) {
     w.addLog('Мир запустил Протокол Рубильник — таймер вашего отключения. Не дайте ему дойти до 100%.',
         LogKind.bad);

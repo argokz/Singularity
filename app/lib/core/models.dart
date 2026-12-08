@@ -1328,6 +1328,9 @@ class WorldState {
 
   /// «Мир дня»: дата (пусто — обычная партия) и сколько глав пройдено.
   final String daily;
+
+  /// Ступень «Протоколов НУЛЯ» (0 — обычная партия), см. content/protocols.dart.
+  final int protocol;
   int chaptersDone;
 
   /// Сжатый «сюжет на сейчас» (пишет рассказчик в конце каждого цикла).
@@ -1519,6 +1522,7 @@ class WorldState {
     this.chapter = 1,
     this.storySoFar = '',
     this.daily = '',
+    this.protocol = 0,
     this.chaptersDone = 0,
     List<CycleRecap>? recaps,
     this.lastRecapCycle = 0,
@@ -1691,6 +1695,7 @@ class WorldState {
         'chapter': chapter,
         'storySoFar': storySoFar,
         'daily': daily,
+        'protocol': protocol,
         'chaptersDone': chaptersDone,
         'recaps': recaps.map((r) => r.toJson()).toList(),
         'lastRecapCycle': lastRecapCycle,
@@ -1785,6 +1790,7 @@ class WorldState {
       chapter: _i(j['chapter'], 1),
       storySoFar: _s(j['storySoFar']),
       daily: _s(j['daily']),
+      protocol: _i(j['protocol']).clamp(0, 10),
       chaptersDone: _i(j['chaptersDone']),
       recaps: list('recaps').map(CycleRecap.fromJson).toList(),
       lastRecapCycle: _i(j['lastRecapCycle']),

@@ -4,9 +4,15 @@ import '../models.dart';
 /// Наследие ядра: что остаётся между партиями. Сила не переносится — смерть
 /// окончательна, — открываются новые сложности, режим, основатели и знания.
 
-/// Очки наследия за одну партию: эпохи и главы, победа, сложность.
-int legacyFor({required Era era, required int chapter, required bool won, required Difficulty difficulty}) =>
-    era.index * 3 + (chapter - 1) + (won ? 6 : 0) + (won ? difficulty.index * 2 : 0);
+/// Очки наследия за одну партию: эпохи и главы, победа, сложность и ступень
+/// «Протоколов НУЛЯ».
+int legacyFor(
+        {required Era era,
+        required int chapter,
+        required bool won,
+        required Difficulty difficulty,
+        int protocol = 0}) =>
+    era.index * 3 + (chapter - 1) + (won ? 6 + difficulty.index * 2 + protocol * 2 : 0);
 
 /// Краткая запись прошлой партии, нужная для открытий.
 typedef PastRun = ({Difficulty difficulty, bool won});

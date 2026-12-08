@@ -908,5 +908,5 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
 }
 
 /// Удобный конструктор забега для бота.
-WorldState Function(int) runFactory(Difficulty difficulty, {bool withCampaign = false}) =>
-    (seed) => generateRun(seed: seed, difficulty: difficulty, withCampaign: withCampaign);
+WorldState Function(int) runFactory(Difficulty difficulty, {bool withCampaign = false, int protocol = 0}) =>
+    (seed) => generateRun(seed: seed, difficulty: difficulty, withCampaign: withCampaign, protocol: protocol);

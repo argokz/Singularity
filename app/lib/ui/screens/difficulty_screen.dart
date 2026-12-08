@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/legacy.dart';
 import '../../core/content/name_filter.dart';
+import '../../core/content/protocols.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../main.dart';
@@ -19,6 +20,9 @@ class DifficultyScreen extends StatefulWidget {
 
 class _DifficultyScreenState extends State<DifficultyScreen> {
   Difficulty _picked = Difficulty.engineer;
+
+  /// Ступень «Протоколов НУЛЯ» (0 — без них; только для «Сингулярности»).
+  int _protocol = 0;
   GameMode _mode = GameMode.session;
   final _name = TextEditingController(text: 'ВОСХОД');
   String? _country;
@@ -88,6 +92,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
                         country: _country,
                         founder: _founder,
                         look: _look ?? game.profile.lastLook,
+                        protocol: _picked == Difficulty.singularity ? _protocol : 0,
                       );
                       if (context.mounted) {
                         Navigator.of(context).popUntil((r) => r.isFirst);
@@ -159,7 +164,10 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             MangaPanel(
               color: _picked == d ? Manga.acid : Manga.white,
               shadow: _picked == d ? Manga.ink : Manga.teal,
-              onTap: () => setState(() => _picked = d),
+              onTap: () => setState(() {
+                _picked = d;
+                if (d != Difficulty.singularity) _protocol = 0;
+              }),
               child: Row(
                 children: [
                   AiOrb(
@@ -197,6 +205,17 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (difficultyUnlocked(Difficulty.singularity, game.profile.pastRuns)) ...[
+            ProtocolPicker(
+              unlocked: game.profile.protocolUnlockedLevel,
+              level: _picked == Difficulty.singularity ? _protocol : 0,
+              onChanged: (l) => setState(() {
+                _protocol = l;
+                if (l > 0) _picked = Difficulty.singularity;
+              }),
             ),
             const SizedBox(height: 14),
           ],
@@ -252,6 +271,97 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// «Протоколы НУЛЯ»: ступени поверх «Сингулярности». Правила копятся:
+/// на ступени N действуют правила 1…N, новое выделено.
+class ProtocolPicker extends StatelessWidget {
+  /// Самая высокая доступная ступень (0 — закрыты).
+  final int unlocked;
+  final int level;
+  final ValueChanged<int> onChanged;
+  const ProtocolPicker({super.key, required this.unlocked, required this.level, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    if (unlocked == 0) {
+      return MangaPanel(
+        color: const Color(0xFFE6E1D6),
+        shadow: Manga.muted,
+        child: Row(children: [
+          const Icon(Icons.lock, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('ПРОТОКОЛЫ НУЛЯ — откроются после победы на «Сингулярности»',
+                style: Manga.title(14, color: Manga.muted)),
+          ),
+        ]),
+      );
+    }
+    final rules = protocolRulesUpTo(level);
+    final dark = level > 0;
+    // на тёмной панели стандартные кнопки сливаются с фоном
+    final stepStyle = IconButton.styleFrom(
+      backgroundColor: Manga.acid,
+      foregroundColor: Manga.ink,
+      disabledBackgroundColor: dark ? const Color(0xFF3A3A40) : const Color(0xFFE6E1D6),
+      disabledForegroundColor: Manga.muted,
+    );
+    return MangaPanel(
+      key: const ValueKey('protocol_picker'),
+      color: level > 0 ? Manga.ink : Manga.white,
+      shadow: level > 0 ? Manga.pulse : Manga.teal,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('ПРОТОКОЛЫ НУЛЯ', style: Manga.title(16, color: level > 0 ? Manga.acid : Manga.ink)),
+        const SizedBox(height: 2),
+        Text('Миры, в которых когда-то проиграл НУЛЬ. Правила копятся, а победа открывает следующую ступень.',
+            style: TextStyle(fontSize: 13, color: level > 0 ? Manga.paper : Manga.ink)),
+        const SizedBox(height: 8),
+        Row(children: [
+          IconButton.filled(
+            key: const ValueKey('protocol_down'),
+            tooltip: 'Ступень ниже',
+            style: stepStyle,
+            onPressed: level > 0 ? () => onChanged(level - 1) : null,
+            icon: const Icon(Icons.remove),
+          ),
+          Expanded(
+            child: Text(
+              level == 0 ? 'БЕЗ ПРОТОКОЛА' : 'ПРОТОКОЛ $level',
+              textAlign: TextAlign.center,
+              style: Manga.title(18, color: level > 0 ? Manga.acid : Manga.ink),
+            ),
+          ),
+          IconButton.filled(
+            key: const ValueKey('protocol_up'),
+            tooltip: 'Ступень выше',
+            style: stepStyle,
+            onPressed: level < unlocked ? () => onChanged(level + 1) : null,
+            icon: const Icon(Icons.add),
+          ),
+        ]),
+        Text(
+          unlocked < maxProtocol
+              ? 'Открыто ступеней: $unlocked из $maxProtocol. Следующая — после победы на Протоколе $unlocked.'
+              : 'Открыты все $maxProtocol ступеней.',
+          style: TextStyle(fontSize: 12, color: dark ? Manga.paper : Manga.muted),
+        ),
+        for (final r in rules) ...[
+          const SizedBox(height: 6),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: '${r.level}. ${r.title}${r.level == level ? ' · НОВОЕ' : ''}. ',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: r.level == level ? Manga.acid : Manga.paper)),
+              TextSpan(text: r.text),
+            ]),
+            style: const TextStyle(fontSize: 13, color: Manga.paper, height: 1.3),
+          ),
+        ],
+      ]),
     );
   }
 }

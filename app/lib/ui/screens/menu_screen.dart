@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../main.dart';
 import '../../core/content/endings.dart';
 import '../../core/content/legacy.dart';
+import '../../core/content/protocols.dart';
 import '../../services/save_service.dart';
 import '../abandon_dialog.dart';
 import '../manga.dart';
@@ -130,7 +131,7 @@ class MenuScreen extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
-                            '${h.status == RunStatus.won ? '🏆' : '💀'}  ${h.difficulty.params.title} · '
+                            '${h.status == RunStatus.won ? '🏆' : '💀'}  ${runLevelTitle(h.difficulty, h.protocol)} · '
                             '${eraTitles[h.era]} · ${h.ticks} дн.'
                             '${h.status == RunStatus.lost ? ' · ${lossReasonTitles[h.reason]}' : ''}'
                             '${_endingSuffix(h.ending)}',
@@ -155,7 +156,7 @@ class MenuScreen extends StatelessWidget {
 
 /// Что за забег ждёт в меню: «ВОСХОД · Инженер · эпоха «Гараж» · день 4».
 String parkedLine(WorldState w) =>
-    '${w.core.name} · ${w.difficulty.params.title} · эпоха «${eraTitles[w.era]}» · день ${w.tick}';
+    '${w.core.name} · ${runLevelTitle(w.difficulty, w.protocol)} · эпоха «${eraTitles[w.era]}» · день ${w.tick}';
 
 /// « · «Хранитель»» для строки летописи (пусто — концовки нет).
 String _endingSuffix(String id) {
@@ -226,6 +227,9 @@ class LegacyPanel extends StatelessWidget {
         ),
         Text('Рецепты синтеза: ${profile.knownRecipes.length}',
             style: const TextStyle(color: Manga.paper, fontSize: 13)),
+        if (profile.protocolUnlockedLevel > 0)
+          Text('Протоколы НУЛЯ: пройдено ${profile.protocolWonLevel} из $maxProtocol',
+              style: const TextStyle(color: Manga.paper, fontSize: 13)),
         const SizedBox(height: 8),
         MangaButton('КОНЦОВКИ · ${endingsFound(profile.endings)} / $endingsTotal',
             key: const ValueKey('endings_button'),

@@ -10,6 +10,7 @@ import '../rng.dart';
 import 'actions.dart';
 import 'balance.dart';
 import 'compute.dart';
+import '../content/protocols.dart';
 
 /// Создаёт новый забег. Один и тот же seed даёт один и тот же мир.
 WorldState generateRun({
@@ -28,6 +29,8 @@ WorldState generateRun({
   /// «Мир дня»: дата и модификатор (пусто — обычная партия).
   String daily = '',
   String? dailyMod,
+  /// Ступень «Протоколов НУЛЯ» (0 — нет); играется только на «Сингулярности».
+  int protocol = 0,
 }) {
   final rng = Rng(seed);
   final p = difficulty.params;
@@ -73,24 +76,26 @@ WorldState generateRun({
     Difficulty.engineer => 2,
     Difficulty.architect => 2,
     Difficulty.singularity => 3,
-  };
+  } + protocolExtraRivals(protocol);
   final names = rng.shuffled(rivalNames);
   final rivals = <Rival>[];
   final rivalBases = rng.shuffled(regions.skip(1).toList());
   for (var i = 0; i < rivalCount; i++) {
+    // лишний соперник Протокола 4 — черновик НУЛЯ: приходит позже и слабее
+    final draft = i >= rivalCount - protocolExtraRivals(protocol);
     final rival = Rival(
       id: 'r$i',
       name: names[i],
       personality: rng.pick(RivalPersonality.values),
-      power: rng.range(8, 16).toDouble() + (dailyMod == 'rival_rush' ? 10 : 0),
-      activeFrom: dailyMod == 'rival_rush' ? i * 3 : 10 + i * 12 + rng.range(0, 6),
+      power: rng.range(8, 16).toDouble() + (dailyMod == 'rival_rush' ? 10 : 0) - (draft ? 4 : 0),
+      activeFrom: (dailyMod == 'rival_rush' ? i * 3 : 10 + i * 12 + rng.range(0, 6)) + (draft ? 20 : 0),
     );
     rivals.add(rival);
     rivalBases[i].rivalControl[rival.id] = rng.range(6, 14).toDouble();
   }
 
   final m = p.startMultiplier;
-  final res = Resources(data: 40 * m, money: 300 * m, mask: 45 + 10 * m);
+  final res = Resources(data: 40 * m, money: 300 * m, mask: 45 + 10 * m + protocolStartMask(protocol));
   // Бонус основателя к ⚡ — личное железо: постоянная прибавка к мощности.
   final founderRent = <Rent>[];
   founderTrait.startBonus.forEach((k, v) {
@@ -140,6 +145,8 @@ WorldState generateRun({
     rent: founderRent,
     mode: mode,
     daily: daily,
+    protocol: protocol,
+    hallucination: protocolStartHallucination(protocol),
     pending: [],
     appliedNews: {},
     startCity: city,
@@ -194,7 +201,8 @@ EraGoal pickEraGoal(WorldState w, Era era, Rng rng) {
   final fresh = pool.where((g) => g.progress(w, g.chooseParam?.call(w, 0) ?? '') < 1).toList();
   final t = rng.pick(fresh.isNotEmpty ? fresh : pool);
   // в срок входят и дни удержания цели
-  final ticks = (t.baseTicks * w.params.eraDeadlineMultiplier).round() + holdDaysFor(era);
+  final ticks = (t.baseTicks * w.params.eraDeadlineMultiplier * protocolDeadlineMult(w)).round() +
+      holdDaysFor(era);
   final param = t.chooseParam?.call(w, rng.nextInt(1000)) ?? '';
   return EraGoal(
     templateId: t.id,
