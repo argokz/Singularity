@@ -4,6 +4,7 @@ import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../core/sim/contracts.dart';
 import '../../core/sim/megaprojects.dart';
+import '../../core/sim/news_forecasts.dart';
 import '../../main.dart';
 import '../manga.dart';
 import '../screens/cutscene_screen.dart';
@@ -70,6 +71,7 @@ class FeedTab extends StatelessWidget {
         const SizedBox(height: 16),
         Text('МИРОВАЯ ЛЕНТА', style: Manga.label),
         const SizedBox(height: 8),
+        if (w.forecasts.isNotEmpty) _ForecastPanel(w),
         if (news.isEmpty)
           Text(
             w.newsQueue.isNotEmpty
@@ -107,6 +109,11 @@ class FeedTab extends StatelessWidget {
                   if (w.newsNotes[n.id] != null) ...[
                     const SizedBox(height: 4),
                     Text(w.newsNotes[n.id]!,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  ],
+                  if (forecastResolvedBy(w, n.id) case final f?) ...[
+                    const SizedBox(height: 4),
+                    Text(forecastVerdict(f),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ],
                 ],
@@ -218,6 +225,52 @@ class _ContractPanel extends StatelessWidget {
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// Прогнозы ядра: открытый прогноз и счёт.
+class _ForecastPanel extends StatelessWidget {
+  final WorldState w;
+  const _ForecastPanel(this.w);
+
+  @override
+  Widget build(BuildContext context) {
+    final open = openForecast(w);
+    final topic = open == null ? null : forecastTopic(open.topic);
+    final s = forecastScore(w);
+    return Padding(
+      key: const Key('forecast-panel'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: MangaPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('🔮 ПРОГНОЗЫ ЯДРА', style: Manga.label),
+            if (topic != null) ...[
+              const SizedBox(height: 4),
+              Text('Сейчас: ${topic.short}.', style: Manga.title(15)),
+              Text(
+                switch (open!.stance) {
+                  ForecastStance.agree => 'Вы согласились. Проверим по следующей новости.',
+                  ForecastStance.dispute => 'Вы спорите. Проверим по следующей новости.',
+                  ForecastStance.none => 'Вы ещё не ответили. Проверим по следующей новости.',
+                },
+                style: const TextStyle(fontSize: 13),
+              ),
+            ],
+            if (s.checked > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Сбылись ${s.coreRight} из ${s.checked}'
+                '${s.answered == 0 ? '' : ' · вы были правы в ${s.playerRight} из ${s.answered}'}',
+                style: const TextStyle(fontSize: 13, color: Manga.muted),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

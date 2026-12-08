@@ -417,6 +417,7 @@ String? campaignEventLabel(StoryEvent event) {
   // спор о ночном рейсе: решает игрок, ядро возражает, итог приносят люди
   if (event.id == 'core_proposal_nightRoute') return 'ЯДРО ВОЗРАЖАЕТ';
   if (event.id.startsWith('core_dispute_')) return 'ВАШЕ РЕШЕНИЕ';
+  if (event.id.startsWith('core_forecast_')) return 'ПРОГНОЗ ЯДРА';
   if (event.id.startsWith('core_result_')) return 'ИТОГ РЕШЕНИЯ';
   if (event.id == 'core_check_nightRoute') return 'ВЕДОМОСТЬ';
   if (event.id.startsWith('core_proposal_')) return 'ПРЕДЛОЖЕНИЕ ЯДРА';

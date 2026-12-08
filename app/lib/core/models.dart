@@ -814,6 +814,64 @@ class CoreProposal {
       );
 }
 
+/// Позиция игрока по прогнозу ядра: не ответил, согласен, спорит.
+enum ForecastStance { none, agree, dispute }
+
+/// Прогноз ждёт следующей новости, сбылся, не сбылся или не проверен
+/// (новостей долго не было).
+enum ForecastStatus { open, right, wrong, expired }
+
+/// Прогноз ядра без ставок по свежей новости (см. `sim/news_forecasts.dart`):
+/// следующая вышедшая новость показывает, кто прав.
+class NewsForecast {
+  /// Тема прогноза (id из `forecastTopics`).
+  final String topic;
+  final int tick;
+
+  /// Новость, по которой ядро сделало прогноз.
+  final String newsId;
+  final String headline;
+  ForecastStance stance;
+  ForecastStatus status;
+  int resolvedTick;
+
+  /// Новость, которая проверила прогноз.
+  String resolvedNewsId;
+
+  NewsForecast({
+    required this.topic,
+    required this.tick,
+    required this.newsId,
+    required this.headline,
+    this.stance = ForecastStance.none,
+    this.status = ForecastStatus.open,
+    this.resolvedTick = 0,
+    this.resolvedNewsId = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'topic': topic,
+        'tick': tick,
+        'newsId': newsId,
+        'headline': headline,
+        'stance': stance.name,
+        'status': status.name,
+        if (resolvedTick > 0) 'resolvedTick': resolvedTick,
+        if (resolvedNewsId.isNotEmpty) 'resolvedNewsId': resolvedNewsId,
+      };
+
+  factory NewsForecast.fromJson(Map<String, dynamic> j) => NewsForecast(
+        topic: _s(j['topic']),
+        tick: _i(j['tick']),
+        newsId: _s(j['newsId']),
+        headline: _s(j['headline']),
+        stance: _enum(ForecastStance.values, j['stance'], ForecastStance.none),
+        status: _enum(ForecastStatus.values, j['status'], ForecastStatus.open),
+        resolvedTick: _i(j['resolvedTick']),
+        resolvedNewsId: _s(j['resolvedNewsId']),
+      );
+}
+
 // ---------------------------------------------------------------------------
 // Мир: регионы, соперники, глобальные переменные
 // ---------------------------------------------------------------------------
@@ -1573,6 +1631,9 @@ class WorldState {
   final List<CoreMemory> memories;
   final List<CoreProposal> proposals;
 
+  /// Прогнозы ядра по новостям (см. `sim/news_forecasts.dart`).
+  final List<NewsForecast> forecasts;
+
   static const saveVersion = 2;
 
   WorldState({
@@ -1662,10 +1723,12 @@ class WorldState {
     List<CityRoute>? routes,
     List<CoreMemory>? memories,
     List<CoreProposal>? proposals,
+    List<NewsForecast>? forecasts,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
         memories = memories ?? [],
         proposals = proposals ?? [],
+        forecasts = forecasts ?? [],
         promises = promises ?? {},
         projectStages = projectStages ?? {},
         contacts = contacts ?? [],
@@ -1841,6 +1904,7 @@ class WorldState {
         if (routes.isNotEmpty) 'routes': routes.map((r) => r.toJson()).toList(),
         if (memories.isNotEmpty) 'memories': memories.map((m) => m.toJson()).toList(),
         if (proposals.isNotEmpty) 'proposals': proposals.map((p) => p.toJson()).toList(),
+        if (forecasts.isNotEmpty) 'forecasts': forecasts.map((f) => f.toJson()).toList(),
       };
 
   factory WorldState.fromJson(Map<String, dynamic> j) {
@@ -1985,6 +2049,10 @@ class WorldState {
       proposals: list('proposals')
           .map(CoreProposal.fromJson)
           .where((p) => p.kind.isNotEmpty)
+          .toList(),
+      forecasts: list('forecasts')
+          .map(NewsForecast.fromJson)
+          .where((f) => f.topic.isNotEmpty)
           .toList(),
     );
   }

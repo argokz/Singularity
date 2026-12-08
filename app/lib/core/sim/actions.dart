@@ -18,6 +18,7 @@ import 'core_proposals.dart';
 import 'deadline_cards.dart';
 import '../content/modules.dart';
 import 'missions.dart';
+import 'news_forecasts.dart';
 import 'partners.dart';
 import 'world_tick.dart';
 import '../content/protocols.dart';
@@ -432,6 +433,8 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordDeadlineDecision(w, event, choice);
   // предложения ядра: согласие, проверка или отмена под ответственность
   recordCoreProposalDecision(w, event, choice);
+  // прогноз ядра по новости: согласие или спор
+  recordForecastDecision(w, event, choice, timedOut: timedOut);
   // личные линии «Связей» и «Старый знакомый»
   recordContactArcDecision(w, event, choice);
   recordDefectorDecision(w, event, choice);
@@ -487,6 +490,8 @@ bool applyNews(WorldState w, NewsItem n) {
     w.newsNotes[n.id] = note;
     w.addLog('   → $note', LogKind.news);
   }
+  // прогноз ядра: эта новость проверяет старый и может навести на новый
+  forecastOnNews(w, n);
   return true;
 }
 
@@ -568,6 +573,7 @@ void queueNews(WorldState w, List<NewsItem> items) {
 /// Раз в 5–8 игровых дней выходит одна новость. Отдельный ГСЧ: очередь
 /// новостей зависит от сети и не должна менять судьбу мира.
 void releaseDueNews(WorldState w) {
+  expireStaleForecast(w);
   if (w.newsQueue.isEmpty || w.tick < w.nextNewsTick || !w.isAlive) return;
   final n = w.newsQueue.removeAt(0);
   applyNews(w, n);

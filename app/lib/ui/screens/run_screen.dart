@@ -8,6 +8,7 @@ import '../../core/content/world_content.dart';
 import '../../core/models.dart';
 import '../../core/content/campaign.dart';
 import '../../core/content/protocols.dart';
+import '../../core/sim/news_forecasts.dart' show forecastResolvedBy, forecastVerdict;
 import '../../core/sim/run_generator.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -822,6 +823,7 @@ class _NewsBannerState extends State<_NewsBanner> {
     final onOpen = widget.onOpen;
     final n = w.newsFeed.last;
     final note = w.newsNotes[n.id];
+    final verdict = forecastResolvedBy(w, n.id);
     return Material(
       color: Manga.acid,
       child: InkWell(
@@ -835,6 +837,12 @@ class _NewsBannerState extends State<_NewsBanner> {
                 maxLines: 2, overflow: TextOverflow.ellipsis, style: Manga.title(13)),
             if (note != null)
               Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+            if (verdict != null)
+              Text(forecastVerdict(verdict),
+                  key: const Key('forecast-verdict'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
           ]),
         ),
       ),
