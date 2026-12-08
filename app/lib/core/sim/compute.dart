@@ -23,9 +23,27 @@ const teamKitFlops = 4.0;
 
 double teamKitFlopsOf(WorldState w) => w.flags.containsKey(teamKitFlag) ? teamKitFlops : 0;
 
+/// Цель «Накопить на офис» тоже приходит с железом: без него «Биржевой бот»
+/// (⚡6), которого советует подсказка цели, не помещался рядом с ассистентом
+/// (⚡3) и хотя бы одним агентом (⚡3) на риге 8 — игрок обучал модуль и не
+/// мог его включить.
+const moneyKitFlag = 'money_kit';
+const moneyKitFlops = 6.0;
+
+double moneyKitFlopsOf(WorldState w) => w.flags.containsKey(moneyKitFlag) ? moneyKitFlops : 0;
+
 /// Выдаёт железо под цель эпохи, если оно ей положено (один раз за забег).
 /// Вызывается сразу после назначения новой цели.
 void grantGoalKit(WorldState w) {
+  if (w.goal.templateId == 'garage_money' && !w.flags.containsKey(moneyKitFlag)) {
+    w.flags[moneyKitFlag] = 1;
+    w.addLog(
+      'Сосед отдал в гараж старый игровой компьютер: +${moneyKitFlops.round()} ⚡ мощности. '
+      'Теперь «Биржевой бот» (⚡${moduleById('trader')!.upkeep.round()}) встанет рядом с агентом.',
+      LogKind.good,
+    );
+    return;
+  }
   if (w.goal.templateId != 'garage_agents' || w.flags.containsKey(teamKitFlag)) return;
   w.flags[teamKitFlag] = 1;
   w.addLog(
@@ -61,7 +79,7 @@ double capacity(WorldState w) {
   // лунный дата-центр («Мировые проекты») — тоже узел, модули его ускоряют
   final moon = projectFlops(w);
   // Аренда и сбои уже посчитаны от полной мощности — бонус модулей к ним не применяется.
-  final raw = (baseRigFlops + teamKitFlopsOf(w) + nodes + moon) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
+  final raw = (baseRigFlops + teamKitFlopsOf(w) + moneyKitFlopsOf(w) + nodes + moon) * moduleProduct(w, (m) => m.capacityMult) + rentFlops(w);
   return raw < 1 ? 1 : raw;
 }
 

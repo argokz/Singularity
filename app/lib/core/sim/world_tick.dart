@@ -14,6 +14,7 @@ import '../rng.dart';
 import 'actions.dart' show releaseDueNews;
 import 'balance.dart';
 import 'compute.dart';
+import 'era_pressure.dart';
 import 'contracts.dart';
 import 'flagship.dart';
 import 'megaprojects.dart';
@@ -198,7 +199,8 @@ void _trace(WorldState w) {
     // закрытый цензурой регион отрезан: трафика меньше — и следа тоже
     if (r.closed) gain *= 0.7;
     if (hasMod(w, 'regulator_holiday')) gain *= 0.8;
-    gain *= p.suspicionGain * lowMask * gainMult * protocolTraceGainMult(w) * seasonTraceGainMult(w);
+    gain *= p.suspicionGain * lowMask * gainMult * protocolTraceGainMult(w) * seasonTraceGainMult(w) *
+        coalitionTraceMult(w, r);
     final decay = (p.suspicionDecay * (1 + w.core[CoreStat.stealth] / 100) * 0.35 +
             r.trace * 0.012) *
         (0.7 + w.res.mask / 250) *
@@ -241,9 +243,11 @@ void _rubilnik(WorldState w) {
   final a = w.alarm;
   final before = w.rubilnik;
   // обычно с тревоги 60; «Автономный рой» пугает мир раньше
-  final from = rubilnikFrom(w) - protocolRubilnikShift(w);
+  // коалиция надзора («Корпорация» и дальше) — раньше при слабой 🛡
+  final from = rubilnikFrom(w) - protocolRubilnikShift(w) - coalitionRubilnikEarlier(w);
   if (a >= from) {
-    w.rubilnik += math.min(2.0, (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w));
+    w.rubilnik += math.min(2.0 * coalitionRubilnikMult(w),
+        (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w) * coalitionRubilnikMult(w));
   } else if (a < 40) {
     w.rubilnik -= 1.0;
   } else {
@@ -618,6 +622,7 @@ void _checkGoal(WorldState w, Rng rng) {
       w.addLog('Открыта «Витрина приложений»: выберите флагманский продукт на вкладке «Ядро».',
           LogKind.good);
     }
+    if (next == Era.corporation) w.addLog(coalitionLog, LogKind.bad);
     if (next == projectsEra) {
       w.addLog('Человечество предлагает ИИ мировые проекты вместо контрактов: смотрите в «Ленте».',
           LogKind.good);

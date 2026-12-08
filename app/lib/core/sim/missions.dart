@@ -84,7 +84,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     final moneyBefore = w.res.money;
     switch (m.type) {
       case MissionType.infiltrate:
-        final gain = rng.range(3, 6) * power;
+        final gain = rng.range(3, 6) * power * homeTurfMult(w, region);
         final got = gainControl(region, gain, world: w);
         w.addLog('${a.name}: проникновение удалось. ${region.name} +${got.toStringAsFixed(0)}%.',
             LogKind.good);
@@ -157,7 +157,8 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     grantMissionXp(w, a);
     if (partner != null) grantMissionXp(w, partner);
   } else {
-    region.trace = clampD(region.trace + info.suspicionOnFail * susMult, 0, 100);
+    final home = homeTurfMult(w, region) > 1;
+    region.trace = clampD(region.trace + info.suspicionOnFail * susMult * (home ? homeTurfFailTrace : 1), 0, 100);
     if (glitch) {
       w.res.mask -= 2;
       w.addLog('${a.name}: модель сгаллюцинировала посреди операции.', LogKind.bad);
@@ -170,7 +171,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       w.addLog('${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')} без результата.',
           LogKind.bad);
     }
-    final captureChance = 0.12 + region.regulation / 500;
+    final captureChance = (0.12 + region.regulation / 500) * (home ? homeTurfFailTrace : 1);
     if (rng.chance(captureChance)) {
       a.status = AgentStatus.captured;
       openRescue(w, a, region);
@@ -184,6 +185,15 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
   }
   w.res.normalize();
 }
+
+/// «Свои сети»: в «Гараже» задания в домашнем регионе мягче — там у ядра
+/// знакомые провайдеры и первые пользователи. Проникновение даёт больше,
+/// а провал оставляет вдвое меньше следа и вдвое реже кончается поимкой.
+const homeTurfGain = 1.5;
+const homeTurfFailTrace = 0.5;
+
+double homeTurfMult(WorldState w, Region region) =>
+    w.era == Era.garage && region.id == w.regions.first.id ? homeTurfGain : 1.0;
 
 /// Увеличивает контроль игрока в регионе: сначала за счёт свободной доли,
 /// потом отнимая у соперников. Возвращает фактический прирост.

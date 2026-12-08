@@ -389,7 +389,7 @@ final goalTemplates = <GoalTemplate>[
   GoalTemplate(
     id: 'garage_money',
     era: Era.garage,
-    baseTicks: 24,
+    baseTicks: 28,
     describe: (w, p) => 'Накопить 💰 700 на первый офис',
     progress: (w, p) => _ratio(w.res.money, 700),
     detail: (w, p) => '💰 ${w.res.money.round()} / 700',
@@ -405,7 +405,7 @@ final goalTemplates = <GoalTemplate>[
   GoalTemplate(
     id: 'garage_home',
     era: Era.garage,
-    baseTicks: 26,
+    baseTicks: 30,
     chooseParam: _homeRegion,
     describe: (w, p) => 'Захватить 20% региона «${_regionName(w, p)}»',
     progress: (w, p) => _ratio(w.region(p)?.control ?? 0, 20),

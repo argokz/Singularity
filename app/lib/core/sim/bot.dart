@@ -190,6 +190,18 @@ double personaBias(BotPersona persona, Choice c, WorldState w) {
   return s + (signal[habit]! - rival) * botPersonaWeight;
 }
 
+/// Модуль, который бот включает первым при цели «накопить».
+const botMoneyModule = 'trader';
+
+/// Цели главы «доля в конкретном регионе».
+const _regionGoals = {'garage_home', 'startup_region'};
+
+/// Прибавка ценности проникновения в регион из такой цели.
+const botRegionGoalBonus = 1.0;
+
+/// На сколько пунктов 👁 больше бот терпит в регионе из цели главы.
+const botGoalRegionTraceSlack = 20.0;
+
 /// Насколько сильно персона держится своего стиля (против выгоды и следа).
 const botPersonaWeight = 20.0;
 
@@ -432,6 +444,11 @@ class BalanceBot {
     if (w.researching == null) {
       final available = neuralModules.where((m) => learnBlocker(w, m) == null).toList()
         ..sort((a, b) => a.dataCost.compareTo(b.dataCost));
+      // цель «накопить» — сначала «Биржевой бот», как советует подсказка цели
+      if (goal == 'garage_money') {
+        final trader = available.where((m) => m.id == botMoneyModule).toList();
+        if (trader.isNotEmpty) available.insert(0, available.removeAt(available.indexOf(trader.first)));
+      }
       if (available.isNotEmpty &&
           (botModuleGoals.contains(goal) ||
               _spareData(w) > available.first.dataCost * 1.3)) {
@@ -490,7 +507,9 @@ class BalanceBot {
     _rescue(w);
     for (final a in w.agents.where((a) => a.isIdle).toList()) {
       if (!a.isIdle) continue; // уже ушёл напарником
-      if (a.loyalty < 35 && w.res.money > agentTrainingCost(w, a) + reserve) {
+      // копим на офис — обучение агента ждёт, как и найм
+      final trainReserve = goal == 'garage_money' ? hireReserve : reserve;
+      if (a.loyalty < 35 && w.res.money > agentTrainingCost(w, a) + trainReserve) {
         trainAgent(w, a.id);
         continue;
       }
@@ -506,8 +525,10 @@ class BalanceBot {
       var bestValue = double.negativeInfinity;
       for (final t in types) {
         for (final r in w.regions) {
-          // аккуратный игрок не лезет туда, где вот-вот закроют границы
-          if (r.trace > 40 + 15 * (1 - skill)) continue;
+          // аккуратный игрок не лезет туда, где вот-вот закроют границы;
+          // ради региона из цели главы рискует сильнее — цель видна на экране
+          final goalRegion = w.goal.param == r.id;
+          if (r.trace > 40 + 15 * (1 - skill) + (goalRegion ? botGoalRegionTraceSlack : 0)) continue;
           final chance = missionChance(w, a, t, r);
           var value = chance;
           if (t == MissionType.infiltrate) {
@@ -538,6 +559,11 @@ class BalanceBot {
     var v = 0.0;
     if (w.goal.param == r.id) v += 0.4;
     final goal = w.goal.templateId;
+    // цель главы — доля в этом регионе: проникновение туда важнее размера
+    // чужих регионов (игрок видит цель на экране и идёт за ней)
+    if (t == MissionType.infiltrate && w.goal.param == r.id && _regionGoals.contains(goal)) {
+      v += botRegionGoalBonus;
+    }
     if (goal == 'corp_three' && r.control >= 15 && r.control < 35) v += 0.5;
     final c = w.contract;
     if (c != null && c.kind == ContractKind.foothold && c.regionId == r.id &&
@@ -828,6 +854,23 @@ class BalanceBot {
         });
       if (active.isNotEmpty) toggleModule(w, active.first.id);
       return;
+    }
+    // цель «накопить»: обученный «Биржевой бот» важнее прочих модулей —
+    // освобождаем под него ⚡
+    if (w.goal.templateId == 'garage_money' &&
+        w.research.contains(botMoneyModule) &&
+        !w.activeModules.contains(botMoneyModule)) {
+      final trader = moduleById(botMoneyModule)!;
+      final need = trader.upkeep * moduleProduct(w, (x) => x.upkeepMult);
+      if (need >= headroom(w) - 2) {
+        final other = activeModulesOf(w)
+            .where((m) => m.id != starterModule && m.id != botMoneyModule)
+            .toList();
+        if (other.isNotEmpty) {
+          toggleModule(w, other.first.id);
+          return;
+        }
+      }
     }
     final free = headroom(w);
     final candidates = w.research

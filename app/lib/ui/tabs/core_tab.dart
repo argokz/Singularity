@@ -388,7 +388,8 @@ class _ComputePanel extends StatelessWidget {
           Text(
             'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())}${phoneFlopsMult(w) != 1 ? '×${compact(phoneFlopsMult(w))}' : ''} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
             '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}'
-            '${teamKitFlopsOf(w) > 0 ? ' · ноутбуки команды ${teamKitFlopsOf(w).round()}' : ''}',
+            '${teamKitFlopsOf(w) > 0 ? ' · ноутбуки команды ${teamKitFlopsOf(w).round()}' : ''}'
+            '${moneyKitFlopsOf(w) > 0 ? ' · компьютер соседа ${moneyKitFlopsOf(w).round()}' : ''}',
             style: const TextStyle(fontSize: 12),
           ),
           for (final r in w.rent.where((r) => r.untilTick >= w.tick))
@@ -571,7 +572,8 @@ class _FirstShift extends StatelessWidget {
         'Откройте «Агенты» и соберите команду. Каждый агент занимает ⚡${agentFlopsAt(1).round()} мощности — '
             'друзья уже принесли ноутбуки, на троих хватит.',
       'garage_home' =>
-        'Создайте агента и отправьте на задание в домашний регион с «Карты».',
+        'Наймите хакера и отправьте на «Проникновение» в домашний регион с «Карты». '
+            'Там свои сети: доля растёт быстрее, а провал оставляет вдвое меньше следа.',
       _ => 'Попробуйте тренировку ядра. Каждая характеристика помогает в своих заданиях.',
     };
     return MangaPanel(
