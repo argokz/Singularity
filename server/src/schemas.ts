@@ -1,5 +1,6 @@
 // Схемы запросов клиента и структурированных ответов Claude.
 import { z } from "zod";
+import { PLOT_IDS, type Plot } from "./similarity.js";
 
 // ---------------------------------------------------------------------------
 // Общие перечисления (совпадают с enum в app/lib/core/models.dart)
@@ -336,6 +337,8 @@ export const EventOutput = z.strictObject({
   ),
   default_choice: z.number().int(),
   fingerprint: z.string(),
+  /** Сюжетный шаблон (similarity.ts PLOTS): сервер кладёт его в отпечаток и не даёт повторить скоро. */
+  plot: z.enum(PLOT_IDS as [Plot, ...Plot[]]).optional(),
   /** Необязательная реплика самого ядра под карточкой (сервер чистит и режет до 120). */
   ai_comment: z.string().optional(),
 });

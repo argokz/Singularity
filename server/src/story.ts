@@ -30,6 +30,7 @@ import {
   wrongGenderPast,
 } from "./grammar.js";
 import { cleanForPrompt, findBanned, normalizeText, sanitizeName } from "./safety.js";
+import { findRepeat, plotRepeatReason, recentPlots, repeatRetryReason, withPlot } from "./similarity.js";
 
 export { wrongGenderPast } from "./grammar.js";
 export type { StoryLog } from "./proofread.js";
@@ -398,6 +399,16 @@ export function cleanAiComment(raw: unknown): string {
   return t;
 }
 
+/**
+ * Проверять ли повтор по смыслу: сцены личных линий «Связей», предложения
+ * ядра и вопросы кампании повторяют героя и тему намеренно.
+ */
+function checksRepeats(req: EventRequest): boolean {
+  if (req.kind_hint === "campaign") return false;
+  const f = req.focus as Record<string, unknown>;
+  return !("arc_scene" in f) && !("proposal" in f);
+}
+
 export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise<ClaudeResult<EventCard>> {
   const twist = deps.random() < TWIST_PROBABILITY;
   const payload = {
@@ -417,6 +428,7 @@ export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise
     story_so_far: req.story_so_far,
     recent_speakers: req.recent_speakers,
     recent_titles: req.recent_titles,
+    recent_plots: recentPlots(req.fingerprints),
     cast: req.cast,
     cast_names: req.cast_names,
     ai_habit: req.ai_habit,
@@ -458,6 +470,28 @@ export async function generateEvent(deps: StoryDeps, req: EventRequest): Promise
         "gender_retry",
       );
       if (usable) res = again;
+    }
+  }
+  // Повтор по смыслу: тема похожа на недавнюю — одна попытка с подсказкой.
+  // Повтор сюжетного шаблона или темы — одна попытка с подсказкой.
+  if (checksRepeats(req)) {
+    const recent = [...req.fingerprints, ...req.recent_titles];
+    const repeatOf = (d: EventOutput): string | null => {
+      const plot = plotRepeatReason(d.plot, req.fingerprints);
+      if (plot) return plot;
+      const rep = findRepeat(d, recent);
+      return rep ? repeatRetryReason(rep) : null;
+    };
+    const reason = repeatOf(res.data);
+    if (reason && !hasTime(deps, MIN_RETRY_MS)) {
+      deps.log?.info({ kind: "event", reason }, "repeat_retry_skipped_deadline");
+    } else if (reason) {
+      const again = await ask(reason);
+      const usable = again.ok && !castProblem(again.data, req);
+      const still = usable ? repeatOf(again.data) : null;
+      deps.log?.info({ kind: "event", reason, retry_ok: usable, still }, "repeat_retry");
+      // вторая попытка лучше, только если она уже не повтор
+      if (usable && !still) res = again;
     }
   }
   const card = finishEvent(res.data, req, twist, res);
@@ -522,7 +556,7 @@ export function finishEvent(
   const text = clip(out.text, 600);
   if (!title || !text) return fail("invalid_output", "пустой текст");
 
-  const fingerprint = clip(normalizeFingerprint(out.fingerprint) || normalizeFingerprint(title), 80);
+  const fingerprint = clip(withPlot(normalizeFingerprint(out.fingerprint) || normalizeFingerprint(title), out.plot), 80);
   // сравниваем в одинаковой длине: присланные отпечатки могут быть длиннее 80
   const known = new Set(req.fingerprints.map((f) => clip(normalizeFingerprint(f), 80)));
   if (known.has(fingerprint)) return fail("duplicate", fingerprint);
