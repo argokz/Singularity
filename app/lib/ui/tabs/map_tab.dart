@@ -13,6 +13,7 @@ import '../../game/map_changes.dart';
 import '../../game/world_map.dart';
 import '../../main.dart';
 import '../manga.dart';
+import '../spread_layer.dart';
 import '../rival_sheet.dart';
 import 'agents_tab.dart';
 
@@ -144,6 +145,8 @@ class _MapTabState extends State<MapTab> {
                               ? GameWidget(game: _game!, autofocus: false)
                               : CustomPaint(painter: _StaticMap(world)),
                         ),
+                        // точки-смартфоны: где ядро уже живёт, рост вспыхивает
+                        SpreadLayer(world: world, animate: smooth),
                         for (final region in world.regions)
                           if (mapPins[region.id] case final pin?)
                             Positioned(

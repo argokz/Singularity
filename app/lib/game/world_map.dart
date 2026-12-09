@@ -294,6 +294,12 @@ final _australia = _shape([
   260,
 ]);
 
+/// Контур области в координатах [mapSize] (у «south» — с Австралией).
+List<Path> regionShapes(String id) => [
+      ?_land[id],
+      if (id == 'south') _australia,
+    ];
+
 Path _shape(List<double> coordinates) {
   final path = Path()..moveTo(coordinates[0], coordinates[1]);
   for (var i = 2; i < coordinates.length; i += 2) {
