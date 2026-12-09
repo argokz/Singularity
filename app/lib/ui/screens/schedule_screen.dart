@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/sim/schedule.dart';
 import '../../main.dart';
 import '../manga.dart';
 
-const _dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+List<String> get _dayNames => [tr('Пн', 'Mon'), tr('Вт', 'Tue'), tr('Ср', 'Wed'), tr('Чт', 'Thu'), tr('Пт', 'Fri'), tr('Сб', 'Sat'), tr('Вс', 'Sun')];
 
 String hhmm(int minute) =>
     '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
@@ -46,14 +47,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       appBar: AppBar(
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
-        title: Text('КОГДА ЖИВЁТ МИР', style: Manga.title(20, color: Manga.acid)),
+        title: Text(tr('КОГДА ЖИВЁТ МИР', 'WHEN THE WORLD LIVES'), style: Manga.title(20, color: Manga.acid)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Внутри этих окон мир идёт в реальном времени: события приходят уведомлениями, '
-            'дедлайны тикают. Вне окон мир замирает — можно спокойно спать, учиться и жить.',
+          Text(
+            tr('Внутри этих окон мир идёт в реальном времени: события приходят уведомлениями, дедлайны тикают. Вне окон мир замирает — можно спокойно спать, учиться и жить.', 'Inside these windows the world runs in real time: events arrive as notifications, deadlines tick. Outside them the world freezes — you can sleep, study and live in peace.'),
           ),
           const SizedBox(height: 16),
           for (var i = 0; i < _windows.length; i++) ...[
@@ -89,7 +89,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: MangaButton('с ${hhmm(_windows[i].startMinute)}',
+                        child: MangaButton(tr('с ${hhmm(_windows[i].startMinute)}', 'from ${hhmm(_windows[i].startMinute)}'),
                             color: Manga.paper, fontSize: 16, onPressed: () async {
                           final m = await _pickTime(_windows[i].startMinute);
                           if (m != null) {
@@ -104,7 +104,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: MangaButton('до ${hhmm(_windows[i].endMinute)}',
+                        child: MangaButton(tr('до ${hhmm(_windows[i].endMinute)}', 'until ${hhmm(_windows[i].endMinute)}'),
                             color: Manga.paper, fontSize: 16, onPressed: () async {
                           final m = await _pickTime(_windows[i].endMinute);
                           if (m != null) {
@@ -118,16 +118,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         }),
                       ),
                       IconButton(
-                        tooltip: 'Удалить окно',
+                        tooltip: tr('Удалить окно', 'Delete window'),
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => setState(() => _windows.removeAt(i)),
                       ),
                     ],
                   ),
                   if (!_windows[i].isValid)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 6),
-                      child: Text('Выберите дни, а конец должен быть позже начала.',
+                      child: Text(tr('Выберите дни, а конец должен быть позже начала.', 'Pick the days, and the end must be later than the start.'),
                           style: TextStyle(color: Manga.danger, fontWeight: FontWeight.w700)),
                     ),
                 ],
@@ -135,14 +135,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
             const SizedBox(height: 14),
           ],
-          MangaButton('+ ДОБАВИТЬ ОКНО',
+          MangaButton(tr('+ ДОБАВИТЬ ОКНО', '+ ADD WINDOW'),
               color: Manga.teal,
               expand: true,
               onPressed: () => setState(() => _windows.add(const PlayWindow(
                   weekdays: {6, 7}, startMinute: 11 * 60, endMinute: 13 * 60)))),
           const SizedBox(height: 24),
           MangaButton(
-            'СОХРАНИТЬ',
+            tr('СОХРАНИТЬ', 'SAVE'),
             expand: true,
             fontSize: 20,
             onPressed: valid

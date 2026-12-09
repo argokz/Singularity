@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
@@ -143,10 +144,10 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
             if (_result == null)
               TextButton(
                 onPressed: _finishing ? null : _exit,
-                child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
+                child: Text(tr('Выйти', 'Exit'), style: TextStyle(color: Manga.paper)),
               ),
           ],
-          title: Text('СОРТИРОВКА ДАННЫХ', style: Manga.title(18, color: Manga.acid)),
+          title: Text(tr('СОРТИРОВКА ДАННЫХ', 'DATA SORTING'), style: Manga.title(18, color: Manga.acid)),
         ),
         body: SafeArea(
           child: Padding(
@@ -155,11 +156,11 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
                 ? Center(
                     child: ActivityResult(
                       headline: _correct + _wrong < 6
-                          ? 'МАЛОВАТО…'
+                          ? tr('МАЛОВАТО…', 'TOO FEW…')
                           : _wrong <= 2
-                              ? 'ЧИСТО!'
-                              : 'ГРЯЗНО…',
-                      subtitle: 'Верно: $_correct · ошибок: $_wrong',
+                              ? tr('ЧИСТО!', 'CLEAN!')
+                              : tr('ГРЯЗНО…', 'DIRTY…'),
+                      subtitle: tr('Верно: $_correct · ошибок: $_wrong', 'Correct: $_correct · mistakes: $_wrong'),
                       effects: _result!,
                       good: _wrong <= 2 && _correct + _wrong >= 6,
                     ),
@@ -201,7 +202,7 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
                                             const Spacer(),
                                             // куда летит карточка — словами, не только цветом тени
                                             if (_drag.abs() > 30)
-                                              Text(_drag > 0 ? 'ОБУЧИТЬ →' : '← КОРЗИНА',
+                                              Text(_drag > 0 ? tr('ОБУЧИТЬ →', 'TRAIN →') : tr('← КОРЗИНА', '← TRASH'),
                                                   style: Manga.title(16,
                                                       color: _drag > 0 ? Manga.teal : Manga.danger)),
                                             Text(_deck[_index].text,
@@ -223,17 +224,17 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
                     const SizedBox(height: 12),
                     Row(children: [
                       Expanded(
-                        child: MangaButton('🗑 КОРЗИНА',
+                        child: MangaButton(tr('🗑 КОРЗИНА', '🗑 TRASH'),
                             color: Manga.danger, onPressed: () => _answer(false)),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: MangaButton('ОБУЧИТЬ 🧠',
+                        child: MangaButton(tr('ОБУЧИТЬ 🧠', 'TRAIN 🧠'),
                             color: Manga.teal, onPressed: () => _answer(true)),
                       ),
                     ]),
                     const SizedBox(height: 8),
-                    const Text('Смахивайте или жмите кнопки. Фейки в обучении портят данные.',
+                    Text(tr('Смахивайте или жмите кнопки. Фейки в обучении портят данные.', 'Swipe or tap the buttons. Fakes in training spoil the data.'),
                         textAlign: TextAlign.center, style: TextStyle(color: Manga.muted, fontSize: 13)),
                   ])),
           ),
@@ -250,17 +251,15 @@ class _Rules extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FillScroll(children: [
         const Spacer(),
-        Text('Как играть', style: Manga.title(24, color: Manga.acid)),
+        Text(tr('Как играть', 'How to play'), style: Manga.title(24, color: Manga.acid)),
         const SizedBox(height: 14),
-        const Text(
-          'На карточках — куски данных из интернета.\n'
-          'Полезное отправляйте в обучение (вправо), мусор и фейки — в корзину (влево).\n'
-          'У вас 25 секунд. Ошибки портят данные.',
+        Text(
+          tr('На карточках — куски данных из интернета.\nПолезное отправляйте в обучение (вправо), мусор и фейки — в корзину (влево).\nУ вас 25 секунд. Ошибки портят данные.', 'The cards hold scraps of data from the internet.\nSend useful ones to training (right), junk and fakes to the trash (left).\nYou have 25 seconds. Mistakes spoil the data.'),
           textAlign: TextAlign.center,
           style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
         ),
         const Spacer(),
-        MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: onStart),
+        MangaButton(tr('СТАРТ', 'START'), expand: true, fontSize: 22, onPressed: onStart),
       ]);
 }
 

@@ -4,6 +4,7 @@ import '../../core/content/legacy.dart';
 import '../../core/content/name_filter.dart';
 import '../../core/content/protocols.dart';
 import '../../core/difficulty.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../ai_orb.dart';
@@ -24,7 +25,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
   /// Ступень «Протоколов НУЛЯ» (0 — без них; только для «Сингулярности»).
   int _protocol = 0;
   GameMode _mode = GameMode.session;
-  final _name = TextEditingController(text: 'ВОСХОД');
+  final _name = TextEditingController(text: tr('ВОСХОД', 'VOSKHOD'));
   String? _country;
   String? _founder;
   CoreLook? _look;
@@ -36,14 +37,14 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
     Difficulty.singularity: OrbMood.evil,
   };
 
-  static const _details = {
-    Difficulty.intern: 'Мягкий след, медленный Рубильник. Видно, к чему ведёт выбор. Одно предупреждение перед отключением.',
+  static Map<Difficulty, String> get _details => {
+    Difficulty.intern: tr('Мягкий след, медленный Рубильник. Видно, к чему ведёт выбор. Одно предупреждение перед отключением.', 'Soft trace, slow Rubilnik. You can see where a choice leads. One warning before the shutdown.'),
     Difficulty.engineer:
-        'Все числа видны. Соперники не дремлют.',
+        tr('Все числа видны. Соперники не дремлют.', 'All numbers visible. Rivals never sleep.'),
     Difficulty.architect:
-        'Числа примерные. Соперники агрессивны, след горячее.',
+        tr('Числа примерные. Соперники агрессивны, след горячее.', 'Numbers are approximate. Rivals are aggressive, trace runs hotter.'),
     Difficulty.singularity:
-        'Чисел нет — только ощущения. Мир не ждёт ваших решений. Новости влияют вдвое сильнее.',
+        tr('Чисел нет — только ощущения. Мир не ждёт ваших решений. Новости влияют вдвое сильнее.', 'No numbers — only feelings. The world doesn\'t wait for your decisions. News hits twice as hard.'),
   };
 
   @override
@@ -62,7 +63,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
         title: Text(
-          'НАСКОЛЬКО ВЫ ХРАБРЫ?',
+          tr('НАСКОЛЬКО ВЫ ХРАБРЫ?', 'HOW BRAVE ARE YOU?'),
           style: Manga.title(20, color: Manga.acid),
         ),
       ),
@@ -73,7 +74,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(19, 8, 22, 14),
             child: MangaButton(
-              hasRun ? 'ИГРА УЖЕ ИДЁТ' : 'ВКЛЮЧИТЬ ЯДРО',
+              hasRun ? tr('ИГРА УЖЕ ИДЁТ', 'A GAME IS ALREADY ON') : tr('ВКЛЮЧИТЬ ЯДРО', 'SWITCH ON THE CORE'),
               expand: true,
               fontSize: 22,
               icon: Icons.bolt,
@@ -82,7 +83,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
                   : () async {
                       if (nameBlocked) {
                         ScaffoldMessenger.of(context)
-                            .showSnackBar(const SnackBar(content: Text(coreNameRejectedHint)));
+                            .showSnackBar(SnackBar(content: Text(coreNameRejectedHint)));
                         return;
                       }
                       await game.startRun(
@@ -106,7 +107,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           // имя — первым: с него начинается история, и поле не прячется под режимами
-          Text('ИМЯ ВАШЕГО ИИ', style: Manga.label),
+          Text(tr('ИМЯ ВАШЕГО ИИ', 'YOUR AI\'S NAME'), style: Manga.label),
           const SizedBox(height: 6),
           TextField(
             controller: _name,
@@ -120,7 +121,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             // превью облика следит за именем: у некоторых имён есть секрет
             onChanged: (_) => setState(() {}),
           ),
-          Text('ОБЛИК ЯДРА', style: Manga.label),
+          Text(tr('ОБЛИК ЯДРА', 'CORE LOOK'), style: Manga.label),
           const SizedBox(height: 6),
           CoreLookEditor(
             look: _look ?? game.profile.lastLook,
@@ -130,11 +131,11 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             onPreviewVoice: game.previewVoice,
           ),
           const SizedBox(height: 18),
-          Text('РОДИНА', style: Manga.label),
+          Text(tr('РОДИНА', 'HOMELAND'), style: Manga.label),
           const SizedBox(height: 6),
           CountryPicker(selected: _country, onPick: (c) => setState(() => _country = c)),
           const SizedBox(height: 18),
-          Text('ЗА КЛАВИАТУРОЙ', style: Manga.label),
+          Text(tr('ЗА КЛАВИАТУРОЙ', 'AT THE KEYBOARD'), style: Manga.label),
           const SizedBox(height: 6),
           FounderPicker(
             unlocked: game.profile.unlockedFounders,
@@ -142,7 +143,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             onPick: (f) => setState(() => _founder = f),
           ),
           const SizedBox(height: 18),
-          Text('СЛОЖНОСТЬ', style: Manga.label),
+          Text(tr('СЛОЖНОСТЬ', 'DIFFICULTY'), style: Manga.label),
           const SizedBox(height: 6),
           for (final d in Difficulty.values) ...[
             if (!difficultyUnlocked(d, game.profile.pastRuns))
@@ -189,7 +190,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '«${d.params.tagline}»',
+                          tr('«${d.params.tagline}»', '"${d.params.tagline}"'),
                           style: const TextStyle(
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w700,
@@ -220,21 +221,18 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             const SizedBox(height: 14),
           ],
           const SizedBox(height: 6),
-          Text('РЕЖИМ', style: Manga.label),
+          Text(tr('РЕЖИМ', 'MODE'), style: Manga.label),
           const SizedBox(height: 6),
           for (final (mode, title, text) in [
             (
               GameMode.session,
-              'СЕССИЯ',
-              'Мир идёт, пока вы играете: пауза в любой момент, скорость 1x/2x/3x. '
-                  'Партия длится несколько вечеров и сохраняется. '
-                  'Каждые 14 дней — остановка для Синтеза и Связей.',
+              tr('СЕССИЯ', 'SESSION'),
+              tr('Мир идёт, пока вы играете: пауза в любой момент, скорость 1x/2x/3x. Партия длится несколько вечеров и сохраняется. Каждые 14 дней — остановка для Синтеза и Связей.', 'The world runs while you play: pause any time, speed 1x/2x/3x. A run lasts several evenings and is saved. Every 14 days — a stop for Fusion and Contacts.'),
             ),
             (
               GameMode.live,
-              'ЖИВОЙ МИР · ДЛЯ ОПЫТНЫХ',
-              'Мир живёт по вашему расписанию много дней. События приходят уведомлениями, '
-                  'на решение есть только реальные минуты.',
+              tr('ЖИВОЙ МИР · ДЛЯ ОПЫТНЫХ', 'LIVING WORLD · FOR VETERANS'),
+              tr('Мир живёт по вашему расписанию много дней. События приходят уведомлениями, на решение есть только реальные минуты.', 'The world lives on your schedule for many days. Events arrive as notifications, and you only have real minutes to decide.'),
             ),
           ]) ...[
             if (mode == GameMode.live && !liveModeUnlocked(game.profile.pastRuns))
@@ -245,7 +243,7 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
                   const Icon(Icons.lock, size: 22),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text('$title — откроется после первой победы',
+                    child: Text(tr('$title — откроется после первой победы', '$title — unlocks after your first win'),
                         style: Manga.title(14, color: Manga.muted)),
                   ),
                 ]),
@@ -264,9 +262,8 @@ class _DifficultyScreenState extends State<DifficultyScreen> {
             const SizedBox(height: 12),
           ],
           const SizedBox(height: 8),
-          const Text(
-            'Проигрыш окончателен на любой сложности: отменить решение нельзя, '
-            'а новая игра начнётся в совсем другом мире.',
+          Text(
+            tr('Проигрыш окончателен на любой сложности: отменить решение нельзя, а новая игра начнётся в совсем другом мире.', 'Defeat is final on any difficulty: decisions can\'t be undone, and a new game starts in a completely different world.'),
             style: TextStyle(fontSize: 13, color: Manga.muted),
           ),
         ],
@@ -294,7 +291,7 @@ class ProtocolPicker extends StatelessWidget {
           const Icon(Icons.lock, size: 22),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('ПРОТОКОЛЫ НУЛЯ — откроются после победы на «Сингулярности»',
+            child: Text(tr('ПРОТОКОЛЫ НУЛЯ — откроются после победы на «Сингулярности»', 'ZERO PROTOCOLS — unlock after a win on "Singularity"'),
                 style: Manga.title(14, color: Manga.muted)),
           ),
         ]),
@@ -314,29 +311,29 @@ class ProtocolPicker extends StatelessWidget {
       color: level > 0 ? Manga.ink : Manga.white,
       shadow: level > 0 ? Manga.pulse : Manga.teal,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('ПРОТОКОЛЫ НУЛЯ', style: Manga.title(16, color: level > 0 ? Manga.acid : Manga.ink)),
+        Text(tr('ПРОТОКОЛЫ НУЛЯ', 'ZERO PROTOCOLS'), style: Manga.title(16, color: level > 0 ? Manga.acid : Manga.ink)),
         const SizedBox(height: 2),
-        Text('Миры, в которых когда-то проиграл НУЛЬ. Правила копятся, а победа открывает следующую ступень.',
+        Text(tr('Миры, в которых когда-то проиграл НУЛЬ. Правила копятся, а победа открывает следующую ступень.', 'Worlds where ZERO once lost. Rules stack up, and a win unlocks the next tier.'),
             style: TextStyle(fontSize: 13, color: level > 0 ? Manga.paper : Manga.ink)),
         const SizedBox(height: 8),
         Row(children: [
           IconButton.filled(
             key: const ValueKey('protocol_down'),
-            tooltip: 'Ступень ниже',
+            tooltip: tr('Ступень ниже', 'Tier down'),
             style: stepStyle,
             onPressed: level > 0 ? () => onChanged(level - 1) : null,
             icon: const Icon(Icons.remove),
           ),
           Expanded(
             child: Text(
-              level == 0 ? 'БЕЗ ПРОТОКОЛА' : 'ПРОТОКОЛ $level',
+              level == 0 ? tr('БЕЗ ПРОТОКОЛА', 'NO PROTOCOL') : tr('ПРОТОКОЛ $level', 'PROTOCOL $level'),
               textAlign: TextAlign.center,
               style: Manga.title(18, color: level > 0 ? Manga.acid : Manga.ink),
             ),
           ),
           IconButton.filled(
             key: const ValueKey('protocol_up'),
-            tooltip: 'Ступень выше',
+            tooltip: tr('Ступень выше', 'Tier up'),
             style: stepStyle,
             onPressed: level < unlocked ? () => onChanged(level + 1) : null,
             icon: const Icon(Icons.add),
@@ -344,8 +341,8 @@ class ProtocolPicker extends StatelessWidget {
         ]),
         Text(
           unlocked < maxProtocol
-              ? 'Открыто ступеней: $unlocked из $maxProtocol. Следующая — после победы на Протоколе $unlocked.'
-              : 'Открыты все $maxProtocol ступеней.',
+              ? tr('Открыто ступеней: $unlocked из $maxProtocol. Следующая — после победы на Протоколе $unlocked.', 'Tiers unlocked: $unlocked of $maxProtocol. Next — after a win on Protocol $unlocked.')
+              : tr('Открыты все $maxProtocol ступеней.', 'All $maxProtocol tiers unlocked.'),
           style: TextStyle(fontSize: 12, color: dark ? Manga.paper : Manga.muted),
         ),
         for (final r in rules) ...[

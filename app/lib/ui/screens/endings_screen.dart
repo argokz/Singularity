@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/endings.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../../services/save_service.dart';
 import '../manga.dart';
@@ -58,23 +59,22 @@ class EndingsCollection extends StatelessWidget {
       children: [
         Row(children: [
           IconButton(
-            tooltip: 'Назад',
+            tooltip: tr('Назад', 'Back'),
             icon: const Icon(Icons.arrow_back, color: Manga.paper),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
-            child: Text('КОНЦОВКИ · ${endingsFound(found)} / $endingsTotal',
+            child: Text(tr('КОНЦОВКИ · ${endingsFound(found)} / $endingsTotal', 'ENDINGS · ${endingsFound(found)} / $endingsTotal'),
                 style: Manga.title(24, color: Manga.acid)),
           ),
         ]),
         const SizedBox(height: 6),
-        const Text(
-          'Финал зависит от характера ядра и от ваших решений. Если они расходятся, '
-          'ядро в конце поступает по-своему.',
+        Text(
+          tr('Финал зависит от характера ядра и от ваших решений. Если они расходятся, ядро в конце поступает по-своему.', 'The finale depends on the core\'s character and on your decisions. If they disagree, the core acts its own way in the end.'),
           style: TextStyle(color: Manga.paper, fontSize: 14, height: 1.35),
         ),
-        section('ПОБЕДЫ', endingDefs.where((d) => d.won)),
-        section('ЭПИЛОГИ ПОРАЖЕНИЙ', endingDefs.where((d) => !d.won)),
+        section(tr('ПОБЕДЫ', 'VICTORIES'), endingDefs.where((d) => d.won)),
+        section(tr('ЭПИЛОГИ ПОРАЖЕНИЙ', 'DEFEAT EPILOGUES'), endingDefs.where((d) => !d.won)),
       ],
     );
   }

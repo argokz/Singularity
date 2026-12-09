@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n.dart';
 import '../core/content/rival_diplomacy.dart';
 import '../core/models.dart';
 import '../core/sim/rival_deals.dart';
@@ -18,12 +19,12 @@ class RivalsPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('СОПЕРНИКИ', style: Manga.title(18)),
+        Text(tr('СОПЕРНИКИ', 'RIVALS'), style: Manga.title(18)),
         if (early)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 2),
             child: Text(
-              'Сделки и поглощения откроются в эпоху «Корпорация».',
+              tr('Сделки и поглощения откроются в эпоху «Корпорация».', 'Deals and takeovers open in the Corporation era.'),
               style: TextStyle(fontSize: 12, color: Manga.muted),
             ),
           ),
@@ -59,13 +60,12 @@ class RivalsPanel extends StatelessWidget {
 String rivalStatus(WorldState w, Rival r) {
   if (r.absorbed) {
     final perk = rivalPerks[r.personality]!;
-    return 'Поглощён · перк «${perk.title}»: ${perk.description}';
+    return tr('Поглощён · перк «${perk.title}»: ${perk.description}', 'Absorbed · perk "${perk.title}": ${perk.description}');
   }
-  if (r.defeated) return 'Повержен';
-  final base = '${rivalPersonalityTitles[r.personality]} · сила ${r.power.round()} · '
-      'мир ${w.rivalWorldControl(r.id).toStringAsFixed(1)}%';
-  if (w.tick < r.activeFrom) return '$base · пока дремлет';
-  if (inCartel(w, r)) return '$base · картель ещё ${r.cartelUntil - w.tick} дн.';
+  if (r.defeated) return tr('Повержен', 'Defeated');
+  final base = tr('${rivalPersonalityTitles[r.personality]} · сила ${r.power.round()} · мир ${w.rivalWorldControl(r.id).toStringAsFixed(1)}%', '${rivalPersonalityTitles[r.personality]} · power ${r.power.round()} · world ${w.rivalWorldControl(r.id).toStringAsFixed(1)}%');
+  if (w.tick < r.activeFrom) return tr('$base · пока дремлет', '$base · still dormant');
+  if (inCartel(w, r)) return tr('$base · картель ещё ${r.cartelUntil - w.tick} дн.', '$base · cartel for ${r.cartelUntil - w.tick} more d');
   return base;
 }
 
@@ -126,11 +126,10 @@ class _RivalSheet extends StatelessWidget {
               const SizedBox(height: 16),
               _Section(
                 title: RivalDeal.buyout.title.toUpperCase(),
-                text: 'Забрать до ${buyoutChunk.round()}% его доли в регионе: ваш контроль растёт, '
-                    'соперник слабеет, след в регионе +${buyoutTrace.round()}.',
+                text: tr('Забрать до ${buyoutChunk.round()}% его доли в регионе: ваш контроль растёт, соперник слабеет, след в регионе +${buyoutTrace.round()}.', 'Take up to ${buyoutChunk.round()}% of its share in a region: your control grows, the rival weakens, trace in the region +${buyoutTrace.round()}.'),
                 children: [
                   if (regions.isEmpty)
-                    const _Blocker('У соперника нет долей, которые можно выкупить')
+                    _Blocker(tr('У соперника нет долей, которые можно выкупить', 'The rival has no shares you can buy out'))
                   else
                     for (final region in regions)
                       _BuyoutRow(
@@ -143,17 +142,14 @@ class _RivalSheet extends StatelessWidget {
               ),
               _Section(
                 title: RivalDeal.cartel.title.toUpperCase(),
-                text: 'На $cartelDays дн.: след растёт на ${((1 - cartelTraceMult) * 100).round()}% '
-                    'медленнее, законы смягчаются, соперник не трогает ваши доли и агентов. '
-                    'Но он крепнет. Досрочный разрыв: 🛡 −${cartelBreakMask.round()}. '
-                    'После картеля новый — не раньше чем через $cartelCooldownDays дн.',
+                text: tr('На $cartelDays дн.: след растёт на ${((1 - cartelTraceMult) * 100).round()}% медленнее, законы смягчаются, соперник не трогает ваши доли и агентов. Но он крепнет. Досрочный разрыв: 🛡 −${cartelBreakMask.round()}. После картеля новый — не раньше чем через $cartelCooldownDays дн.', 'For $cartelDays d: trace grows ${((1 - cartelTraceMult) * 100).round()}% slower, laws soften, the rival leaves your shares and agents alone. But it grows stronger. Early break: 🛡 −${cartelBreakMask.round()}. After a cartel, a new one only after $cartelCooldownDays d.'),
                 children: [
                   if (cartelOn) ...[
-                    Text('Действует ещё ${r.cartelUntil - w.tick} дн.',
+                    Text(tr('Действует ещё ${r.cartelUntil - w.tick} дн.', 'Active for ${r.cartelUntil - w.tick} more d.'),
                         style: const TextStyle(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     MangaButton(
-                      'РАЗОРВАТЬ · 🛡 −${cartelBreakMask.round()}',
+                      tr('РАЗОРВАТЬ · 🛡 −${cartelBreakMask.round()}', 'BREAK · 🛡 −${cartelBreakMask.round()}'),
                       expand: true,
                       color: Manga.danger,
                       onPressed: () => deal(RivalDeal.cartelBreak),
@@ -161,7 +157,7 @@ class _RivalSheet extends StatelessWidget {
                   ] else ...[
                     if (cartelNo != null && general == null) _Blocker(cartelNo),
                     MangaButton(
-                      'ЗАКЛЮЧИТЬ · 💰 ${compact(cartelCost(w))}',
+                      tr('ЗАКЛЮЧИТЬ · 💰 ${compact(cartelCost(w))}', 'SIGN · 💰 ${compact(cartelCost(w))}'),
                       expand: true,
                       onPressed: cartelNo == null ? () => deal(RivalDeal.cartel) : null,
                     ),
@@ -170,13 +166,11 @@ class _RivalSheet extends StatelessWidget {
               ),
               _Section(
                 title: RivalDeal.absorb.title.toUpperCase(),
-                text: 'Только ослабленного (сила ≤ ${absorbPowerLimit.round()}). Соперник выбывает, '
-                    'половина его долей переходит к вам. Перк навсегда: '
-                    '«${perk.title}» — ${perk.description}.',
+                text: tr('Только ослабленного (сила ≤ ${absorbPowerLimit.round()}). Соперник выбывает, половина его долей переходит к вам. Перк навсегда: «${perk.title}» — ${perk.description}.', 'Only a weakened one (power ≤ ${absorbPowerLimit.round()}). The rival drops out, half its shares pass to you. Permanent perk: "${perk.title}" — ${perk.description}.'),
                 children: [
                   if (absorbNo != null && general == null) _Blocker(absorbNo),
                   MangaButton(
-                    'ПОГЛОТИТЬ · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}',
+                    tr('ПОГЛОТИТЬ · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}', 'ABSORB · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}'),
                     expand: true,
                     onPressed: absorbNo == null ? () => deal(RivalDeal.absorb) : null,
                   ),
@@ -233,7 +227,7 @@ class _BuyoutRow extends StatelessWidget {
               children: [
                 Text(region.name, style: const TextStyle(fontWeight: FontWeight.w800)),
                 Text(
-                  'Его доля ${(region.rivalControl[rival.id] ?? 0).round()}% · ваша ${region.control.round()}%',
+                  tr('Его доля ${(region.rivalControl[rival.id] ?? 0).round()}% · ваша ${region.control.round()}%', 'Rival\'s share ${(region.rivalControl[rival.id] ?? 0).round()}% · yours ${region.control.round()}%'),
                   style: const TextStyle(fontSize: 12),
                 ),
                 if (blocker != null && dealsBlocker(world, rival) == null)

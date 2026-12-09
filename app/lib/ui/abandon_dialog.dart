@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n.dart';
 import 'manga.dart';
 
 /// Зачем игрок бросает забег: просто бросить или ради нового мира.
@@ -14,24 +15,19 @@ Future<bool> confirmAbandon(
 }) async {
   final (title, body, yes) = switch ((daily, reason)) {
     (true, _) => (
-      'Бросить попытку?',
-      'Попытка «Мира дня» закончится прямо сейчас. Очки за то, что уже сделано, '
-          'попадут в таблицу дня. Второй попытки сегодня не будет.',
-      'Бросить попытку',
+      tr('Бросить попытку?', 'Abandon attempt?'),
+      tr('Попытка «Мира дня» закончится прямо сейчас. Очки за то, что уже сделано, попадут в таблицу дня. Второй попытки сегодня не будет.', 'The World of the Day attempt ends right now. Points for what you have done go to the daily table. There is no second attempt today.'),
+      tr('Бросить попытку', 'Abandon attempt'),
     ),
     (false, AbandonFor.newWorld) => (
-      'Начать новый мир?',
-      'Сейчас у вас есть незаконченный забег. Если начать новый мир, этот забег '
-          'закончится и останется в летописи проигрышем: «Забег брошен». '
-          'Вернуться в него будет нельзя.',
-      'Бросить и начать',
+      tr('Начать новый мир?', 'Start a new world?'),
+      tr('Сейчас у вас есть незаконченный забег. Если начать новый мир, этот забег закончится и останется в летописи проигрышем: «Забег брошен». Вернуться в него будет нельзя.', 'You have an unfinished run. If you start a new world, that run ends and stays in the chronicle as a loss: "Run abandoned". You cannot go back to it.'),
+      tr('Бросить и начать', 'Abandon and start'),
     ),
     (false, AbandonFor.quit) => (
-      'Бросить забег?',
-      'Этот мир закончится прямо сейчас. В летописи он останется проигрышем: '
-          '«Забег брошен». Вернуться в него будет нельзя.\n\n'
-          'Хотите просто отдохнуть? Нажмите «В главное меню» — забег сохранится.',
-      'Бросить забег',
+      tr('Бросить забег?', 'Abandon run?'),
+      tr('Этот мир закончится прямо сейчас. В летописи он останется проигрышем: «Забег брошен». Вернуться в него будет нельзя.\n\nХотите просто отдохнуть? Нажмите «В главное меню» — забег сохранится.', 'This world ends right now. It stays in the chronicle as a loss: "Run abandoned". You cannot go back to it.\n\nJust want a break? Tap "Main menu" — the run will be saved.'),
+      tr('Бросить забег', 'Abandon run'),
     ),
   };
   final ok = await showDialog<bool>(
@@ -48,7 +44,7 @@ Future<bool> confirmAbandon(
         TextButton(
           key: const Key('abandon-cancel'),
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(reason == AbandonFor.newWorld && !daily ? 'Отмена' : 'Играть дальше'),
+          child: Text(reason == AbandonFor.newWorld && !daily ? tr('Отмена', 'Cancel') : tr('Играть дальше', 'Keep playing')),
         ),
         TextButton(
           key: const Key('abandon-confirm'),

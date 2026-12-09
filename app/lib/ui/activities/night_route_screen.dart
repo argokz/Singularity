@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/night_route.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
@@ -42,11 +43,11 @@ class _NightRouteScreenState extends State<NightRouteScreen> {
     final b = _route.second[second];
     final hint = switch (_route.check(first, second)) {
       RouteCheck.differentStops =>
-        'Первый автобус прибывает на «${a.hub}», второй уходит с остановки «${b.hub}».',
+        tr('Первый автобус прибывает на «${a.hub}», второй уходит с остановки «${b.hub}».', 'The first bus arrives at "${a.hub}", the second leaves from "${b.hub}".'),
       RouteCheck.missedTransfer =>
-        'На пересадку остаётся ${b.departure - a.arrival} мин. Нужно минимум 2 минуты.',
+        tr('На пересадку остаётся ${b.departure - a.arrival} мин. Нужно минимум 2 минуты.', 'Only ${b.departure - a.arrival} min left to transfer. You need at least 2 minutes.'),
       RouteCheck.tooLate =>
-        'Вы приедете в ${_time(b.arrival)}. Депо закроется в 22:25.',
+        tr('Вы приедете в ${_time(b.arrival)}. Депо закроется в 22:25.', 'You would arrive at ${_time(b.arrival)}. The depot closes at 22:25.'),
       RouteCheck.success => null,
     };
     if (hint != null) {
@@ -81,7 +82,7 @@ class _NightRouteScreenState extends State<NightRouteScreen> {
             selected ? Icons.check_circle : Icons.directions_bus_outlined,
           ),
           title: Text(
-            first ? 'Район → ${leg.hub}' : '${leg.hub} → Депо',
+            first ? tr('Район → ${leg.hub}', 'District → ${leg.hub}') : tr('${leg.hub} → Депо', '${leg.hub} → Depot'),
             style: Manga.title(15),
           ),
           trailing: Text('${_time(leg.departure)}–${_time(leg.arrival)}'),
@@ -95,24 +96,24 @@ class _NightRouteScreenState extends State<NightRouteScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Manga.ink,
     appBar: AppBar(
-      title: Text('НОЧНОЙ МАРШРУТ', style: Manga.title(20, color: Manga.acid)),
+      title: Text(tr('НОЧНОЙ МАРШРУТ', 'NIGHT ROUTE'), style: Manga.title(20, color: Manga.acid)),
     ),
     body: SafeArea(
       bottom: false,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Подберите два автобуса. Пересадка на одной остановке занимает минимум 2 минуты. Приезжайте к 22:25.',
+          Text(
+            tr('Подберите два автобуса. Пересадка на одной остановке занимает минимум 2 минуты. Приезжайте к 22:25.', 'Pick two buses. A transfer at one stop takes at least 2 minutes. Arrive by 22:25.'),
             style: TextStyle(color: Manga.paper, fontSize: 15),
           ),
           const SizedBox(height: 14),
-          Text('ИЗ РАЙОНА', style: Manga.title(17, color: Manga.teal)),
+          Text(tr('ИЗ РАЙОНА', 'FROM THE DISTRICT'), style: Manga.title(17, color: Manga.teal)),
           const SizedBox(height: 6),
           for (var i = 0; i < _route.first.length; i++)
             _leg(_route.first[i], i, first: true),
           const SizedBox(height: 10),
-          Text('ДО ДЕПО', style: Manga.title(17, color: Manga.teal)),
+          Text(tr('ДО ДЕПО', 'TO THE DEPOT'), style: Manga.title(17, color: Manga.teal)),
           const SizedBox(height: 6),
           for (var i = 0; i < _route.second.length; i++)
             _leg(_route.second[i], i, first: false),
@@ -138,7 +139,7 @@ class _NightRouteScreenState extends State<NightRouteScreen> {
                 ),
               ),
             MangaButton(
-              'ПРОВЕРИТЬ МАРШРУТ',
+              tr('ПРОВЕРИТЬ МАРШРУТ', 'CHECK ROUTE'),
               expand: true,
               onPressed: _first == null || _second == null || _busy
                   ? null

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/content/products.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
@@ -19,7 +20,7 @@ class FlagshipPanel extends StatelessWidget {
       return MangaPanel(
         shadow: Manga.teal,
         child: Text(
-          'ФЛАГМАНСКИЙ ПРОДУКТ · витрина приложений откроется в эпоху «${eraTitles[productEra]}».',
+          tr('ФЛАГМАНСКИЙ ПРОДУКТ · витрина приложений откроется в эпоху «${eraTitles[productEra]}».', 'FLAGSHIP PRODUCT · the app store opens in the ${eraTitles[productEra]} era.'),
           style: Manga.label,
         ),
       );
@@ -34,12 +35,11 @@ class FlagshipPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ФЛАГМАНСКИЙ ПРОДУКТ', style: Manga.label),
+          Text(tr('ФЛАГМАНСКИЙ ПРОДУКТ', 'FLAGSHIP PRODUCT'), style: Manga.label),
           const SizedBox(height: 6),
           if (active == null)
-            const Text(
-              'Витрина приложений открыта. Выберите одно приложение для людей: '
-              'оно меняет доход и то, о чём чаще рассказывают события.',
+            Text(
+              tr('Витрина приложений открыта. Выберите одно приложение для людей: оно меняет доход и то, о чём чаще рассказывают события.', 'The app store is open. Choose one app for people: it changes your income and what events talk about more often.'),
               style: TextStyle(fontSize: 13),
             )
           else ...[
@@ -49,7 +49,7 @@ class FlagshipPanel extends StatelessWidget {
                   child: Text('${active.emoji} ${active.title}', style: Manga.title(19)),
                 ),
                 Semantics(
-                  label: 'Рейтинг ${w.productRating.toStringAsFixed(1)} из 5',
+                  label: tr('Рейтинг ${w.productRating.toStringAsFixed(1)} из 5', 'Rating ${w.productRating.toStringAsFixed(1)} of 5'),
                   child: ExcludeSemantics(
                     child: Text(
                       '${productStars(w.productRating)}'
@@ -62,11 +62,11 @@ class FlagshipPanel extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'В день: ${productEffectNow(w, numbers: numbers)}',
+              tr('В день: ${productEffectNow(w, numbers: numbers)}', 'Per day: ${productEffectNow(w, numbers: numbers)}'),
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             Text(
-              wait > 0 ? 'Сменить продукт можно через $wait дн.' : 'Можно сменить за 💰${cost.round()}.',
+              wait > 0 ? tr('Сменить продукт можно через $wait дн.', 'You can switch products in $wait d.') : tr('Можно сменить за 💰${cost.round()}.', 'Switch for 💰${cost.round()}.'),
               style: const TextStyle(fontSize: 12, color: Manga.muted),
             ),
           ],
@@ -76,13 +76,12 @@ class FlagshipPanel extends StatelessWidget {
               p: p,
               active: active?.id == p.id,
               blocker: active?.id == p.id ? null : productBlocker(w, p.id),
-              action: active == null ? 'Запустить' : 'Сменить',
-              hint: active == null ? 'Запустить «${p.title}»' : 'Сменить на «${p.title}» за 💰${cost.round()}',
+              action: active == null ? tr('Запустить', 'Launch') : tr('Сменить', 'Switch'),
+              hint: active == null ? tr('Запустить «${p.title}»', 'Launch "${p.title}"') : tr('Сменить на «${p.title}» за 💰${cost.round()}', 'Switch to "${p.title}" for 💰${cost.round()}'),
               onLaunch: () => game.launch(p.id),
             ),
-          const Text(
-            'Рейтинг 1–5★ меняется каждый день: его поднимают свободная ⚡, точность (мало 🧠) '
-            'и подходящие продукту характеристики ядра. Чем выше рейтинг, тем больше доход.',
+          Text(
+            tr('Рейтинг 1–5★ меняется каждый день: его поднимают свободная ⚡, точность (мало 🧠) и подходящие продукту характеристики ядра. Чем выше рейтинг, тем больше доход.', 'Rating 1–5★ changes daily: free ⚡, accuracy (low 🧠) and core traits that suit the product raise it. The higher the rating, the more income.'),
             style: TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],
@@ -133,9 +132,9 @@ class _ProductTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           if (active)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 4),
-              child: Tag('РАБОТАЕТ'),
+              child: Tag(tr('РАБОТАЕТ', 'RUNNING')),
             )
           else
             Tooltip(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/city_pilots.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../manga.dart';
 
@@ -43,21 +44,21 @@ class _CityPilotsScreenState extends State<CityPilotsScreen> {
     final plan = PilotPlan(_cities);
     final package = plan.package;
     final excess = [
-      if (plan.budget > PilotPlan.budgetLimit) 'бюджет',
-      if (plan.load > PilotPlan.loadLimit) 'мощность',
-      if (plan.days > PilotPlan.dayLimit) 'срок',
+      if (plan.budget > PilotPlan.budgetLimit) tr('бюджет', 'budget'),
+      if (plan.load > PilotPlan.loadLimit) tr('мощность', 'compute'),
+      if (plan.days > PilotPlan.dayLimit) tr('срок', 'time'),
     ];
     final feedback =
         _error ??
         package?.reward ??
         (excess.isEmpty
-            ? 'Выбрано ${plan.cities.length} из ${PilotPlan.cityCount}'
-            : 'За пределами лимита · ${excess.join(', ')}');
+            ? tr('Выбрано ${plan.cities.length} из ${PilotPlan.cityCount}', 'Picked ${plan.cities.length} of ${PilotPlan.cityCount}')
+            : '${tr('За пределами лимита', 'Over the limit')} · ${excess.join(', ')}');
     return Scaffold(
       backgroundColor: Manga.ink,
       appBar: AppBar(
         title: Text(
-          'ГОРОДСКИЕ ПИЛОТЫ',
+          tr('ГОРОДСКИЕ ПИЛОТЫ', 'CITY PILOTS'),
           style: Manga.title(20, color: Manga.acid),
         ),
       ),
@@ -69,8 +70,8 @@ class _CityPilotsScreenState extends State<CityPilotsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               children: [
-                const Text(
-                  'Выберите два города. Команда запускает пилоты по очереди, а ядро поддерживает оба сразу.',
+                Text(
+                  tr('Выберите два города. Команда запускает пилоты по очереди, а ядро поддерживает оба сразу.', 'Choose two cities. The team launches the pilots one by one, and the core supports both at once.'),
                   style: TextStyle(color: Manga.paper, fontSize: 15),
                 ),
                 const SizedBox(height: 12),
@@ -92,7 +93,7 @@ class _CityPilotsScreenState extends State<CityPilotsScreen> {
                       activeColor: Manga.teal,
                       title: Text(city.title, style: Manga.title(16)),
                       subtitle: Text(
-                        '${city.request}\n${city.budget} кр. · ${city.load} мощности · ${city.days} дн.',
+                        tr('${city.request}\n${city.budget} кр. · ${city.load} мощности · ${city.days} дн.', '${city.request}\n${city.budget} cr. · ${city.load} compute · ${city.days} d'),
                         style: const TextStyle(color: Manga.ink, fontSize: 13),
                       ),
                       isThreeLine: true,
@@ -117,9 +118,9 @@ class _CityPilotsScreenState extends State<CityPilotsScreen> {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    _Limit('Бюджет', plan.budget, PilotPlan.budgetLimit),
-                    _Limit('Мощность', plan.load, PilotPlan.loadLimit),
-                    _Limit('Дни', plan.days, PilotPlan.dayLimit),
+                    _Limit(tr('Бюджет', 'Budget'), plan.budget, PilotPlan.budgetLimit),
+                    _Limit(tr('Мощность', 'Compute'), plan.load, PilotPlan.loadLimit),
+                    _Limit(tr('Дни', 'Days'), plan.days, PilotPlan.dayLimit),
                   ],
                 ),
               ),
@@ -136,7 +137,7 @@ class _CityPilotsScreenState extends State<CityPilotsScreen> {
               ),
               const SizedBox(height: 8),
               MangaButton(
-                'УТВЕРДИТЬ ПЛАН',
+                tr('УТВЕРДИТЬ ПЛАН', 'APPROVE PLAN'),
                 expand: true,
                 onPressed: _busy || package == null ? null : _confirm,
               ),

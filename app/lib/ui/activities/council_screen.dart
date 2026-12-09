@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/sim/council.dart';
 import '../../main.dart';
@@ -47,8 +48,8 @@ class _CouncilScreenState extends State<CouncilScreen> {
     if (w == null || s == null || r == null) {
       return Scaffold(
         backgroundColor: Manga.ink,
-        appBar: AppBar(title: Text('СОВЕТ РЕГИОНА', style: Manga.title(19, color: Manga.acid))),
-        body: const Center(child: Text('Заседание уже прошло.', style: TextStyle(color: Manga.paper))),
+        appBar: AppBar(title: Text(tr('СОВЕТ РЕГИОНА', 'REGIONAL COUNCIL'), style: Manga.title(19, color: Manga.acid))),
+        body: Center(child: Text(tr('Заседание уже прошло.', 'The session is already over.'), style: TextStyle(color: Manga.paper))),
       );
     }
     final bill = councilBillOf(s);
@@ -56,7 +57,7 @@ class _CouncilScreenState extends State<CouncilScreen> {
     final win = votes >= councilMajority;
     return Scaffold(
       backgroundColor: Manga.ink,
-      appBar: AppBar(title: Text('СОВЕТ РЕГИОНА', style: Manga.title(19, color: Manga.acid))),
+      appBar: AppBar(title: Text(tr('СОВЕТ РЕГИОНА', 'REGIONAL COUNCIL'), style: Manga.title(19, color: Manga.acid))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -70,19 +71,19 @@ class _CouncilScreenState extends State<CouncilScreen> {
                     const SizedBox(height: 4),
                     Text(bill.text),
                     const SizedBox(height: 6),
-                    Text('Вам нужно, чтобы ${bill.goal}.', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(tr('Вам нужно, чтобы ${bill.goal}.', 'Your goal: ${bill.goal}.'), style: const TextStyle(fontWeight: FontWeight.w800)),
                   ]),
                 ),
                 const SizedBox(height: 14),
                 _Seats(votes: votes),
                 const SizedBox(height: 6),
                 Text(
-                  'За вашу позицию $votes из $councilSeats · нужно $councilMajority',
+                  tr('За вашу позицию $votes из $councilSeats · нужно $councilMajority', 'For your position: $votes of $councilSeats · need $councilMajority'),
                   key: const Key('council-tally'),
                   style: Manga.title(16, color: win ? Manga.acid : Manga.pulse),
                 ),
                 const SizedBox(height: 14),
-                Text('КАРТЫ · не больше $councilMaxCards', style: Manga.label.copyWith(color: Manga.paper)),
+                Text(tr('КАРТЫ · не больше $councilMaxCards', 'CARDS · at most $councilMaxCards'), style: Manga.label.copyWith(color: Manga.paper)),
                 const SizedBox(height: 6),
                 for (final c in CouncilCard.values)
                   _CardTile(
@@ -100,7 +101,7 @@ class _CouncilScreenState extends State<CouncilScreen> {
                   ),
                 const SizedBox(height: 10),
                 MangaButton(
-                  'ГОЛОСОВАНИЕ',
+                  tr('ГОЛОСОВАНИЕ', 'VOTE'),
                   key: const Key('council-vote'),
                   icon: Icons.how_to_vote,
                   expand: true,
@@ -178,7 +179,7 @@ class _CardTile extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${card.title} · +$votes ${votes == 1 ? 'голос' : 'голоса'}', style: Manga.title(15)),
+                Text('${card.title} · +$votes ${votes == 1 ? tr('голос', 'vote') : tr('голоса', 'votes')}', style: Manga.title(15)),
                 Text(card.text, style: const TextStyle(fontSize: 13)),
                 Text(
                   [if (cost.isNotEmpty) cost, card.sideNote].join(' · '),
@@ -203,16 +204,16 @@ class _ResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Manga.ink,
-        appBar: AppBar(title: Text('СОВЕТ РЕГИОНА', style: Manga.title(19, color: Manga.acid))),
+        appBar: AppBar(title: Text(tr('СОВЕТ РЕГИОНА', 'REGIONAL COUNCIL'), style: Manga.title(19, color: Manga.acid))),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(won ? 'СОВЕТ ЗА ВАС' : 'СОВЕТ ПРОТИВ', style: Manga.title(30, color: won ? Manga.acid : Manga.pulse)),
+              Text(won ? tr('СОВЕТ ЗА ВАС', 'THE COUNCIL BACKS YOU') : tr('СОВЕТ ПРОТИВ', 'THE COUNCIL IS AGAINST YOU'), style: Manga.title(30, color: won ? Manga.acid : Manga.pulse)),
               const SizedBox(height: 10),
               MangaPanel(child: Text(text, key: const Key('council-result'), style: Manga.title(16))),
               const SizedBox(height: 16),
-              MangaButton('ГОТОВО', expand: true, onPressed: () => Navigator.of(context).pop(true)),
+              MangaButton(tr('ГОТОВО', 'DONE'), expand: true, onPressed: () => Navigator.of(context).pop(true)),
             ],
           ),
         ),

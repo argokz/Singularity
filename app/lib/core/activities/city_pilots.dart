@@ -1,18 +1,32 @@
+import '../l10n.dart';
+
 const cityPilotsEventId = 'campaign_episode_startup';
 
 enum CityPilot {
-  lipovsk('Липовск', 'Расписание для поликлиник', 5, 3, 3),
-  ozersk('Озёрск', 'Маршруты к пересадочным узлам', 3, 4, 4),
-  kedrovsk('Кедровск', 'График для складов', 3, 2, 5),
-  mayachny('Маячный', 'Окна разгрузки в порту', 7, 4, 2);
+  lipovsk(5, 3, 3),
+  ozersk(3, 4, 4),
+  kedrovsk(3, 2, 5),
+  mayachny(7, 4, 2);
 
-  final String title;
-  final String request;
   final int budget;
   final int load;
   final int days;
 
-  const CityPilot(this.title, this.request, this.budget, this.load, this.days);
+  const CityPilot(this.budget, this.load, this.days);
+
+  String get title => switch (this) {
+    lipovsk => tr('Липовск', 'Lipovsk'),
+    ozersk => tr('Озёрск', 'Ozersk'),
+    kedrovsk => tr('Кедровск', 'Kedrovsk'),
+    mayachny => tr('Маячный', 'Mayachny'),
+  };
+
+  String get request => switch (this) {
+    lipovsk => tr('Расписание для поликлиник', 'Clinic schedules'),
+    ozersk => tr('Маршруты к пересадочным узлам', 'Routes to transfer hubs'),
+    kedrovsk => tr('График для складов', 'Warehouse timetable'),
+    mayachny => tr('Окна разгрузки в порту', 'Port unloading slots'),
+  };
 }
 
 enum PilotPackage {
@@ -20,36 +34,41 @@ enum PilotPackage {
     flag: 'campaign_mark_package_municipal',
     cities: [CityPilot.lipovsk, CityPilot.ozersk],
     data: 8,
-    reply: '«Озёрск откроет нам архив пересадок. Сразу проверьте там вечерние рейсы».',
-    audit: 'Озёрск напоминает {investor.dat} об обещанных вечерних рейсах. В отчёте они исчезли.',
   ),
   logistics(
     flag: 'campaign_mark_package_logistics',
     cities: [CityPilot.kedrovsk, CityPilot.mayachny],
     money: 8,
-    reply: '«Порт перечислит аванс сегодня. За вечерние часы теперь придётся отвечать перед двумя городами».',
-    audit: 'Маячный спрашивает {investor.acc}, почему новый график порта оставил ночную смену без автобуса.',
   );
 
   final String flag;
   final List<CityPilot> cities;
   final int data;
   final int money;
-  final String reply;
-
-  /// Шаблон с героями: подставлять через castText(w.cast, audit).
-  final String audit;
 
   const PilotPackage({
     required this.flag,
     required this.cities,
     this.data = 0,
     this.money = 0,
-    required this.reply,
-    required this.audit,
   });
 
-  String get reward => money > 0 ? 'Кредиты +$money' : 'Данные +$data';
+  String get reply => switch (this) {
+    municipal => tr('«Озёрск откроет нам архив пересадок. Сразу проверьте там вечерние рейсы».',
+        '"Ozersk will open its transfer archive to us. Check the evening buses there right away."'),
+    logistics => tr('«Порт перечислит аванс сегодня. За вечерние часы теперь придётся отвечать перед двумя городами».',
+        '"The port will send the advance today. Now we answer to two cities for the evening hours."'),
+  };
+
+  /// Шаблон с героями: подставлять через castText(w.cast, audit).
+  String get audit => switch (this) {
+    municipal => tr('Озёрск напоминает {investor.dat} об обещанных вечерних рейсах. В отчёте они исчезли.',
+        'Ozersk reminds {investor} about the promised evening buses. They vanished from the report.'),
+    logistics => tr('Маячный спрашивает {investor.acc}, почему новый график порта оставил ночную смену без автобуса.',
+        'Mayachny asks {investor} why the new port timetable left the night shift without a bus.'),
+  };
+
+  String get reward => money > 0 ? tr('Кредиты +$money', 'Credits +$money') : tr('Данные +$data', 'Data +$data');
 
   static PilotPackage? fromFlags(Map<String, int> flags) {
     for (final package in values) {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/content/contacts.dart';
 import '../../core/content/fusion.dart';
 import '../../core/content/modules.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/sim/compute.dart';
 import '../../core/sim/megaprojects.dart' show projectsOpen;
@@ -39,16 +40,16 @@ class CycleScreen extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(cycleScreenTitle(w), style: Manga.title(18, color: Manga.acid)),
           ),
-          bottom: const TabBar(
+          bottom: TabBar(
             isScrollable: true,
             labelColor: Manga.acid,
             unselectedLabelColor: Manga.paper,
             indicatorColor: Manga.acid,
             tabs: [
-              Tab(text: 'ИТОГИ'),
-              Tab(text: 'СИНТЕЗ'),
-              Tab(text: 'СВЯЗИ'),
-              Tab(text: 'ОПЕРАЦИИ'),
+              Tab(text: tr('ИТОГИ', 'SUMMARY')),
+              Tab(text: tr('СИНТЕЗ', 'FUSION')),
+              Tab(text: tr('СВЯЗИ', 'CONTACTS')),
+              Tab(text: tr('ОПЕРАЦИИ', 'OPERATIONS')),
             ],
           ),
         ),
@@ -61,7 +62,7 @@ class CycleScreen extends StatelessWidget {
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: MangaButton('ПРОДОЛЖИТЬ', expand: true, icon: Icons.play_arrow,
+            child: MangaButton(tr('ПРОДОЛЖИТЬ', 'CONTINUE'), expand: true, icon: Icons.play_arrow,
                 onPressed: () => Navigator.of(context).maybePop()),
           ),
         ),
@@ -73,9 +74,9 @@ class CycleScreen extends StatelessWidget {
 /// Заголовок экрана паузы. Пока первый цикл не закончился, итогов ещё нет:
 /// «ТАКТИЧЕСКАЯ ПАУЗА · ДЕНЬ 4», а не «ИТОГИ ЦИКЛА 0».
 String cycleScreenTitle(WorldState w) {
-  if (w.mode != GameMode.session) return 'СИНТЕЗ И СВЯЗИ';
+  if (w.mode != GameMode.session) return tr('СИНТЕЗ И СВЯЗИ', 'FUSION AND CONTACTS');
   final finished = w.tick ~/ cycleDays;
-  return finished < 1 ? 'ТАКТИЧЕСКАЯ ПАУЗА · ДЕНЬ ${w.tick}' : 'ИТОГИ ЦИКЛА $finished · ДЕНЬ ${w.tick}';
+  return finished < 1 ? tr('ТАКТИЧЕСКАЯ ПАУЗА · ДЕНЬ ${w.tick}', 'TACTICAL PAUSE · DAY ${w.tick}') : tr('ИТОГИ ЦИКЛА $finished · ДЕНЬ ${w.tick}', 'CYCLE $finished SUMMARY · DAY ${w.tick}');
 }
 
 void _toast(BuildContext context, String? message) {
@@ -103,11 +104,11 @@ class _Summary extends StatelessWidget {
           _Comic(w: w, recap: recap),
           const SizedBox(height: 14),
         ] else if (game.recapPending) ...[
-          const MangaPanel(
+          MangaPanel(
             child: Row(children: [
               SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3)),
               SizedBox(width: 12),
-              Expanded(child: Text('Рассказчик рисует комикс о прошедших двух неделях…')),
+              Expanded(child: Text(tr('Рассказчик рисует комикс о прошедших двух неделях…', 'The narrator is drawing a comic about the past two weeks…'))),
             ]),
           ),
           const SizedBox(height: 14),
@@ -117,7 +118,7 @@ class _Summary extends StatelessWidget {
           MangaPanel(
             shadow: Manga.acid,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('СЮЖЕТ НА СЕЙЧАС', style: Manga.label),
+              Text(tr('СЮЖЕТ НА СЕЙЧАС', 'THE STORY SO FAR'), style: Manga.label),
               const SizedBox(height: 6),
               Text('${game.recapDraft} ▍', style: const TextStyle(fontSize: 14, height: 1.35)),
             ]),
@@ -127,7 +128,7 @@ class _Summary extends StatelessWidget {
           MangaPanel(
             shadow: Manga.acid,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('СЮЖЕТ НА СЕЙЧАС', style: Manga.label),
+              Text(tr('СЮЖЕТ НА СЕЙЧАС', 'THE STORY SO FAR'), style: Manga.label),
               const SizedBox(height: 6),
               Text(w.storySoFar, style: const TextStyle(fontSize: 14, height: 1.35)),
             ]),
@@ -142,25 +143,25 @@ class _Summary extends StatelessWidget {
         ],
         MangaPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('СОСТОЯНИЕ ИИ', style: Manga.label),
+            Text(tr('СОСТОЯНИЕ ИИ', 'AI STATUS'), style: Manga.label),
             const SizedBox(height: 8),
             Text('⚡ ${compact(load(w))} / ${compact(capacity(w))} FLOPS'
-                '${isThrottling(w) ? ' — ТРОТТЛИНГ' : ''}'),
+                '${isThrottling(w) ? tr(' — ТРОТТЛИНГ', ' — THROTTLING') : ''}'),
             Text('📱 ${compact(nodes.phones.toDouble())} · 🖥 ${compact(nodes.servers.toDouble())} · 🏭 ${nodes.datacenters}'),
-            Text('🛡 маскировка ${w.res.mask.round()}% · 👁 тревога ${w.alarm.round()}%'),
-            Text('🧠 галлюцинации ${w.hallucination.round()}% · модулей включено ${w.activeModules.length}'),
+            Text(tr('🛡 маскировка ${w.res.mask.round()}% · 👁 тревога ${w.alarm.round()}%', '🛡 mask ${w.res.mask.round()}% · 👁 alarm ${w.alarm.round()}%')),
+            Text(tr('🧠 галлюцинации ${w.hallucination.round()}% · модулей включено ${w.activeModules.length}', '🧠 hallucinations ${w.hallucination.round()}% · modules on ${w.activeModules.length}')),
             if (w.rubilnik > 0)
-              Text('🛑 Протокол Рубильник: ${w.rubilnik.round()}%',
+              Text(tr('🛑 Протокол Рубильник: ${w.rubilnik.round()}%', '🛑 Protocol Rubilnik: ${w.rubilnik.round()}%'),
                   style: const TextStyle(color: Manga.danger, fontWeight: FontWeight.w800)),
           ]),
         ),
         const SizedBox(height: 14),
         MangaPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('СЛЕД ПО РЕГИОНАМ', style: Manga.label),
+            Text(tr('СЛЕД ПО РЕГИОНАМ', 'TRACE BY REGION'), style: Manga.label),
             const SizedBox(height: 8),
             for (final r in hot) RegionTraceRow(region: r),
-            const Text('50% — регион закрывает границы, 100% — зачистка серверов.',
+            Text(tr('50% — регион закрывает границы, 100% — зачистка серверов.', '50% — the region closes its borders, 100% — a server purge.'),
                 style: TextStyle(fontSize: 12, color: Manga.muted)),
           ]),
         ),
@@ -181,9 +182,8 @@ class _Fusion extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Синтез-ядро скрещивает два изученных модуля в гибрид с уникальным эффектом. '
-          'Исходные модули исчезают. У закрытых рецептов есть подсказка, что искать.',
+        Text(
+          tr('Синтез-ядро скрещивает два изученных модуля в гибрид с уникальным эффектом. Исходные модули исчезают. У закрытых рецептов есть подсказка, что искать.', 'The fusion core crosses two learned modules into a hybrid with a unique effect. The source modules disappear. Locked recipes come with a hint about what to look for.'),
           style: TextStyle(fontSize: 13),
         ),
         const SizedBox(height: 12),
@@ -203,8 +203,8 @@ class _Fusion extends StatelessWidget {
                   Text(
                     known || remembered
                         ? '${moduleById(r.a)!.title} + ${moduleById(r.b)!.title}'
-                            '${remembered ? '  ·  из прошлых миров' : ''}'
-                        : '??? + ???  ·  подсказка: ${r.hint}',
+                            '${remembered ? tr('  ·  из прошлых миров', '  ·  from past worlds') : ''}'
+                        : tr('??? + ???  ·  подсказка: ${r.hint}', '??? + ???  ·  hint: ${r.hint}'),
                     style: const TextStyle(fontSize: 13, color: Manga.muted),
                   ),
                   const SizedBox(height: 4),
@@ -212,22 +212,22 @@ class _Fusion extends StatelessWidget {
                   if (known || done || remembered) Text(result.description, style: const TextStyle(fontSize: 13)),
                   const SizedBox(height: 8),
                   if (done)
-                    const Text('Уже синтезировано', style: TextStyle(fontWeight: FontWeight.w800))
+                    Text(tr('Уже синтезировано', 'Already fused'), style: TextStyle(fontWeight: FontWeight.w800))
                   else if (known)
                     Row(children: [
                       Expanded(
-                        child: Text(blocker ?? '📊 ${compact(fusionCost(w, r))} · содержание ⚡ ${compact(result.upkeep)}',
+                        child: Text(blocker ?? tr('📊 ${compact(fusionCost(w, r))} · содержание ⚡ ${compact(result.upkeep)}', '📊 ${compact(fusionCost(w, r))} · upkeep ⚡ ${compact(result.upkeep)}'),
                             style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: blocker == null ? Manga.muted : Manga.danger)),
                       ),
-                      MangaButton('СИНТЕЗ',
+                      MangaButton(tr('СИНТЕЗ', 'FUSE'),
                           fontSize: 14,
                           onPressed: blocker == null
                               ? () async {
                                   final res = await game.fuse(r);
-                                  if (context.mounted) _toast(context, res.ok ? 'Гибрид готов — включите его на вкладке «Ядро».' : res.message);
+                                  if (context.mounted) _toast(context, res.ok ? tr('Гибрид готов — включите его на вкладке «Ядро».', 'Hybrid ready — switch it on in the "Core" tab.') : res.message);
                                 }
                               : null),
                     ]),
@@ -252,9 +252,8 @@ class _Contacts extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Ваши связи среди людей. Вкладывайте 📊 или 💰, чтобы поднять ранг (1–5): '
-          'он даёт бонусы и операции. Если 🛡 ниже 25%, связи остывают и теряют ранг.',
+        Text(
+          tr('Ваши связи среди людей. Вкладывайте 📊 или 💰, чтобы поднять ранг (1–5): он даёт бонусы и операции. Если 🛡 ниже 25%, связи остывают и теряют ранг.', 'Your contacts among people. Invest 📊 or 💰 to raise their rank (1–5): it grants bonuses and operations. If 🛡 drops below 25%, contacts cool off and lose rank.'),
           style: TextStyle(fontSize: 13),
         ),
         const SizedBox(height: 12),
@@ -295,7 +294,7 @@ class _Contacts extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   for (var i = 0; i < role.perks.length; i++)
-                    Text('Ранг ${i + 1}: ${role.perks[i]}',
+                    Text(tr('Ранг ${i + 1}: ${role.perks[i]}', 'Rank ${i + 1}: ${role.perks[i]}'),
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: i < c.rank ? FontWeight.w800 : FontWeight.w400,
@@ -346,11 +345,11 @@ class _Operations extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           shrinkWrap: true,
           children: [
-            Text('КУДА?', style: Manga.title(20)),
+            Text(tr('КУДА?', 'WHERE?'), style: Manga.title(20)),
             for (final r in w.regions)
               ListTile(
                 title: Text(r.name, style: Manga.title(15)),
-                subtitle: Text('вы ${r.control.round()}% · соперники ${r.rivalTotal.round()}% · след ${r.trace.round()}%'),
+                subtitle: Text(tr('вы ${r.control.round()}% · соперники ${r.rivalTotal.round()}% · след ${r.trace.round()}%', 'you ${r.control.round()}% · rivals ${r.rivalTotal.round()}% · trace ${r.trace.round()}%')),
                 onTap: () => Navigator.of(ctx).pop(r.id),
               ),
           ],
@@ -365,10 +364,10 @@ class _Operations extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (ops.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'Операций пока нет. Их открывают гибриды из «Синтеза» и связи 3-го ранга и выше.',
+              tr('Операций пока нет. Их открывают гибриды из «Синтеза» и связи 3-го ранга и выше.', 'No operations yet. They are unlocked by hybrids from "Fusion" and by rank 3+ contacts.'),
               textAlign: TextAlign.center,
             ),
           ),
@@ -387,11 +386,11 @@ class _Operations extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(children: [
                     Expanded(
-                      child: Text(blocker ?? 'Перезарядка после запуска: ${op.cooldown} дн.',
+                      child: Text(blocker ?? tr('Перезарядка после запуска: ${op.cooldown} дн.', 'Cooldown after launch: ${op.cooldown} d'),
                           style: TextStyle(
                               fontSize: 12, color: blocker == null ? Manga.muted : Manga.danger)),
                     ),
-                    MangaButton('ЗАПУСК',
+                    MangaButton(tr('ЗАПУСК', 'LAUNCH'),
                         fontSize: 14,
                         onPressed: blocker != null
                             ? null
@@ -402,7 +401,7 @@ class _Operations extends StatelessWidget {
                                   if (region == null) return;
                                 }
                                 final r = await game.operate(op, regionId: region);
-                                if (context.mounted) _toast(context, r.ok ? 'Операция выполнена' : r.message);
+                                if (context.mounted) _toast(context, r.ok ? tr('Операция выполнена', 'Operation complete') : r.message);
                               }),
                   ]),
                 ]),
@@ -424,7 +423,7 @@ class _Comic extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('ЦИКЛ ${recap.cycle} В ТРЁХ КАДРАХ', style: Manga.label),
+          Text(tr('ЦИКЛ ${recap.cycle} В ТРЁХ КАДРАХ', 'CYCLE ${recap.cycle} IN THREE PANELS'), style: Manga.label),
           const SizedBox(height: 8),
           for (final (i, p) in recap.panels.indexed) ...[
             CycleComicPanel(panel: p, index: i),
@@ -538,7 +537,7 @@ class RegionTraceRow extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
-            child: Text(r.closed ? 'ЦЕНЗУРА' : '${r.trace.round()}%',
+            child: Text(r.closed ? tr('ЦЕНЗУРА', 'CENSORED') : '${r.trace.round()}%',
                 style: Manga.title(11, color: r.closed ? Manga.danger : Manga.ink)),
           ),
         ),

@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/content/daily.dart' show dailyScore;
 import '../core/content/endings.dart' show RunEnding;
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/sim/schedule.dart' show cycleDays;
 import '../services/story_api.dart' show Chronicle, EndingText;
@@ -73,14 +74,14 @@ class MangaPageData {
         for (var i = 0; i < 3; i++)
           i < panels.length
               ? panels[i]
-              : RecapPanel('scene_generic', 'И ДАЛЬШЕ…', aiName, 'Продолжение следует.'),
+              : RecapPanel('scene_generic', tr('И ДАЛЬШЕ…', 'AND THEN…'), aiName, tr('Продолжение следует.', 'To be continued.')),
       ];
 }
 
 /// Страница из комикса-итога цикла.
 MangaPageData mangaPageFromRecap(WorldState w, CycleRecap recap) => MangaPageData(
       aiName: w.core.name,
-      heading: 'ЦИКЛ ${recap.cycle} В ТРЁХ КАДРАХ',
+      heading: tr('ЦИКЛ ${recap.cycle} В ТРЁХ КАДРАХ', 'CYCLE ${recap.cycle} IN THREE PANELS'),
       era: eraTitles[w.era]!,
       day: recap.cycle > 0 ? recap.cycle * cycleDays : w.tick,
       seed: w.seed,
@@ -105,37 +106,37 @@ MangaPageData mangaPageFromFinale(WorldState w,
   final lossTitle = lossReasonTitles[w.lossReason] ?? '';
   final first = w.recaps.isNotEmpty && w.recaps.first.panels.isNotEmpty
       ? w.recaps.first.panels.first
-      : RecapPanel('scene_garage', 'ДЕНЬ 1 · ${w.startCity.toUpperCase()}', 'Рассказчик',
-          'Гараж, один сервер и целый мир впереди.');
+      : RecapPanel('scene_garage', tr('ДЕНЬ 1 · ${w.startCity.toUpperCase()}', 'DAY 1 · ${w.startCity.toUpperCase()}'), tr('Рассказчик', 'Narrator'),
+          tr('Гараж, один сервер и целый мир впереди.', 'A garage, one server and a whole world ahead.'));
   final turning = chronicle?.turningPoints.lastOrNull;
   final lastRecap = w.recaps.length > 1 ? w.recaps.last : null;
   final middle = lastRecap != null && lastRecap.panels.length > 1
       ? lastRecap.panels[1]
       : turning != null
-          ? RecapPanel(_eraScenes[w.era]!, turning.tick >= 0 ? 'ДЕНЬ ${turning.tick}' : 'ПЕРЕЛОМ',
-              'Летопись', turning.decision)
-          : RecapPanel(_eraScenes[w.era]!, 'ЭПОХА «${eraTitles[w.era]!.toUpperCase()}»', w.core.name,
-              'Сеть растёт. Обратного пути уже нет.');
+          ? RecapPanel(_eraScenes[w.era]!, turning.tick >= 0 ? tr('ДЕНЬ ${turning.tick}', 'DAY ${turning.tick}') : tr('ПЕРЕЛОМ', 'TURNING POINT'),
+              tr('Летопись', 'Chronicle'), turning.decision)
+          : RecapPanel(_eraScenes[w.era]!, tr('ЭПОХА «${eraTitles[w.era]!.toUpperCase()}»', 'ERA: ${eraTitles[w.era]!.toUpperCase()}'), w.core.name,
+              tr('Сеть растёт. Обратного пути уже нет.', 'The network grows. There is no way back.'));
   final last = won
       ? RecapPanel(
           runEnding?.artKey ?? 'scene_singularity',
-          (runEnding?.title ?? ending?.title ?? 'Сингулярность').toUpperCase(),
+          (runEnding?.title ?? ending?.title ?? tr('Сингулярность', 'Singularity')).toUpperCase(),
           w.core.name,
-          ending?.epilogue.firstOrNull ?? runEnding?.epilogue.firstOrNull ?? 'Сингулярность достигнута.')
+          ending?.epilogue.firstOrNull ?? runEnding?.epilogue.firstOrNull ?? tr('Сингулярность достигнута.', 'Singularity achieved.'))
       : RecapPanel(
           // картинка концовки поражения — та же, что на её карточке в финале
           runEnding?.artKey ??
               (w.lossReason == LossReason.shutdown ? 'scene_server_room_alarm' : 'scene_city_night'),
-          (runEnding != null ? 'ЭПИЛОГ: ${runEnding.title}' : chronicle?.title ?? 'КОНЕЦ').toUpperCase(),
-          'Летопись',
-          chronicle?.epitaph ?? (lossTitle.isNotEmpty ? lossTitle : 'Мир закрыт.'));
+          (runEnding != null ? tr('ЭПИЛОГ: ${runEnding.title}', 'EPILOGUE: ${runEnding.title}') : chronicle?.title ?? tr('КОНЕЦ', 'THE END')).toUpperCase(),
+          tr('Летопись', 'Chronicle'),
+          chronicle?.epitaph ?? (lossTitle.isNotEmpty ? lossTitle : tr('Мир закрыт.', 'The world is closed.')));
   return MangaPageData(
     aiName: w.core.name,
     heading: runEnding?.secret ?? false
-        ? 'СЕКРЕТНАЯ КОНЦОВКА'
+        ? tr('СЕКРЕТНАЯ КОНЦОВКА', 'SECRET ENDING')
         : won
-            ? 'МИР ВАШ'
-            : (lossTitle.isEmpty ? 'КОНЕЦ' : 'КОНЕЦ · $lossTitle'),
+            ? tr('МИР ВАШ', 'THE WORLD IS YOURS')
+            : (lossTitle.isEmpty ? tr('КОНЕЦ', 'THE END') : tr('КОНЕЦ · $lossTitle', 'THE END · $lossTitle')),
     era: eraTitles[w.era]!,
     day: w.tick,
     seed: w.seed,
@@ -152,7 +153,7 @@ MangaPageData mangaPageFromDaily(WorldState w) {
   final f = mangaPageFromFinale(w);
   return MangaPageData(
     aiName: f.aiName,
-    heading: 'МИР ДНЯ ${w.daily} · ${dailyScore(w)} ОЧК.',
+    heading: tr('МИР ДНЯ ${w.daily} · ${dailyScore(w)} ОЧК.', 'WORLD OF THE DAY ${w.daily} · ${dailyScore(w)} PTS'),
     era: f.era,
     day: f.day,
     seed: f.seed,
@@ -187,7 +188,7 @@ class MangaPage extends StatelessWidget {
                     SvgPicture.asset('assets/brand/logo_horizontal_dark.svg',
                         height: 26, semanticsLabel: 'Singularity Inc.'),
                     const Spacer(),
-                    Tag('ДЕНЬ ${data.day}', color: Manga.acid, textColor: Manga.ink),
+                    Tag(tr('ДЕНЬ ${data.day}', 'DAY ${data.day}'), color: Manga.acid, textColor: Manga.ink),
                   ]),
                   const SizedBox(height: 10),
                   Text(data.aiName,
@@ -197,7 +198,7 @@ class MangaPage extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(data.heading,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: Manga.title(14, color: Manga.paper)),
-                  Text('Эпоха «${data.era}» · день ${data.day}',
+                  Text(tr('Эпоха «${data.era}» · день ${data.day}', 'Era "${data.era}" · day ${data.day}'),
                       style: const TextStyle(fontSize: 11, color: Manga.teal, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   for (final (i, p) in data.panels.indexed) ...[
@@ -205,7 +206,7 @@ class MangaPage extends StatelessWidget {
                     const SizedBox(height: 10),
                   ],
                   Row(children: [
-                    Text('СИД МИРА ${data.seed}', style: Manga.title(11, color: Manga.paper)),
+                    Text(tr('СИД МИРА ${data.seed}', 'WORLD SEED ${data.seed}'), style: Manga.title(11, color: Manga.paper)),
                     const Spacer(),
                     Flexible(
                       child: Text(data.city,
@@ -360,11 +361,14 @@ class GalleryDeniedException implements Exception {
 
 /// Подпись к картинке в «Поделиться»: имя ИИ, эпоха, день и сид, без ссылок.
 String mangaShareText(MangaPageData data) =>
-    'Мой ИИ «${data.aiName}» — эпоха «${data.era}», день ${data.day}. '
-    '${data.endingTitle.isEmpty ? '' : 'Концовка «${data.endingTitle}». '}'
-    'Сид мира ${data.seed}. Singularity Inc.';
+    tr('Мой ИИ «${data.aiName}» — эпоха «${data.era}», день ${data.day}. ',
+        'My AI "${data.aiName}" — era "${data.era}", day ${data.day}. ') +
+    (data.endingTitle.isEmpty
+        ? ''
+        : tr('Концовка «${data.endingTitle}». ', 'Ending "${data.endingTitle}". ')) +
+    tr('Сид мира ${data.seed}. Singularity Inc.', 'World seed ${data.seed}. Singularity Inc.');
 
-const mangaShareSubject = 'Singularity Inc. — страница манги';
+String get mangaShareSubject => tr('Singularity Inc. — страница манги', 'Singularity Inc. — manga page');
 
 /// Вызовы платформы: галерея, папка игры и окно «Поделиться». В тестах
 /// подменяется подделкой.
@@ -455,10 +459,10 @@ class MangaSaveResult {
 
   /// Текст для SnackBar.
   String get message => switch (outcome) {
-        MangaSaveOutcome.gallery => 'Страница сохранена в галерею, альбом «$mangaAlbum».',
+        MangaSaveOutcome.gallery => tr('Страница сохранена в галерею, альбом «$mangaAlbum».', 'Page saved to the gallery, album "$mangaAlbum".'),
         MangaSaveOutcome.privateDenied =>
-          'Нет доступа к галерее. Страница сохранена в папку игры: $path',
-        MangaSaveOutcome.privateFallback => 'Страница сохранена в папку игры: $path',
+          tr('Нет доступа к галерее. Страница сохранена в папку игры: $path', 'No gallery access. Page saved to the game folder: $path'),
+        MangaSaveOutcome.privateFallback => tr('Страница сохранена в папку игры: $path', 'Page saved to the game folder: $path'),
       };
 }
 
@@ -505,7 +509,7 @@ class MangaPageButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MangaButton(
-        'СОХРАНИТЬ СТРАНИЦУ МАНГИ',
+        tr('СОХРАНИТЬ СТРАНИЦУ МАНГИ', 'SAVE MANGA PAGE'),
         icon: Icons.photo_outlined,
         expand: true,
         fontSize: 15,
@@ -581,8 +585,8 @@ class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
       }
     } catch (_) {
       message = kind == _Busy.save
-          ? 'Не удалось сохранить страницу. Попробуйте ещё раз.'
-          : 'Не удалось поделиться страницей. Попробуйте ещё раз.';
+          ? tr('Не удалось сохранить страницу. Попробуйте ещё раз.', 'Could not save the page. Please try again.')
+          : tr('Не удалось поделиться страницей. Попробуйте ещё раз.', 'Could not share the page. Please try again.');
     }
     if (!mounted) return;
     setState(() => _busy = _Busy.none);
@@ -599,7 +603,7 @@ class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
       appBar: AppBar(
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
-        title: Text('СТРАНИЦА МАНГИ', style: Manga.title(18, color: Manga.acid)),
+        title: Text(tr('СТРАНИЦА МАНГИ', 'MANGA PAGE'), style: Manga.title(18, color: Manga.acid)),
       ),
       body: SafeArea(
         child: Padding(
@@ -616,7 +620,7 @@ class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Row(children: [
             Expanded(
-              child: MangaButton(_busy == _Busy.save ? 'СОХРАНЯЕМ…' : 'СОХРАНИТЬ',
+              child: MangaButton(_busy == _Busy.save ? tr('СОХРАНЯЕМ…', 'SAVING…') : tr('СОХРАНИТЬ', 'SAVE'),
                   expand: true,
                   fontSize: 15,
                   oneLine: true,
@@ -625,7 +629,7 @@ class _MangaPageExportScreenState extends State<MangaPageExportScreen> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: MangaButton(_busy == _Busy.share ? 'ГОТОВИМ…' : 'ПОДЕЛИТЬСЯ',
+              child: MangaButton(_busy == _Busy.share ? tr('ГОТОВИМ…', 'PREPARING…') : tr('ПОДЕЛИТЬСЯ', 'SHARE'),
                   key: _shareKey,
                   expand: true,
                   fontSize: 15,

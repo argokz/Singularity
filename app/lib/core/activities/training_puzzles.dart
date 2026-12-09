@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
@@ -118,22 +119,22 @@ class QueuePuzzle {
 
   ArcadeOutcome finish(WorldState w) {
     if (!solved) {
-      return const ArcadeOutcome(
+      return ArcadeOutcome(
         good: false,
-        lines: ['Весы так и не выровнялись.'],
+        lines: [tr('Весы так и не выровнялись.', 'The scales never balanced.')],
         score: 0,
       );
     }
     final reserve = math.max(1, (capacity(w) * (0.06 + 0.03 * stars)).round());
     w.rent.add(Rent(reserve.toDouble(), w.tick + 5));
-    final line = '⚡ +$reserve мощности на 5 дн.';
-    w.addLog('Очереди уравнены. $line', LogKind.good);
+    final line = tr('⚡ +$reserve мощности на 5 дн.', '⚡ +$reserve compute for 5 d');
+    w.addLog(tr('Очереди уравнены. $line', 'Queues balanced. $line'), LogKind.good);
     return ArcadeOutcome(
       good: true,
       lines: [
         '${'★' * stars}${'☆' * (3 - stars)}',
         line,
-        'Перекладываний: $moves',
+        tr('Перекладываний: $moves', 'Moves: $moves'),
       ],
       score: stars * 100 + jobs.length * 10,
     );
@@ -235,20 +236,20 @@ class StripPuzzle {
 
   ArcadeOutcome finish(WorldState w) {
     if (!solved) {
-      return const ArcadeOutcome(
+      return ArcadeOutcome(
         good: false,
-        lines: ['Кадр так и остался нарезкой.'],
+        lines: [tr('Кадр так и остался нарезкой.', 'The frame stayed in strips.')],
         score: 0,
       );
     }
     final before = w.core[CoreStat.logic];
     w.core.add(CoreStat.logic, 0.5 + 0.5 * stars);
     final line =
-        'Логика +${(w.core[CoreStat.logic] - before).toStringAsFixed(1)}';
-    w.addLog('Кадр из журнала восстановлен. $line.', LogKind.good);
+        tr('Логика +${(w.core[CoreStat.logic] - before).toStringAsFixed(1)}', 'Logic +${(w.core[CoreStat.logic] - before).toStringAsFixed(1)}');
+    w.addLog(tr('Кадр из журнала восстановлен. $line.', 'The log frame is restored. $line.'), LogKind.good);
     return ArcadeOutcome(
       good: true,
-      lines: ['${'★' * stars}${'☆' * (3 - stars)}', line, 'Обменов: $moves'],
+      lines: ['${'★' * stars}${'☆' * (3 - stars)}', line, tr('Обменов: $moves', 'Swaps: $moves')],
       score: stars * 100 + count * 10,
     );
   }
@@ -356,21 +357,21 @@ class CircuitPuzzle {
 
   ArcadeOutcome finish(WorldState w) {
     if (!solved) {
-      return const ArcadeOutcome(
+      return ArcadeOutcome(
         good: false,
-        lines: ['Контур остался активным.'],
+        lines: [tr('Контур остался активным.', 'The circuit stayed lit.')],
         score: 0,
       );
     }
     final reduction = math.min(w.hallucination, 2.0 + 2 * stars);
     w.hallucination -= reduction;
     final line = reduction < 0.05
-        ? 'Галлюцинаций и так нет'
-        : 'Галлюцинации −${reduction.toStringAsFixed(1)}';
-    w.addLog('Контур погашен. $line.', LogKind.good);
+        ? tr('Галлюцинаций и так нет', 'No hallucinations anyway')
+        : tr('Галлюцинации −${reduction.toStringAsFixed(1)}', 'Hallucinations −${reduction.toStringAsFixed(1)}');
+    w.addLog(tr('Контур погашен. $line.', 'Circuit switched off. $line.'), LogKind.good);
     return ArcadeOutcome(
       good: true,
-      lines: ['${'★' * stars}${'☆' * (3 - stars)}', line, 'Нажатий: $moves'],
+      lines: ['${'★' * stars}${'☆' * (3 - stars)}', line, tr('Нажатий: $moves', 'Taps: $moves')],
       score: stars * 100 + size * 10,
     );
   }
@@ -460,17 +461,17 @@ class ProbePuzzle {
     if (!solved) {
       return ArcadeOutcome(
         good: false,
-        lines: ['Доставлено образцов: 0 из ${samples.length}'],
+        lines: [tr('Доставлено образцов: 0 из ${samples.length}', 'Samples delivered: 0 of ${samples.length}')],
         score: 0,
       );
     }
     final data = 12 * eraScale(w.era);
     w.res.data += data;
-    final line = 'Данные +${data.round()}';
-    w.addLog('Зонд доставил оба образца. $line.', LogKind.good);
+    final line = tr('Данные +${data.round()}', 'Data +${data.round()}');
+    w.addLog(tr('Зонд доставил оба образца. $line.', 'The probe delivered both samples. $line.'), LogKind.good);
     return ArcadeOutcome(
       good: true,
-      lines: [line, 'Остаток батареи: $battery'],
+      lines: [line, tr('Остаток батареи: $battery', 'Battery left: $battery')],
       score: 100 + battery * 15,
     );
   }

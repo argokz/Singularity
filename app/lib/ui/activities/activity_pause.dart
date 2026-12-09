@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../manga.dart';
 
 /// Мини-игра на телефоне: ответ на сообщение не должен стоить раунда.
@@ -53,15 +54,15 @@ mixin PauseInBackground<T extends StatefulWidget> on State<T> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('ПАУЗА', style: Manga.title(34, color: Manga.acid)),
+                    Text(tr('ПАУЗА', 'PAUSE'), style: Manga.title(34, color: Manga.acid)),
                     const SizedBox(height: 10),
-                    const Text(
-                      'Вы отвлеклись — игра подождала. Время на паузе не шло.',
+                    Text(
+                      tr('Вы отвлеклись — игра подождала. Время на паузе не шло.', 'You stepped away — the game waited. Time stood still during the pause.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Manga.paper, fontSize: 16),
                     ),
                     const SizedBox(height: 20),
-                    MangaButton('ПРОДОЛЖИТЬ',
+                    MangaButton(tr('ПРОДОЛЖИТЬ', 'CONTINUE'),
                         key: const ValueKey('activity_continue'),
                         icon: Icons.play_arrow,
                         fontSize: 20,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/city_pilots.dart';
 import '../../core/activities/route_audit.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
@@ -61,9 +62,9 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
     final witness = switch (flags == null
         ? null
         : PilotPackage.fromFlags(flags)) {
-      PilotPackage.municipal => 'Пассажир из Озёрска',
-      PilotPackage.logistics => 'Работница порта в Маячном',
-      null => 'Пассажир ночного рейса',
+      PilotPackage.municipal => tr('Пассажир из Озёрска', 'A rider from Ozersk'),
+      PilotPackage.logistics => tr('Работница порта в Маячном', 'A port worker from Mayachny'),
+      null => tr('Пассажир ночного рейса', 'The night bus rider'),
     };
     final theory = _theory;
     final matched = theory != null && _ok;
@@ -71,7 +72,7 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
       backgroundColor: Manga.ink,
       appBar: AppBar(
         title: Text(
-          'РАЗБОР НОЧНОГО РЕЙСА',
+          tr('РАЗБОР НОЧНОГО РЕЙСА', 'NIGHT BUS INVESTIGATION'),
           style: Manga.title(19, color: Manga.acid),
         ),
       ),
@@ -91,7 +92,7 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'С чего начнём публичный разбор?',
+                    tr('С чего начнём публичный разбор?', 'Where do we start the public investigation?'),
                     style: Manga.title(18, color: Manga.paper),
                   ),
                   const SizedBox(height: 8),
@@ -105,8 +106,8 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
                     const SizedBox(height: 8),
                   ],
                 ] else ...[
-                  const Text(
-                    'Сверьте хотя бы два материала и выясните, почему рейс исчез из прогноза.',
+                  Text(
+                    tr('Сверьте хотя бы два материала и выясните, почему рейс исчез из прогноза.', 'Cross-check at least two materials and find out why the bus vanished from the forecast.'),
                     style: TextStyle(color: Manga.paper, fontSize: 15),
                   ),
                   const SizedBox(height: 10),
@@ -124,7 +125,7 @@ class _RouteAuditScreenState extends State<RouteAuditScreen> {
                   ),
                   _Evidence(
                     icon: Icons.receipt_long_outlined,
-                    title: 'Журнал пересчёта',
+                    title: tr('Журнал пересчёта', 'Recalculation log'),
                     detail: cause.log,
                     onOpen: _inspect,
                   ),

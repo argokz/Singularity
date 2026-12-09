@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/neuro_rhythm.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../manga.dart';
@@ -104,9 +105,9 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
 
   String _cellLabel(int i) {
     final n = i + 1;
-    if (_game.lit.containsKey(i)) return 'Нейрон $n: горит, нажмите';
-    if (_game.next == i) return 'Нейрон $n: загорится следующим';
-    return 'Нейрон $n: ждёт';
+    if (_game.lit.containsKey(i)) return tr('Нейрон $n: горит, нажмите', 'Neuron $n: lit, tap it');
+    if (_game.next == i) return tr('Нейрон $n: загорится следующим', 'Neuron $n: lights up next');
+    return tr('Нейрон $n: ждёт', 'Neuron $n: waiting');
   }
 
   @override
@@ -118,7 +119,7 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
         backgroundColor: Manga.ink,
         foregroundColor: Manga.paper,
         title: Text(
-          'НЕЙРО-РИТМ · ${widget.statTitle.toUpperCase()}',
+          tr('НЕЙРО-РИТМ · ${widget.statTitle.toUpperCase()}', 'NEURO-RHYTHM · ${widget.statTitle.toUpperCase()}'),
           style: Manga.title(18, color: Manga.acid),
         ),
       ),
@@ -147,8 +148,8 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
                         child: Text(
                           key: const ValueKey('rhythm-feedback'),
                           switch (flash) {
-                            RhythmTap.hit => '✔ ТОЧНО!',
-                            RhythmTap.miss => '✘ МИМО',
+                            RhythmTap.hit => tr('✔ ТОЧНО!', '✔ PERFECT!'),
+                            RhythmTap.miss => tr('✘ МИМО', '✘ MISS'),
                             null => '',
                           },
                           style: Manga.title(
@@ -206,19 +207,19 @@ class _NeuroRhythmScreenState extends State<NeuroRhythmScreen>
                     const SizedBox(height: 12),
                     if (_done) ...[
                       Text(
-                        'Качество обучения: ${(_game.quality * 100 / 1.2).round()}%',
+                        tr('Качество обучения: ${(_game.quality * 100 / 1.2).round()}%', 'Training quality: ${(_game.quality * 100 / 1.2).round()}%'),
                         style: Manga.title(20, color: Manga.acid),
                       ),
                       const SizedBox(height: 12),
                       MangaButton(
-                        'ЗАБРАТЬ РЕЗУЛЬТАТ',
+                        tr('ЗАБРАТЬ РЕЗУЛЬТАТ', 'CLAIM RESULT'),
                         expand: true,
                         onPressed: () =>
                             Navigator.of(context).pop(_game.quality),
                       ),
                     ] else
-                      const Text(
-                        'Жмите на ⚡. Кольцо сужается — там вспыхнет следующий.',
+                      Text(
+                        tr('Жмите на ⚡. Кольцо сужается — там вспыхнет следующий.', 'Tap the ⚡. Where the ring shrinks, the next one flashes.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Manga.paper),
                       ),
@@ -239,32 +240,31 @@ class _Rules extends StatelessWidget {
   Widget build(BuildContext context) => FillScroll(
     children: [
       const Spacer(),
-      Text('Как играть', style: Manga.title(24, color: Manga.acid)),
+      Text(tr('Как играть', 'How to play'), style: Manga.title(24, color: Manga.acid)),
       const SizedBox(height: 14),
-      const Text(
-        'Нейроны вспыхивают в такт. Жмите на нейрон с молнией, пока он горит.\n'
-        'Промахи снижают качество обучения. Звук не обязателен — всё видно на экране.',
+      Text(
+        tr('Нейроны вспыхивают в такт. Жмите на нейрон с молнией, пока он горит.\nПромахи снижают качество обучения. Звук не обязателен — всё видно на экране.', 'Neurons flash to the beat. Tap the neuron with the lightning while it glows.\nMisses lower training quality. Sound is optional — everything is shown on screen.'),
         textAlign: TextAlign.center,
         style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
       ),
       const SizedBox(height: 18),
-      const Wrap(
+      Wrap(
         alignment: WrapAlignment.center,
         spacing: 18,
         runSpacing: 12,
         children: [
-          _LegendItem(_Neuron(lit: null, approach: null, breath: 1), 'ждёт'),
+          _LegendItem(_Neuron(lit: null, approach: null, breath: 1), tr('ждёт', 'waiting')),
           _LegendItem(
             _Neuron(lit: null, approach: 0.4, breath: 1),
-            'кольцо: скоро\nзагорится',
+            tr('кольцо: скоро\nзагорится', 'ring: lights up\nsoon'),
           ),
           _LegendItem(
             _Neuron(lit: 0.6, approach: null, breath: 1),
-            'молния: жмите!',
+            tr('молния: жмите!', 'lightning: tap!'),
           ),
           _LegendItem(
             _Neuron(lit: null, approach: null, breath: 1, flash: RhythmTap.hit),
-            'попали',
+            tr('попали', 'hit'),
           ),
           _LegendItem(
             _Neuron(
@@ -273,13 +273,13 @@ class _Rules extends StatelessWidget {
               breath: 1,
               flash: RhythmTap.miss,
             ),
-            'мимо',
+            tr('мимо', 'miss'),
           ),
         ],
       ),
       const Spacer(),
       const SizedBox(height: 14),
-      MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: onStart),
+      MangaButton(tr('СТАРТ', 'START'), expand: true, fontSize: 22, onPressed: onStart),
     ],
   );
 }

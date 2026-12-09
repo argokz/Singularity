@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/content/agent_portraits.dart';
 import '../../core/content/world_content.dart';
 import '../../core/difficulty.dart';
@@ -16,7 +17,7 @@ import '../../core/sim/deadline_cards.dart' show ruDays;
 String chanceText(double c, NumberVisibility vis) => switch (vis) {
   NumberVisibility.exact => '${(c * 100).round()}%',
   NumberVisibility.ranges => '~${((c * 10).round() * 10)}%',
-  NumberVisibility.hidden => c > 0.7 ? 'надёжно' : (c > 0.45 ? 'рискованно' : 'авантюра'),
+  NumberVisibility.hidden => c > 0.7 ? tr('надёжно', 'safe') : (c > 0.45 ? tr('рискованно', 'risky') : tr('авантюра', 'long shot')),
 };
 
 class AgentsTab extends StatelessWidget {
@@ -28,7 +29,7 @@ class AgentsTab extends StatelessWidget {
     if (w.activeAgents.length < agentLimit(w)) {
       return [
         MangaButton(
-          'СОЗДАТЬ АГЕНТА  ($count)',
+          tr('СОЗДАТЬ АГЕНТА  ($count)', 'CREATE AGENT  ($count)'),
           expand: true,
           icon: Icons.person_add_alt_1,
           onPressed: () => _hireSheet(context),
@@ -36,12 +37,12 @@ class AgentsTab extends StatelessWidget {
       ];
     }
     return [
-      MangaButton('КОМАНДА ПОЛНАЯ  ($count)', expand: true, icon: Icons.groups),
+      MangaButton(tr('КОМАНДА ПОЛНАЯ  ($count)', 'TEAM FULL  ($count)'), expand: true, icon: Icons.groups),
       const SizedBox(height: 6),
       Text(
         w.era == Era.singularity
-            ? 'Мест для новых агентов больше нет.'
-            : 'Новые места появятся в следующей эпохе.',
+            ? tr('Мест для новых агентов больше нет.', 'No more room for new agents.')
+            : tr('Новые места появятся в следующей эпохе.', 'New slots open in the next era.'),
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 13, color: Manga.muted),
       ),
@@ -81,8 +82,8 @@ class AgentsTab extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 14),
-                const Text(
-                  'Создайте первого агента, чтобы поручать задания.',
+                Text(
+                  tr('Создайте первого агента, чтобы поручать задания.', 'Create your first agent to give out missions.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Manga.paper),
                 ),
@@ -97,7 +98,7 @@ class AgentsTab extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               iconColor: Manga.ink,
               collapsedIconColor: Manga.ink,
-              title: Text('ПОТЕРЯНЫ: ${lost.length}', style: Manga.title(15, color: Manga.ink)),
+              title: Text(tr('ПОТЕРЯНЫ: ${lost.length}', 'LOST: ${lost.length}'), style: Manga.title(15, color: Manga.ink)),
               children: [
                 for (final a in lost)
                   ListTile(
@@ -106,9 +107,9 @@ class AgentsTab extends StatelessWidget {
                     title: Text(a.name, style: Manga.title(15, color: Manga.ink)),
                     subtitle: Text(
                       a.status == AgentStatus.captured
-                          ? g(a.gender, 'пойман на задании', 'поймана на задании') +
-                                (rescueFor(w, a.id) != null ? ' · можно вызволить' : '')
-                          : g(a.gender, 'перешёл к сопернику', 'перешла к сопернику'),
+                          ? g(a.gender, tr('пойман на задании', 'caught on a mission'), tr('поймана на задании', 'caught on a mission')) +
+                                (rescueFor(w, a.id) != null ? tr(' · можно вызволить', ' · can be rescued') : '')
+                          : g(a.gender, tr('перешёл к сопернику', 'defected to a rival'), tr('перешла к сопернику', 'defected to a rival')),
                       style: const TextStyle(color: Manga.muted),
                     ),
                   ),
@@ -152,7 +153,7 @@ class _HireSheetState extends State<_HireSheet> {
     // должны пересчитываться, а не застывать на момент открытия.
     final w = GameScope.of(context).world;
     if (w == null || !w.isAlive) {
-      return const Padding(padding: EdgeInsets.all(24), child: Text('Игра окончена'));
+      return Padding(padding: EdgeInsets.all(24), child: Text(tr('Игра окончена', 'Game over')));
     }
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
@@ -160,12 +161,12 @@ class _HireSheetState extends State<_HireSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('НОВЫЙ АГЕНТ', style: Manga.title(22)),
+            Text(tr('НОВЫЙ АГЕНТ', 'NEW AGENT'), style: Manga.title(22)),
             const SizedBox(height: 10),
             TextField(
               controller: name,
               maxLength: 24,
-              decoration: const InputDecoration(hintText: 'Имя (можно пусто — придумаем)'),
+              decoration: InputDecoration(hintText: tr('Имя (можно пусто — придумаем)', 'Name (leave empty — we\'ll make one up)')),
             ),
             for (final info in agentClasses.values)
               Builder(
@@ -194,7 +195,7 @@ class _HireSheetState extends State<_HireSheet> {
                                 Text(info.description, style: const TextStyle(fontSize: 13)),
                                 Text(
                                   blocker ??
-                                      '💰 ${compact(cost.money)} · занимает ⚡ ${cost.flops.round()} FLOPS · содержание 💰 ${info.upkeep.round()}/день',
+                                      tr('💰 ${compact(cost.money)} · занимает ⚡ ${cost.flops.round()} FLOPS · содержание 💰 ${info.upkeep.round()}/день', '💰 ${compact(cost.money)} · uses ⚡ ${cost.flops.round()} FLOPS · upkeep 💰 ${info.upkeep.round()}/day'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: blocker == null ? Manga.muted : Manga.danger,
@@ -227,13 +228,14 @@ class _AgentCard extends StatelessWidget {
     final w = game.world!;
     final info = agentClasses[a.cls]!;
     final status = switch (a.status) {
-      AgentStatus.idle => g(a.gender, 'свободен', 'свободна'),
+      AgentStatus.idle => g(a.gender, tr('свободен', 'free'), tr('свободна', 'free')),
       AgentStatus.mission =>
-        '${missionInfos[a.mission!.type]!.title} · ${w.region(a.mission!.regionId)?.name ?? ''} · ещё ${a.mission!.endTick - w.tick} дн.'
+        '${missionInfos[a.mission!.type]!.title} · ${w.region(a.mission!.regionId)?.name ?? ''} · '
+            '${tr('ещё ${a.mission!.endTick - w.tick} дн.', '${a.mission!.endTick - w.tick} d left')}'
             '${_pairNote(w, a.mission!)}',
-      AgentStatus.training => 'учится · ещё ${a.busyUntil - w.tick} дн.',
-      AgentStatus.defected => g(a.gender, 'перешёл к сопернику', 'перешла к сопернику'),
-      AgentStatus.captured => g(a.gender, 'пойман', 'поймана'),
+      AgentStatus.training => tr('учится · ещё ${a.busyUntil - w.tick} дн.', 'training · ${a.busyUntil - w.tick} d left'),
+      AgentStatus.defected => g(a.gender, tr('перешёл к сопернику', 'defected to a rival'), tr('перешла к сопернику', 'defected to a rival')),
+      AgentStatus.captured => g(a.gender, tr('пойман', 'caught'), tr('поймана', 'caught')),
     };
     return Opacity(
       opacity: a.isActive ? 1 : 0.5,
@@ -254,7 +256,7 @@ class _AgentCard extends StatelessWidget {
                         children: [
                           Text(a.name, style: Manga.title(21, color: Manga.paper)),
                           const SizedBox(height: 4),
-                          Text('${info.title} · ур. ${a.level}', style: Manga.title(13, color: Manga.acid)),
+                          Text(tr('${info.title} · ур. ${a.level}', '${info.title} · lvl ${a.level}'), style: Manga.title(13, color: Manga.acid)),
                           Text(traitFor(a), style: const TextStyle(color: Manga.paper, fontSize: 12)),
                         ],
                       ),
@@ -269,7 +271,7 @@ class _AgentCard extends StatelessWidget {
             ],
             if (a.dream.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text('✨ Мечта: ${dreamText(w, a)}',
+              Text(tr('✨ Мечта: ${dreamText(w, a)}', '✨ Dream: ${dreamText(w, a)}'),
                   key: ValueKey('dream_${a.id}'),
                   style: TextStyle(
                       fontSize: 13,
@@ -277,7 +279,7 @@ class _AgentCard extends StatelessWidget {
                       color: a.dreamDone ? Manga.teal : Manga.ink)),
             ],
             if (bondOf(w, a) case final friend?)
-              Text('🤝 Дружит с ${friend.name}',
+              Text(tr('🤝 Дружит с ${friend.name}', '🤝 Friends with ${friend.name}'),
                   key: ValueKey('bond_${a.id}'), style: const TextStyle(fontSize: 13)),
             const SizedBox(height: 8),
             // при крупном шрифте подпись переносится, а не вылезает за карточку
@@ -290,7 +292,7 @@ class _AgentCard extends StatelessWidget {
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: box.maxWidth * 0.55),
                     child: Text(
-                      'лояльность ${a.loyalty.round()}',
+                      tr('лояльность ${a.loyalty.round()}', 'loyalty ${a.loyalty.round()}'),
                       textAlign: TextAlign.end,
                       style: TextStyle(
                         fontSize: 12,
@@ -303,10 +305,10 @@ class _AgentCard extends StatelessWidget {
               ),
             ),
             if (a.isActive && a.loyalty < 35)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: Text(
-                  'Может уйти к сопернику. Обучение поднимет лояльность на 10.',
+                  tr('Может уйти к сопернику. Обучение поднимет лояльность на 10.', 'May defect to a rival. Training raises loyalty by 10.'),
                   style: TextStyle(fontSize: 12, color: Manga.danger, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -316,12 +318,12 @@ class _AgentCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(child: MangaButton('НА ЗАДАНИЕ', fontSize: 15, onPressed: () => _missionSheet(context, a))),
+                  Expanded(child: MangaButton(tr('НА ЗАДАНИЕ', 'ON A MISSION'), fontSize: 15, onPressed: () => _missionSheet(context, a))),
                   const SizedBox(width: 12),
                   // в поздних эпохах цена длиннее: кнопка переносит строку, а не вылезает
                   Flexible(
                     child: MangaButton(
-                      'УЧИТЬ ❤+10 · 💰${compact(agentTrainingCost(w, a))}',
+                      tr('УЧИТЬ ❤+10 · 💰${compact(agentTrainingCost(w, a))}', 'TRAIN ❤+10 · 💰${compact(agentTrainingCost(w, a))}'),
                       color: Manga.paper,
                       fontSize: 14,
                       onPressed: w.res.money >= agentTrainingCost(w, a) ? () => game.trainAgentAction(a.id) : null,
@@ -339,9 +341,18 @@ class _AgentCard extends StatelessWidget {
 
 /// Подпись пары в статусе агента.
 String _pairNote(WorldState w, Mission m) {
-  if (m.partnerId.isNotEmpty) return ' · в паре с ${w.agent(m.partnerId)?.name ?? '?'}';
-  if (m.leadId.isNotEmpty) return ' · напарник ${w.agent(m.leadId)?.name ?? '?'}';
-  if (m.rescueId.isNotEmpty) return ' · за агентом ${w.agent(m.rescueId)?.name ?? '?'}';
+  if (m.partnerId.isNotEmpty) {
+    final name = w.agent(m.partnerId)?.name ?? '?';
+    return tr(' · в паре с $name', ' · paired with $name');
+  }
+  if (m.leadId.isNotEmpty) {
+    final name = w.agent(m.leadId)?.name ?? '?';
+    return tr(' · напарник $name', ' · partner of $name');
+  }
+  if (m.rescueId.isNotEmpty) {
+    final name = w.agent(m.rescueId)?.name ?? '?';
+    return tr(' · за агентом $name', ' · rescuing $name');
+  }
   return '';
 }
 
@@ -365,7 +376,7 @@ class _RescueCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Tag('ОПЕРАЦИЯ «ВЫЗВОЛЕНИЕ»', color: Manga.pulse, textColor: Manga.paper),
+          Tag(tr('ОПЕРАЦИЯ «ВЫЗВОЛЕНИЕ»', 'OPERATION "RESCUE"'), color: Manga.pulse, textColor: Manga.paper),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -377,13 +388,14 @@ class _RescueCard extends StatelessWidget {
                   children: [
                     Text(captured.name, style: Manga.title(18, color: Manga.paper)),
                     Text(
-                      '${g(captured.gender, 'Пойман', 'Поймана')} в регионе «${region?.name ?? rescue.regionId}»',
+                      tr('${g(captured.gender, 'Пойман', 'Поймана')} в регионе «${region?.name ?? rescue.regionId}»',
+                          'Caught in the region "${region?.name ?? rescue.regionId}"'),
                       style: const TextStyle(color: Manga.paper, fontSize: 13),
                     ),
                     Text(
                       rescuer == null
-                          ? 'Окно открыто ещё $left дн. Идти может хакер или дипломат.'
-                          : 'Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - w.tick} дн.',
+                          ? tr('Окно открыто ещё $left дн. Идти может хакер или дипломат.', 'Window open for $left more d. A hacker or diplomat can go.')
+                          : tr('Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - w.tick} дн.', '${rescuer.name} is on the way · ${rescuer.mission!.endTick - w.tick} d left'),
                       style: Manga.title(12, color: Manga.acid),
                     ),
                   ],
@@ -394,7 +406,7 @@ class _RescueCard extends StatelessWidget {
           if (rescuer == null) ...[
             const SizedBox(height: 10),
             MangaButton(
-              canGo ? 'ВЫЗВОЛИТЬ' : 'НУЖЕН СВОБОДНЫЙ ХАКЕР ИЛИ ДИПЛОМАТ',
+              canGo ? tr('ВЫЗВОЛИТЬ', 'RESCUE') : tr('НУЖЕН СВОБОДНЫЙ ХАКЕР ИЛИ ДИПЛОМАТ', 'NEED A FREE HACKER OR DIPLOMAT'),
               expand: true,
               fontSize: 14,
               onPressed: canGo ? () => rescueSheet(context, captured.id) : null,
@@ -419,7 +431,7 @@ Future<void> rescueSheet(BuildContext context, String capturedId) async {
       final captured = w?.agent(capturedId);
       final r = w == null ? null : rescueFor(w, capturedId);
       if (w == null || !w.isAlive || captured == null || r == null) {
-        return const Padding(padding: EdgeInsets.all(24), child: Text('Окно для вызволения закрыто'));
+        return Padding(padding: EdgeInsets.all(24), child: Text(tr('Окно для вызволения закрыто', 'The rescue window is closed')));
       }
       final idle = w.activeAgents.where((x) => x.isIdle).toList();
       return SafeArea(
@@ -427,16 +439,14 @@ Future<void> rescueSheet(BuildContext context, String capturedId) async {
           padding: const EdgeInsets.all(16),
           shrinkWrap: true,
           children: [
-            Text('ВЫЗВОЛИТЬ: ${captured.name}', style: Manga.title(20)),
+            Text(tr('ВЫЗВОЛИТЬ: ${captured.name}', 'RESCUE: ${captured.name}'), style: Manga.title(20)),
             const SizedBox(height: 4),
             Text(
-              '${missionInfos[MissionType.rescue]!.description} '
-              'Задание длится ${missionInfos[MissionType.rescue]!.duration} дн.; '
-              'провал поднимет 👁 след в регионе.',
+              tr('${missionInfos[MissionType.rescue]!.description} Задание длится ${missionInfos[MissionType.rescue]!.duration} дн.; провал поднимет 👁 след в регионе.', '${missionInfos[MissionType.rescue]!.description} The mission takes ${missionInfos[MissionType.rescue]!.duration} d; failure raises 👁 trace in the region.'),
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 10),
-            if (idle.isEmpty) const Text('Нет свободных агентов'),
+            if (idle.isEmpty) Text(tr('Нет свободных агентов', 'No free agents')),
             for (final a in idle)
               Builder(
                 builder: (_) {
@@ -446,7 +456,7 @@ Future<void> rescueSheet(BuildContext context, String capturedId) async {
                     enabled: blocker == null,
                     leading: _AgentPortrait(cls: agentPortraitOf(w, a), size: 44),
                     title: Text(a.name, style: Manga.title(16)),
-                    subtitle: Text(blocker ?? '${agentClasses[a.cls]!.title} · ур. ${a.level}'),
+                    subtitle: Text(blocker ?? tr('${agentClasses[a.cls]!.title} · ур. ${a.level}', '${agentClasses[a.cls]!.title} · lvl ${a.level}')),
                     trailing: blocker == null
                         ? Text(chanceText(rescueChance(w, a, r), w.params.numbers), style: Manga.title(16))
                         : null,
@@ -512,7 +522,7 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
         final w = GameScope.of(ctx).world;
         final agent = w?.agents.where((x) => x.id == a.id).firstOrNull;
         if (w == null || !w.isAlive || agent == null || !agent.isIdle) {
-          return const Padding(padding: EdgeInsets.all(24), child: Text('Агент больше не свободен'));
+          return Padding(padding: EdgeInsets.all(24), child: Text(tr('Агент больше не свободен', 'The agent is no longer free')));
         }
         final regions = regionId == null ? w.regions : w.regions.where((r) => r.id == regionId).toList();
         // напарник мог уйти на другое задание, пока шторка открыта
@@ -526,7 +536,7 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
             controller: scroll,
             padding: const EdgeInsets.all(16),
             children: [
-              Text('${agent.name}: ЗАДАНИЕ', style: Manga.title(22)),
+              Text(tr('${agent.name}: ЗАДАНИЕ', '${agent.name}: MISSION'), style: Manga.title(22)),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -548,15 +558,15 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'Напарники откроются в эпоху «${eraTitles[pairMinEra]}».',
+                    tr('Напарники откроются в эпоху «${eraTitles[pairMinEra]}».', 'Partners unlock in the ${eraTitles[pairMinEra]} era.'),
                     style: const TextStyle(fontSize: 12, color: Manga.muted),
                   ),
                 ),
               if (others.isNotEmpty && pairsUnlocked(w)) ...[
                 const SizedBox(height: 12),
-                Text('НАПАРНИК', style: Manga.title(15)),
-                const Text(
-                  'Необязательно. Только для закрытого цензурой региона (👁 50%+).',
+                Text(tr('НАПАРНИК', 'PARTNER'), style: Manga.title(15)),
+                Text(
+                  tr('Необязательно. Только для закрытого цензурой региона (👁 50%+).', 'Optional. Only for a region closed by censorship (👁 50%+).'),
                   style: TextStyle(fontSize: 12, color: Manga.muted),
                 ),
                 const SizedBox(height: 6),
@@ -565,7 +575,7 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                   runSpacing: 6,
                   children: [
                     ChoiceChip(
-                      label: const Text('Без напарника'),
+                      label: Text(tr('Без напарника', 'No partner')),
                       selected: partner == null,
                       selectedColor: Manga.acid,
                       shape: const RoundedRectangleBorder(),
@@ -619,8 +629,8 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                                 children: [
                                   Text(r.name, style: Manga.title(15)),
                                   Text(
-                                    'вы ${r.control.round()}% · соперники ${r.rivalTotal.round()}% · '
-                                    '👁 ${r.trace.round()}%${r.closed ? ' ЦЕНЗУРА' : ''}',
+                                    '${tr('вы ${r.control.round()}% · соперники ${r.rivalTotal.round()}% · ', 'you ${r.control.round()}% · rivals ${r.rivalTotal.round()}% · ')}'
+                                    '👁 ${r.trace.round()}%${r.closed ? tr(' ЦЕНЗУРА', ' CENSORED') : ''}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: r.closed ? Manga.danger : Manga.ink,
@@ -632,8 +642,7 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                                   // срок важен так же, как шанс: у обещаний есть дата
                                   if (blocker == null)
                                     Text(
-                                      'вернётся на ${w.tick + missionInfos[type]!.duration}-й день '
-                                      '(через ${ruDays(missionInfos[type]!.duration)})',
+                                      tr('вернётся на ${w.tick + missionInfos[type]!.duration}-й день (через ${ruDays(missionInfos[type]!.duration)})', 'returns on day ${w.tick + missionInfos[type]!.duration} (in ${missionInfos[type]!.duration} d)'),
                                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                                     ),
                                 ],
@@ -642,7 +651,7 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                             if (blocker == null)
                               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                                 Text(chanceText(chance, w.params.numbers), style: Manga.title(16)),
-                                const Text('шанс успеха', style: TextStyle(fontSize: 11, color: Manga.muted)),
+                                Text(tr('шанс успеха', 'success chance'), style: TextStyle(fontSize: 11, color: Manga.muted)),
                               ]),
                           ],
                         ),
@@ -663,7 +672,7 @@ Future<void> sendAgentToRegion(BuildContext context, String regionId) async {
   final w = GameScope.read(context).world!;
   final idle = w.agents.where((a) => a.isIdle).toList();
   if (idle.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Нет свободных агентов')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Нет свободных агентов', 'No free agents'))));
     return;
   }
   final a = await showModalBottomSheet<Agent>(
@@ -674,13 +683,13 @@ Future<void> sendAgentToRegion(BuildContext context, String regionId) async {
       padding: const EdgeInsets.all(16),
       shrinkWrap: true,
       children: [
-        Text('КОГО ОТПРАВИТЬ?', style: Manga.title(20)),
+        Text(tr('КОГО ОТПРАВИТЬ?', 'WHO TO SEND?'), style: Manga.title(20)),
         const SizedBox(height: 10),
         for (final a in idle)
           ListTile(
             leading: _AgentPortrait(cls: agentPortraitOf(w, a), size: 44),
             title: Text(a.name, style: Manga.title(16)),
-            subtitle: Text('${agentClasses[a.cls]!.title} · ур. ${a.level}'),
+            subtitle: Text(tr('${agentClasses[a.cls]!.title} · ур. ${a.level}', '${agentClasses[a.cls]!.title} · lvl ${a.level}')),
             onTap: () => Navigator.of(ctx).pop(a),
           ),
       ],

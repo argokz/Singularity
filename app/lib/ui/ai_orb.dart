@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n.dart';
 import '../core/content/easter_eggs.dart';
 import '../core/models.dart';
 import 'manga.dart';
@@ -30,9 +31,9 @@ OrbMood moodFor({
 // Наборы для конструктора облика (индексы хранятся в CoreLook)
 // ---------------------------------------------------------------------------
 
-const orbBodies = ['Сфера', 'Соты', 'Куб', 'Кристалл'];
-const orbEyes = ['Прищур', 'Точки', 'Визор', 'Звёзды', 'Пиксели'];
-const orbRings = ['Кольцо', 'Двойное', 'Спутники', 'Пунктир'];
+List<String> get orbBodies => [tr('Сфера', 'Sphere'), tr('Соты', 'Honeycomb'), tr('Куб', 'Cube'), tr('Кристалл', 'Crystal')];
+List<String> get orbEyes => [tr('Прищур', 'Squint'), tr('Точки', 'Dots'), tr('Визор', 'Visor'), tr('Звёзды', 'Stars'), tr('Пиксели', 'Pixels')];
+List<String> get orbRings => [tr('Кольцо', 'Ring'), tr('Двойное', 'Double'), tr('Спутники', 'Satellites'), tr('Пунктир', 'Dashed')];
 const orbRingColors = [
   Manga.teal,
   Manga.acid,

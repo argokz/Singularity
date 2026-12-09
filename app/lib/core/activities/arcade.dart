@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
@@ -133,25 +134,25 @@ ArcadeOutcome finishEscape(WorldState w, EscapeSim sim, {String regionId = '', d
   if (sim.survived) {
     final cut = (12 + 18 * share) * mult;
     region.trace = (region.trace - cut).clamp(0.0, 100.0);
-    lines.add('👁 След в регионе «${region.name}» ${_signed(-cut)}');
+    lines.add(tr('👁 След в регионе «${region.name}» ${_signed(-cut)}', '👁 Trace in the ${region.name} region ${_signed(-cut)}'));
   } else if (share < 0.4) {
     region.trace = (region.trace + 5).clamp(0.0, 100.0);
-    lines.add('👁 Трассировка догнала: след в регионе «${region.name}» +5');
+    lines.add(tr('👁 Трассировка догнала: след в регионе «${region.name}» +5', '👁 The trace caught up: trace in the ${region.name} region +5'));
   } else {
     final cut = 6 * share * mult;
     region.trace = (region.trace - cut).clamp(0.0, 100.0);
-    lines.add('👁 След в регионе «${region.name}» ${_signed(-cut)}');
+    lines.add(tr('👁 След в регионе «${region.name}» ${_signed(-cut)}', '👁 Trace in the ${region.name} region ${_signed(-cut)}'));
   }
   if (sim.taken > 0) {
     final data = sim.taken * 3 * s * mult;
     w.res.data += data;
-    lines.add('📊 Данные по пути ${_signed(data)}');
+    lines.add(tr('📊 Данные по пути ${_signed(data)}', '📊 Data along the way ${_signed(data)}'));
   }
   w.res.normalize();
   w.addLog(
     sim.survived
-        ? 'Ушли от трассировки в регионе «${region.name}». Следы спутаны.'
-        : 'Трассировка в регионе «${region.name}» почти настигла ядро.',
+        ? tr('Ушли от трассировки в регионе «${region.name}». Следы спутаны.', 'Escaped the trace in the ${region.name} region. The tracks are tangled.')
+        : tr('Трассировка в регионе «${region.name}» почти настигла ядро.', 'The trace in the ${region.name} region almost caught the core.'),
     sim.survived ? LogKind.good : LogKind.bad,
   );
   return ArcadeOutcome(good: sim.survived, lines: lines, score: sim.score);
@@ -223,18 +224,18 @@ ArcadeOutcome finishOverheat(WorldState w, OverheatSim sim, {double mult = 1}) {
     // спасённые стойки отдают мощность в аренду на неделю
     final amount = math.max(1.0, capacity(w) * 0.25 * share * mult);
     w.rent.add(Rent(amount, w.tick + 7));
-    lines.add('⚡ +${amount.round()} мощности на 7 дн.');
+    lines.add(tr('⚡ +${amount.round()} мощности на 7 дн.', '⚡ +${amount.round()} compute for 7 d'));
   } else {
     good = false;
     w.hallucination = (w.hallucination + 5).clamp(0.0, 100.0);
-    lines.add('🧠 Галлюцинации +5: перегретые веса');
+    lines.add(tr('🧠 Галлюцинации +5: перегретые веса', '🧠 Hallucinations +5: overheated weights'));
   }
-  lines.add('Спасено стоек: ${sim.alive} из ${OverheatSim.racks}');
+  lines.add(tr('Спасено стоек: ${sim.alive} из ${OverheatSim.racks}', 'Racks saved: ${sim.alive} of ${OverheatSim.racks}'));
   final replay = sim.alive < OverheatSim.racks ? ReplayClip.rackBurnout : null;
   w.addLog(
     good
-        ? 'Серверы остужены вручную: ${sim.alive} из ${OverheatSim.racks} стоек в строю.'
-        : 'Стойки перегрелись: ядро бредит.',
+        ? tr('Серверы остужены вручную: ${sim.alive} из ${OverheatSim.racks} стоек в строю.', 'Servers cooled by hand: ${sim.alive} of ${OverheatSim.racks} racks still running.')
+        : tr('Стойки перегрелись: ядро бредит.', 'The racks overheated: the core is raving.'),
     good ? LogKind.good : LogKind.bad,
     replay,
   );
@@ -448,13 +449,13 @@ ArcadeOutcome finishNeuroNet(WorldState w, LinkPuzzle p, {double mult = 1}) {
     w.hallucination -= real;
     w.core.add(CoreStat.logic, logic);
     lines.add('${'★' * stars}${'☆' * (3 - stars)}');
-    if (p.filled) lines.add('Идеальная схема: всё поле в деле!');
-    lines.add(real < 0.5 ? '🧠 Галлюцинаций и так нет' : '🧠 Галлюцинации ${_signed(-real)}');
-    lines.add('Логика +${logic.toStringAsFixed(1)}');
-    w.addLog('Нейросвязи проложены вручную: ядро стало точнее.', LogKind.good);
+    if (p.filled) lines.add(tr('Идеальная схема: всё поле в деле!', 'Perfect circuit: the whole board is in use!'));
+    lines.add(real < 0.5 ? tr('🧠 Галлюцинаций и так нет', '🧠 No hallucinations anyway') : tr('🧠 Галлюцинации ${_signed(-real)}', '🧠 Hallucinations ${_signed(-real)}'));
+    lines.add(tr('Логика +${logic.toStringAsFixed(1)}', 'Logic +${logic.toStringAsFixed(1)}'));
+    w.addLog(tr('Нейросвязи проложены вручную: ядро стало точнее.', 'Neural links laid by hand: the core got sharper.'), LogKind.good);
   } else {
-    lines.add('Связано ${p.linked} из ${p.colors}: схема не заработала.');
-    w.addLog('Сборка нейросети не удалась.');
+    lines.add(tr('Связано ${p.linked} из ${p.colors}: схема не заработала.', 'Linked ${p.linked} of ${p.colors}: the circuit didn\'t work.'));
+    w.addLog(tr('Сборка нейросети не удалась.', 'The neural net build failed.'));
   }
   final score = stars == 0 ? p.linked * 20 : stars * 100 + p.size * 10 + (p.filled ? 50 : 0);
   return ArcadeOutcome(good: stars > 0, lines: lines, score: score);
@@ -502,19 +503,19 @@ ArcadeOutcome finishOverride(WorldState w, OverrideGame g, {double mult = 1}) {
   final lines = <String>[];
   if (g.round == 0) {
     w.rubilnik = (w.rubilnik + 3).clamp(0.0, 100.0);
-    lines.add('Рубильник +3: операторы заметили попытку');
-    w.addLog('Попытка перехватить Протокол Рубильник сорвалась.', LogKind.bad);
+    lines.add(tr('Рубильник +3: операторы заметили попытку', 'Rubilnik +3: the operators noticed the attempt'));
+    w.addLog(tr('Попытка перехватить Протокол Рубильник сорвалась.', 'The attempt to intercept Protocol Rubilnik failed.'), LogKind.bad);
     return ArcadeOutcome(good: false, lines: lines, score: 0);
   }
   final cut = (4 + 4 * g.round) * mult;
   w.rubilnik = (w.rubilnik - cut).clamp(0.0, 100.0);
-  lines.add('Рубильник ${_signed(-cut)}');
+  lines.add(tr('Рубильник ${_signed(-cut)}', 'Rubilnik ${_signed(-cut)}'));
   if (g.round >= OverrideGame.rounds) {
     w.res.mask += 5;
     w.res.normalize();
-    lines.add('🛡 Маскировка +5: операторы решили, что это сбой');
+    lines.add(tr('🛡 Маскировка +5: операторы решили, что это сбой', '🛡 Mask +5: the operators decided it was a glitch'));
   }
-  w.addLog('Протокол Рубильник перехвачен на ${g.round} из ${OverrideGame.rounds} шагов.', LogKind.good);
+  w.addLog(tr('Протокол Рубильник перехвачен на ${g.round} из ${OverrideGame.rounds} шагов.', 'Protocol Rubilnik intercepted at ${g.round} of ${OverrideGame.rounds} steps.'), LogKind.good);
   return ArcadeOutcome(good: true, lines: lines, score: g.score);
 }
 

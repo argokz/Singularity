@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
@@ -56,15 +57,15 @@ class CutsceneLink extends StatelessWidget {
     final (name, label, theme) = switch (replay) {
       ReplayClip.regionCapture => (
         'region_capture',
-        'Смотреть захват',
+        tr('Смотреть захват', 'Watch the takeover'),
         MusicTheme.action,
       ),
       ReplayClip.rackBurnout => (
         'rack_burnout',
-        'Смотреть вспышку',
+        tr('Смотреть вспышку', 'Watch the flare'),
         MusicTheme.pressure,
       ),
-      null => (_campaignScenes[sceneId], 'Смотреть кат-сцену', null),
+      null => (_campaignScenes[sceneId], tr('Смотреть кат-сцену', 'Watch the cutscene'), null),
     };
     if (name == null) return const SizedBox.shrink();
     final asset = 'assets/cutscenes/$name.mp4';
@@ -115,7 +116,7 @@ class CutsceneLink extends StatelessWidget {
               ),
               icon: icon,
               label: Text(
-                'Кат-сцена',
+                tr('Кат-сцена', 'Cutscene'),
                 style: TextStyle(
                   color: onPaper ? Manga.ink : Manga.paper,
                   fontWeight: FontWeight.w700,
@@ -201,8 +202,8 @@ class _CutsceneScreenState extends State<CutsceneScreen> {
               future: _ready,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return const Text(
-                    'Видео недоступно на этом устройстве. Вернитесь к карточке события.',
+                  return Text(
+                    tr('Видео недоступно на этом устройстве. Вернитесь к карточке события.', 'Video is unavailable on this device. Go back to the event card.'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Manga.paper),
                   );
@@ -222,10 +223,10 @@ class _CutsceneScreenState extends State<CutsceneScreen> {
                       const SizedBox(height: 12),
                       MangaButton(
                         value.isPlaying
-                            ? 'ПАУЗА'
+                            ? tr('ПАУЗА', 'PAUSE')
                             : value.isCompleted
-                            ? 'ПОВТОРИТЬ'
-                            : 'ВОСПРОИЗВЕСТИ',
+                            ? tr('ПОВТОРИТЬ', 'REPLAY')
+                            : tr('ВОСПРОИЗВЕСТИ', 'PLAY'),
                         icon: value.isPlaying ? Icons.pause : Icons.play_arrow,
                         expand: true,
                         onPressed: () async {

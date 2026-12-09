@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/activities/activities.dart';
 import '../../core/activities/arcade.dart';
 import '../../core/activities/training_puzzles.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
@@ -36,8 +37,8 @@ abstract class _PuzzleState<T extends ArcadeScreen> extends ArcadeState<T> {
           child: OutlinedButton.icon(
             onPressed: onHint == null ? null : () => playMove(onHint),
             icon: const Icon(Icons.lightbulb_outline, color: Manga.acid),
-            label: const Text(
-              'Подсказка −★',
+            label: Text(
+              tr('Подсказка −★', 'Hint −★'),
               style: TextStyle(color: Manga.paper),
             ),
           ),
@@ -62,9 +63,7 @@ class _QueueState extends _PuzzleState<QueueScreen> {
   Activity get activity => Activity.queueBalance;
   @override
   String get rules =>
-      'Все задачи свалены на чашу А — сервер перекосило.\n'
-      'Касайтесь задач, чтобы перекладывать их на чашу Б и обратно.\n'
-      'Выровняйте весы! Чем меньше перекладываний — тем больше звёзд.';
+      tr('Все задачи свалены на чашу А — сервер перекосило.\nКасайтесь задач, чтобы перекладывать их на чашу Б и обратно.\nВыровняйте весы! Чем меньше перекладываний — тем больше звёзд.', 'All tasks are piled on pan A — the server is lopsided.\nTap tasks to move them to pan B and back.\nBalance the scales! Fewer moves — more stars.');
   @override
   bool get isOver => _puzzle.solved;
   @override
@@ -133,10 +132,10 @@ class _QueueState extends _PuzzleState<QueueScreen> {
         Center(
           child: Text(
             diff == 0
-                ? 'Ровно!'
+                ? tr('Ровно!', 'Balanced!')
                 : diff > 0
-                ? 'Чаша А тяжелее на $diff'
-                : 'Чаша Б тяжелее на ${-diff}',
+                ? tr('Чаша А тяжелее на $diff', 'Pan A is heavier by $diff')
+                : tr('Чаша Б тяжелее на ${-diff}', 'Pan B is heavier by ${-diff}'),
             style: Manga.title(18, color: Manga.paper),
           ),
         ),
@@ -145,9 +144,9 @@ class _QueueState extends _PuzzleState<QueueScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _pan('А', false, Manga.acid),
+              _pan(tr('А', 'A'), false, Manga.acid),
               const SizedBox(width: 8),
-              _pan('Б', true, Manga.teal),
+              _pan(tr('Б', 'B'), true, Manga.teal),
             ],
           ),
         ),
@@ -219,7 +218,7 @@ Widget _queueJob({
 }) => Semantics(
   key: ValueKey('queue-job-$index'),
   button: true,
-  label: 'Задача с нагрузкой $load, на чаше ${second ? 'Б' : 'А'}',
+  label: tr('Задача с нагрузкой $load, на чаше ${second ? 'Б' : 'А'}', 'Task with load $load, on pan ${second ? 'B' : 'A'}'),
   child: Material(
     color: second ? Manga.teal : Manga.acid,
     shape: hinted
@@ -255,9 +254,7 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
   Activity get activity => Activity.logOrder;
   @override
   String get rules =>
-      'Кадр с камеры из журнала порезали на полосы и перемешали.\n'
-      'Коснитесь двух полос — они поменяются местами.\n'
-      'Соберите картинку целиком!';
+      tr('Кадр с камеры из журнала порезали на полосы и перемешали.\nКоснитесь двух полос — они поменяются местами.\nСоберите картинку целиком!', 'A camera frame from the log was cut into strips and shuffled.\nTap two strips to swap them.\nRebuild the whole picture!');
   // итог показываем не сразу: пусть картинка «склеится» у игрока на глазах
   @override
   bool get isOver => false;
@@ -273,13 +270,17 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
     });
   }
 
+  int get _placed => [
+    for (var i = 0; i < _puzzle.count; i++)
+      if (_puzzle.inPlace(i)) i,
+  ].length;
+
   @override
   Widget hud(BuildContext context) => Column(
     children: [
       status(
-        'На месте: ${[for (var i = 0; i < _puzzle.count; i++)
-          if (_puzzle.inPlace(i)) i].length}'
-        '/${_puzzle.count}  ·  Обменов: ${_puzzle.moves}',
+        tr('На месте: $_placed/${_puzzle.count}  ·  Обменов: ${_puzzle.moves}',
+            'In place: $_placed/${_puzzle.count}  ·  Swaps: ${_puzzle.moves}'),
       ),
       const SizedBox(height: 4),
       hintBar(
@@ -315,9 +316,9 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Вот как кадр выглядел целиком',
+                    tr('Вот как кадр выглядел целиком', 'This is how the whole frame looked'),
                     style: TextStyle(color: Manga.muted, fontSize: 14),
                   ),
                 ),
@@ -349,7 +350,9 @@ class _LogOrderState extends _PuzzleState<LogOrderScreen> {
       child: Semantics(
         key: ValueKey('strip-$pos'),
         button: true,
-        label: 'Полоса ${pos + 1}${chosen ? ', выбрана' : ''}',
+        label: chosen
+            ? tr('Полоса ${pos + 1}, выбрана', 'Strip ${pos + 1}, selected')
+            : tr('Полоса ${pos + 1}', 'Strip ${pos + 1}'),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => playMove(() {
@@ -681,10 +684,7 @@ class _CircuitState extends _PuzzleState<CircuitScreen> {
   Activity get activity => Activity.lightCircuit;
   @override
   String get rules =>
-      'Погасите все лампы!\n'
-      'Нажатие переключает лампу и её соседей крестиком: '
-      'сверху, снизу, слева и справа.\n'
-      'Чем меньше нажатий — тем больше звёзд.';
+      tr('Погасите все лампы!\nНажатие переключает лампу и её соседей крестиком: сверху, снизу, слева и справа.\nЧем меньше нажатий — тем больше звёзд.', 'Turn off all the lamps!\nA tap toggles the lamp and its neighbors in a cross: above, below, left and right.\nFewer taps — more stars.');
   @override
   bool get isOver => _puzzle.solved;
   @override
@@ -693,7 +693,7 @@ class _CircuitState extends _PuzzleState<CircuitScreen> {
   @override
   Widget hud(BuildContext context) => Column(
     children: [
-      status('Горит: ${_puzzle.remaining}  ·  Нажатий: ${_puzzle.moves}'),
+      status(tr('Горит: ${_puzzle.remaining}  ·  Нажатий: ${_puzzle.moves}', 'Lit: ${_puzzle.remaining}  ·  Taps: ${_puzzle.moves}')),
       const SizedBox(height: 4),
       hintBar(
         stars: math.max(1, 3 - _puzzle.hints),
@@ -710,7 +710,9 @@ class _CircuitState extends _PuzzleState<CircuitScreen> {
       final hinted = _hinted == index;
       return _Cell(
         label:
-            'Ряд ${index ~/ _puzzle.size + 1}, столбец ${index % _puzzle.size + 1}, ${lit ? 'горит' : 'погасла'}${hinted ? ', подсказка' : ''}',
+            '${tr('Ряд ${index ~/ _puzzle.size + 1}, столбец ${index % _puzzle.size + 1}', 'Row ${index ~/ _puzzle.size + 1}, column ${index % _puzzle.size + 1}')}, '
+            '${lit ? tr('горит', 'lit') : tr('погасла', 'off')}'
+            '${hinted ? tr(', подсказка', ', hint') : ''}',
         icon: hinted
             ? Icons.touch_app
             : (lit ? Icons.light_mode : Icons.circle_outlined),
@@ -739,8 +741,7 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
   Activity get activity => Activity.probe;
   @override
   String get rules =>
-      'Перемещайте зонд на соседние клетки в белой рамке. '
-      'Возьмите оба образца и доберитесь до выхода. Каждый шаг тратит заряд.';
+      tr('Перемещайте зонд на соседние клетки в белой рамке. Возьмите оба образца и доберитесь до выхода. Каждый шаг тратит заряд.', 'Move the probe to neighboring cells in the white frame. Grab both samples and reach the exit. Every step uses charge.');
   @override
   bool get isOver => _puzzle.over;
   @override
@@ -752,12 +753,12 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
     runSpacing: 6,
     children: [
       Tag(
-        'Заряд ${_puzzle.battery}',
+        tr('Заряд ${_puzzle.battery}', 'Charge ${_puzzle.battery}'),
         color: _puzzle.battery <= 3 ? Manga.pulse : Manga.acid,
         textColor: Manga.ink,
       ),
       Tag(
-        'Образцы ${_puzzle.collected.length}/${_puzzle.samples.length}',
+        tr('Образцы ${_puzzle.collected.length}/${_puzzle.samples.length}', 'Samples ${_puzzle.collected.length}/${_puzzle.samples.length}'),
         color: Manga.teal,
         textColor: Manga.ink,
       ),
@@ -773,10 +774,10 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
       Wrap(
         spacing: 12,
         runSpacing: 7,
-        children: const [
-          _Legend(Icons.diamond_outlined, 'Образец'),
-          _Legend(Icons.flag_outlined, 'Выход'),
-          _Legend(Icons.block, 'Стена'),
+        children: [
+          _Legend(Icons.diamond_outlined, tr('Образец', 'Sample')),
+          _Legend(Icons.flag_outlined, tr('Выход', 'Exit')),
+          _Legend(Icons.block, tr('Стена', 'Wall')),
         ],
       ),
     ],
@@ -785,20 +786,20 @@ class _ProbeState extends _PuzzleState<ProbeScreen> {
   Widget _tile(int index) {
     final movable = _puzzle.canMove(index);
     final (label, icon) = switch (index) {
-      _ when index == _puzzle.position => ('зонд', Icons.explore),
-      _ when index == _puzzle.exit => ('выход', Icons.flag_outlined),
-      _ when _puzzle.walls.contains(index) => ('стена', Icons.block),
+      _ when index == _puzzle.position => (tr('зонд', 'probe'), Icons.explore),
+      _ when index == _puzzle.exit => (tr('выход', 'exit'), Icons.flag_outlined),
+      _ when _puzzle.walls.contains(index) => (tr('стена', 'wall'), Icons.block),
       _
           when _puzzle.samples.contains(index) &&
               !_puzzle.collected.contains(index) =>
-        ('образец', Icons.diamond_outlined),
-      _ => ('свободно', Icons.circle_outlined),
+        (tr('образец', 'sample'), Icons.diamond_outlined),
+      _ => (tr('свободно', 'empty'), Icons.circle_outlined),
     };
     final on = movable || index == _puzzle.position;
     return _Cell(
       label:
-          'Ряд ${index ~/ ProbePuzzle.size + 1}, столбец ${index % ProbePuzzle.size + 1}, $label'
-          '${movable ? ', можно шагнуть' : ''}',
+          '${tr('Ряд ${index ~/ ProbePuzzle.size + 1}, столбец ${index % ProbePuzzle.size + 1}', 'Row ${index ~/ ProbePuzzle.size + 1}, column ${index % ProbePuzzle.size + 1}')}, $label'
+          '${movable ? tr(', можно шагнуть', ', can step') : ''}',
       icon: icon,
       outlined: movable,
       color: index == _puzzle.position

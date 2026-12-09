@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/difficulty.dart';
 import '../../core/models.dart';
 import '../../core/sim/contracts.dart';
@@ -38,7 +39,7 @@ class FeedTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (queue.isNotEmpty) ...[
-          Text('РЕШЕНИЯ', style: Manga.label),
+          Text(tr('РЕШЕНИЯ', 'DECISIONS'), style: Manga.label),
           const SizedBox(height: 6),
           for (final decision in queue)
             ListTile(
@@ -47,10 +48,10 @@ class FeedTab extends StatelessWidget {
               subtitle: Text(
                 switch (w) {
                   final w when w.mode == GameMode.session && w.difficulty != Difficulty.singularity =>
-                    'Время стоит, пока вы не решите',
+                    tr('Время стоит, пока вы не решите', 'Time stands still until you decide'),
                   final w when w.mode == GameMode.session =>
-                    'Осталось ${(game.minutesLeft(decision) / w.params.tickMinutes).ceil()} дн.',
-                  _ => 'Осталось ${game.minutesLeft(decision).ceil()} активных мин.',
+                    tr('Осталось ${(game.minutesLeft(decision) / w.params.tickMinutes).ceil()} дн.', '${(game.minutesLeft(decision) / w.params.tickMinutes).ceil()} d left'),
+                  _ => tr('Осталось ${game.minutesLeft(decision).ceil()} активных мин.', '${game.minutesLeft(decision).ceil()} active min left'),
                 },
               ),
               trailing: const Icon(Icons.chevron_right),
@@ -69,21 +70,21 @@ class FeedTab extends StatelessWidget {
         ] else
           _ContractPanel(w),
         const SizedBox(height: 16),
-        Text('МИРОВАЯ ЛЕНТА', style: Manga.label),
+        Text(tr('МИРОВАЯ ЛЕНТА', 'WORLD FEED'), style: Manga.label),
         const SizedBox(height: 8),
         if (w.forecasts.isNotEmpty) _ForecastPanel(w),
         if (news.isEmpty)
           Text(
             w.newsQueue.isNotEmpty
-                ? 'Первая новость выйдет через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.'
-                : 'Реальные новости появятся, когда игра подключится к серверу рассказчика.',
+                ? tr('Первая новость выйдет через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.', 'The first news arrives in ${(w.nextNewsTick - w.tick).clamp(1, 99)} d.')
+                : tr('Реальные новости появятся, когда игра подключится к серверу рассказчика.', 'Real news will appear once the game connects to the narrator server.'),
             style: const TextStyle(color: Manga.muted, fontSize: 13),
           ),
         if (news.isNotEmpty && w.newsQueue.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'В очереди ещё ${w.newsQueue.length} · следующая через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.',
+              tr('В очереди ещё ${w.newsQueue.length} · следующая через ${(w.nextNewsTick - w.tick).clamp(1, 99)} дн.', '${w.newsQueue.length} more queued · next in ${(w.nextNewsTick - w.tick).clamp(1, 99)} d.'),
               style: const TextStyle(color: Manga.muted, fontSize: 12),
             ),
           ),
@@ -98,7 +99,7 @@ class FeedTab extends StatelessWidget {
                   Text(n.headline, style: Manga.title(16)),
                   const SizedBox(height: 4),
                   Text(
-                    'Основано на реальной новости от ${n.date}',
+                    tr('Основано на реальной новости от ${n.date}', 'Based on real news from ${n.date}'),
                     style: const TextStyle(fontSize: 12, color: Manga.muted),
                   ),
                   if (n.effects.isNotEmpty)
@@ -121,7 +122,7 @@ class FeedTab extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 12),
-        Text('ЖУРНАЛ', style: Manga.label),
+        Text(tr('ЖУРНАЛ', 'LOG'), style: Manga.label),
         const SizedBox(height: 8),
         for (final l in log)
           Padding(
@@ -182,13 +183,13 @@ class _ContractPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            active == null ? 'КОНТРАКТЫ' : 'АКТИВНЫЙ КОНТРАКТ',
+            active == null ? tr('КОНТРАКТЫ', 'CONTRACTS') : tr('АКТИВНЫЙ КОНТРАКТ', 'ACTIVE CONTRACT'),
             style: Manga.label,
           ),
           const SizedBox(height: 8),
           if (contract == null)
-            const Text(
-              'Новое предложение появится после обновления контрактов.',
+            Text(
+              tr('Новое предложение появится после обновления контрактов.', 'A new offer appears after contracts refresh.'),
             )
           else ...[
             Text(contractSponsor(contract.kind), style: Manga.title(18)),
@@ -196,17 +197,16 @@ class _ContractPanel extends StatelessWidget {
             Text(contractGoal(world, contract)),
             const SizedBox(height: 6),
             Text(
-              'Награда: 💰 ${contract.reward.round()}. '
-              'Не успеете — 👁 след в регионе +${contractPenalty(world).round()}%.',
+              tr('Награда: 💰 ${contract.reward.round()}. Не успеете — 👁 след в регионе +${contractPenalty(world).round()}%.', 'Reward: 💰 ${contract.reward.round()}. Miss it — 👁 trace in the region +${contractPenalty(world).round()}%.'),
             ),
             const SizedBox(height: 8),
             if (active == null) ...[
               Text(
-                'Срок после принятия: ${contract.deadline - world.tick} дн.',
+                tr('Срок после принятия: ${contract.deadline - world.tick} дн.', 'Deadline after accepting: ${contract.deadline - world.tick} d.'),
               ),
               const SizedBox(height: 10),
               MangaButton(
-                'ПРИНЯТЬ',
+                tr('ПРИНЯТЬ', 'ACCEPT'),
                 onPressed: () async {
                   final result = await controller.takeContract(slot, contract);
                   if (!result.ok && context.mounted) {
@@ -219,8 +219,7 @@ class _ContractPanel extends StatelessWidget {
               InkBar(contractProgress(world, contract) / contract.target),
               const SizedBox(height: 6),
               Text(
-                'Прогресс ${contractProgress(world, contract).round()}/${contract.target.round()} · '
-                'осталось ${contract.deadline - world.tick} дн.',
+                tr('Прогресс ${contractProgress(world, contract).round()}/${contract.target.round()} · осталось ${contract.deadline - world.tick} дн.', 'Progress ${contractProgress(world, contract).round()}/${contract.target.round()} · ${contract.deadline - world.tick} d left'),
               ),
             ],
           ],
@@ -248,15 +247,15 @@ class _ForecastPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('🔮 ПРОГНОЗЫ ЯДРА', style: Manga.label),
+            Text(tr('🔮 ПРОГНОЗЫ ЯДРА', '🔮 CORE FORECASTS'), style: Manga.label),
             if (topic != null) ...[
               const SizedBox(height: 4),
-              Text('Сейчас: ${topic.short}.', style: Manga.title(15)),
+              Text(tr('Сейчас: ${topic.short}.', 'Now: ${topic.short}.'), style: Manga.title(15)),
               Text(
                 switch (open!.stance) {
-                  ForecastStance.agree => 'Вы согласились. Проверим по следующей новости.',
-                  ForecastStance.dispute => 'Вы спорите. Проверим по следующей новости.',
-                  ForecastStance.none => 'Вы ещё не ответили. Проверим по следующей новости.',
+                  ForecastStance.agree => tr('Вы согласились. Проверим по следующей новости.', 'You agreed. We will check with the next news.'),
+                  ForecastStance.dispute => tr('Вы спорите. Проверим по следующей новости.', 'You disagree. We will check with the next news.'),
+                  ForecastStance.none => tr('Вы ещё не ответили. Проверим по следующей новости.', 'You have not answered yet. We will check with the next news.'),
                 },
                 style: const TextStyle(fontSize: 13),
               ),
@@ -264,8 +263,11 @@ class _ForecastPanel extends StatelessWidget {
             if (s.checked > 0) ...[
               const SizedBox(height: 4),
               Text(
-                'Сбылись ${s.coreRight} из ${s.checked}'
-                '${s.answered == 0 ? '' : ' · вы были правы в ${s.playerRight} из ${s.answered}'}',
+                tr('Сбылись ${s.coreRight} из ${s.checked}', '${s.coreRight} of ${s.checked} came true') +
+                    (s.answered == 0
+                        ? ''
+                        : tr(' · вы были правы в ${s.playerRight} из ${s.answered}',
+                            ' · you were right in ${s.playerRight} of ${s.answered}')),
                 style: const TextStyle(fontSize: 13, color: Manga.muted),
               ),
             ],

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/route_case.dart';
 import '../../core/activities/training_puzzles.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
@@ -85,7 +86,7 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
       game.audio.play(GameCue.miss);
       setState(
         () => _feedback =
-            '«$stop» в отчёте есть. Найдите остановку, которой там нет.',
+            tr('«$stop» в отчёте есть. Найдите остановку, которой там нет.', '"$stop" is in the report. Find the stop that is missing from it.'),
       );
       return;
     }
@@ -108,11 +109,9 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
 
   String get _intro => switch (_step) {
     _Step.sort =>
-      'Журнал вечернего рейса порвался на полоски. Коснитесь двух полосок — '
-          'они поменяются местами. Разложите их по времени: сверху самое раннее.',
+      tr('Журнал вечернего рейса порвался на полоски. Коснитесь двух полосок — они поменяются местами. Разложите их по времени: сверху самое раннее.', 'The evening bus log was torn into strips. Tap two strips — they swap places. Sort them by time: earliest at the top.'),
     _Step.find =>
-      'Журнал сшит! Сравните его с отчётом диспетчера. Какой остановки '
-          'там нет? Коснитесь её в журнале.',
+      tr('Журнал сшит! Сравните его с отчётом диспетчера. Какой остановки там нет? Коснитесь её в журнале.', 'The log is stitched! Compare it with the dispatcher\'s report. Which stop is missing there? Tap it in the log.'),
     _Step.done => '',
   };
 
@@ -123,7 +122,7 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('ОТЧЁТ ДИСПЕТЧЕРА', style: Manga.title(15, color: Manga.acid)),
+        Text(tr('ОТЧЁТ ДИСПЕТЧЕРА', 'DISPATCHER REPORT'), style: Manga.title(15, color: Manga.acid)),
         const SizedBox(height: 4),
         Text(
           _log.report.join(' → '),
@@ -131,7 +130,7 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'В ведомости водителя остановок: ${_log.count}. В отчёте: ${_log.count - 1}.',
+          tr('В ведомости водителя остановок: ${_log.count}. В отчёте: ${_log.count - 1}.', 'Stops in the driver\'s log sheet: ${_log.count}. In the report: ${_log.count - 1}.'),
           style: const TextStyle(color: Manga.paper, fontSize: 13),
         ),
       ],
@@ -156,8 +155,8 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
       child: Semantics(
         button: true,
         label:
-            'Полоска ${position + 1}: ${_log.time(id)}, ${_log.stops[id]}'
-            '${chosen ? ', выбрана' : ''}',
+            '${tr('Полоска ${position + 1}', 'Strip ${position + 1}')}: ${_log.time(id)}, ${_log.stops[id]}'
+            '${chosen ? tr(', выбрана', ', selected') : ''}',
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           transform: Matrix4.translationValues(chosen ? 10 : 0, 0, 0),
@@ -201,21 +200,21 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('ЕСТЬ!', style: Manga.title(30)),
+        Text(tr('ЕСТЬ!', 'GOT IT!'), style: Manga.title(30)),
         const SizedBox(height: 6),
         Text(
-          'Пропущенная остановка: «${_log.missingStop}».',
+          tr('Пропущенная остановка: «${_log.missingStop}».', 'Missing stop: "${_log.missingStop}".'),
           style: Manga.title(16),
         ),
         const SizedBox(height: 4),
-        Text('На карте появился маршрут: $_route.'),
+        Text(tr('На карте появился маршрут: $_route.', 'A route appeared on the map: $_route.')),
         Text(
-          '🛡 +${routeCaseMask.round()} · доверие города растёт.',
+          tr('🛡 +${routeCaseMask.round()} · доверие города растёт.', '🛡 +${routeCaseMask.round()} · city trust grows.'),
         ),
         const SizedBox(height: 6),
         Text(
-          '«Так и ${g(_gender, 'думал', 'думала')}: остановку просто забыли '
-          'вписать», — говорит $_agent.',
+          tr('«Так и ${g(_gender, 'думал', 'думала')}: остановку просто забыли вписать», — говорит $_agent.',
+            '"Just as I thought: they simply forgot to write the stop in," says $_agent.'),
         ),
       ],
     ),
@@ -225,7 +224,7 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Manga.ink,
     appBar: AppBar(
-      title: Text('СШИВКА ЖУРНАЛА', style: Manga.title(20, color: Manga.acid)),
+      title: Text(tr('СШИВКА ЖУРНАЛА', 'LOG STITCHING'), style: Manga.title(20, color: Manga.acid)),
     ),
     body: SafeArea(
       bottom: false,
@@ -252,8 +251,8 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
                   Expanded(
                     child: Text(
                       _step == _Step.sort
-                          ? 'На месте: $_inPlace/${_puzzle.count}'
-                          : 'ЖУРНАЛ РЕЙСА',
+                          ? tr('На месте: $_inPlace/${_puzzle.count}', 'In place: $_inPlace/${_puzzle.count}')
+                          : tr('ЖУРНАЛ РЕЙСА', 'BUS LOG'),
                       style: Manga.title(16, color: Manga.teal),
                     ),
                   ),
@@ -265,8 +264,8 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
                         Icons.lightbulb_outline,
                         color: Manga.acid,
                       ),
-                      label: const Text(
-                        'Подсказка',
+                      label: Text(
+                        tr('Подсказка', 'Hint'),
                         style: TextStyle(color: Manga.paper),
                       ),
                     ),
@@ -299,7 +298,7 @@ class _RouteCaseScreenState extends State<RouteCaseScreen> {
               ),
             if (_step == _Step.done)
               MangaButton(
-                'ГОТОВО',
+                tr('ГОТОВО', 'DONE'),
                 expand: true,
                 onPressed: () => Navigator.of(context).pop(true),
               ),

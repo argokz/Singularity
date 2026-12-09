@@ -4,6 +4,7 @@
 // разыгрывает до двух политических карт: каждая добавляет голоса, но
 // стоит денег, данных, следа или доброты. Исход детерминирован: ГСЧ мира
 // совет не трогает.
+import '../l10n.dart';
 import '../models.dart';
 import 'ai_mind.dart' show nudgeHabit;
 import 'balance.dart';
@@ -60,7 +61,7 @@ enum CouncilBill {
   const CouncilBill(this.title, this.text, this.wantPass);
 
   /// Позиция ядра словами.
-  String get goal => wantPass ? 'закон прошёл' : 'закон провалился';
+  String get goal => wantPass ? tr('закон прошёл', 'the bill passes') : tr('закон провалился', 'the bill fails');
 }
 
 /// Политическая карта. Цена — в «сюжетных очках» (данные и деньги растут с

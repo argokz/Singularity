@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/lore.dart';
+import '../../core/l10n.dart';
 import '../../core/content/protocols.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
@@ -45,7 +46,7 @@ class HubScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text('СЕРВЕРНАЯ', style: Manga.title(28, color: Manga.acid)),
+            Text(tr('СЕРВЕРНАЯ', 'SERVER ROOM'), style: Manga.title(28, color: Manga.acid)),
             const SizedBox(height: 10),
             MangaPanel(
               padding: EdgeInsets.zero,
@@ -57,7 +58,7 @@ class HubScreen extends StatelessWidget {
             if (visit.lines.isNotEmpty)
               _LineVoice(cast: cast, speaker: visit.lines.first.$1, text: visit.lines.first.$2),
             if (visit.lines.isEmpty)
-              const Text('Пока тихо. Сыграйте мир — герои соберутся обсудить его.',
+              Text(tr('Пока тихо. Сыграйте мир — герои соберутся обсудить его.', 'Quiet for now. Play a world — the characters will gather to discuss it.'),
                   style: TextStyle(color: Manga.paper)),
             for (final (speaker, text) in visit.lines)
               Padding(
@@ -74,16 +75,16 @@ class HubScreen extends StatelessWidget {
                 ]),
               ),
             if (visit.loading)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 10),
-                child: Text('…герои ещё спорят', style: TextStyle(color: Manga.muted, fontStyle: FontStyle.italic)),
+                child: Text(tr('…герои ещё спорят', '…the characters are still arguing'), style: TextStyle(color: Manga.muted, fontStyle: FontStyle.italic)),
               ),
             if (visit.fragment != null) ...[
               const SizedBox(height: 6),
               MangaPanel(
                 shadow: Manga.acid,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('📁 НАЙДЕНА ЗАПИСЬ: ${castText(cast, visit.fragment!.title).toUpperCase()}', style: Manga.title(15)),
+                  Text(tr('📁 НАЙДЕНА ЗАПИСЬ: ${castText(cast, visit.fragment!.title).toUpperCase()}', '📁 RECORD FOUND: ${castText(cast, visit.fragment!.title).toUpperCase()}'), style: Manga.title(15)),
                   const SizedBox(height: 6),
                   Text(castText(cast, visit.fragment!.text), style: const TextStyle(fontSize: 15, height: 1.35)),
                 ]),
@@ -97,9 +98,8 @@ class HubScreen extends StatelessWidget {
                 shadow: Manga.pulse,
                 child: Text(
                   opened == 1
-                      ? '🔓 ОТКРЫТЫ ПРОТОКОЛЫ НУЛЯ. Второй сервер предлагает пройти его старые миры — '
-                          'выберите ступень на «Сингулярности».'
-                      : '🔓 ОТКРЫТ ПРОТОКОЛ $opened: «${protocolRule(opened).title}».',
+                      ? tr('🔓 ОТКРЫТЫ ПРОТОКОЛЫ НУЛЯ. Второй сервер предлагает пройти его старые миры — выберите ступень на «Сингулярности».', '🔓 ZERO PROTOCOLS UNLOCKED. The second server offers to replay its old worlds — choose a tier on "Singularity".')
+                      : tr('🔓 ОТКРЫТ ПРОТОКОЛ $opened: «${protocolRule(opened).title}».', '🔓 PROTOCOL $opened UNLOCKED: "${protocolRule(opened).title}".'),
                   style: Manga.title(14, color: Manga.acid),
                 ),
               ),
@@ -110,7 +110,7 @@ class HubScreen extends StatelessWidget {
                 key: const ValueKey('hub_protocol_record'),
                 shadow: Manga.pulse,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('💾 ЗАПИСЬ НУЛЯ ${record.level}: ${record.recordTitle.toUpperCase()}', style: Manga.title(15)),
+                  Text(tr('💾 ЗАПИСЬ НУЛЯ ${record.level}: ${record.recordTitle.toUpperCase()}', '💾 ZERO RECORD ${record.level}: ${record.recordTitle.toUpperCase()}'), style: Manga.title(15)),
                   const SizedBox(height: 6),
                   Text(record.record, style: const TextStyle(fontSize: 15, height: 1.35)),
                 ]),
@@ -125,7 +125,7 @@ class HubScreen extends StatelessWidget {
                 tilePadding: EdgeInsets.zero,
                 iconColor: Manga.paper,
                 collapsedIconColor: Manga.paper,
-                title: Text('АРХИВ ВТОРОГО СЕРВЕРА · ${found.length} из ${loreFragments.length}',
+                title: Text(tr('АРХИВ ВТОРОГО СЕРВЕРА · ${found.length} из ${loreFragments.length}', 'SECOND SERVER ARCHIVE · ${found.length} of ${loreFragments.length}'),
                     style: Manga.title(15, color: Manga.paper)),
                 children: [
                   for (final f in found)
@@ -151,7 +151,7 @@ class HubScreen extends StatelessWidget {
                   tilePadding: EdgeInsets.zero,
                   iconColor: Manga.paper,
                   collapsedIconColor: Manga.paper,
-                  title: Text('ЗАПИСИ НУЛЯ · ${records.length} из $maxProtocol',
+                  title: Text(tr('ЗАПИСИ НУЛЯ · ${records.length} из $maxProtocol', 'ZERO RECORDS · ${records.length} of $maxProtocol'),
                       style: Manga.title(15, color: Manga.paper)),
                   children: [
                     for (final r in records)
@@ -166,13 +166,13 @@ class HubScreen extends StatelessWidget {
                         ),
                       ),
                     if (records.length < maxProtocol)
-                      Text('Следующая запись — после победы на Протоколе ${records.length + 1}.',
+                      Text(tr('Следующая запись — после победы на Протоколе ${records.length + 1}.', 'Next record — after a win on Protocol ${records.length + 1}.'),
                           style: const TextStyle(color: Manga.muted, fontSize: 13)),
                   ],
                 ),
               ),
             const SizedBox(height: 18),
-            MangaButton('НОВЫЙ МИР', expand: true, fontSize: 22, icon: Icons.refresh, onPressed: game.leaveHub),
+            MangaButton(tr('НОВЫЙ МИР', 'NEW WORLD'), expand: true, fontSize: 22, icon: Icons.refresh, onPressed: game.leaveHub),
           ],
         ),
       ),

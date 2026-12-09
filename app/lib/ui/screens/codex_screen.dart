@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/codex.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../manga.dart';
@@ -68,15 +69,14 @@ class _CodexScreenState extends State<CodexScreen> {
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Tag('ЭПОХА «${eraTitles[w.era]!.toUpperCase()}» · СЛОТ $slot/$codexSlots',
+                      child: Tag(tr('ЭПОХА «${eraTitles[w.era]!.toUpperCase()}» · СЛОТ $slot/$codexSlots', 'ERA: ${eraTitles[w.era]!.toUpperCase()} · SLOT $slot/$codexSlots'),
                           color: Manga.pulse, textColor: Manga.white),
                     ),
                     const SizedBox(height: 12),
-                    Text('КОДЕКС ИИ', style: Manga.title(30, color: Manga.acid)),
+                    Text(tr('КОДЕКС ИИ', 'AI CODEX'), style: Manga.title(30, color: Manga.acid)),
                     const SizedBox(height: 6),
                     Text(
-                      'Ядро «${w.core.name}» переписывает свои правила. Выберите одну директиву — '
-                      'она останется с вами до конца забега, отменить её нельзя.',
+                      tr('Ядро «${w.core.name}» переписывает свои правила. Выберите одну директиву — она останется с вами до конца забега, отменить её нельзя.', 'The core "${w.core.name}" is rewriting its own rules. Choose one directive — it stays with you until the end of the run and cannot be undone.'),
                       style: const TextStyle(color: Manga.paper, fontSize: 14),
                     ),
                     const SizedBox(height: 16),
@@ -91,7 +91,7 @@ class _CodexScreenState extends State<CodexScreen> {
                       ),
                     if (w.codex.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text('УЖЕ В КОДЕКСЕ', style: Manga.label.copyWith(color: Manga.paper)),
+                      Text(tr('УЖЕ В КОДЕКСЕ', 'ALREADY IN THE CODEX'), style: Manga.label.copyWith(color: Manga.paper)),
                       const SizedBox(height: 6),
                       for (final d in codexOf(w))
                         Text('${d.emoji} ${d.title}',
@@ -104,8 +104,8 @@ class _CodexScreenState extends State<CodexScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
                 child: MangaButton(
                   _picked == null
-                      ? 'ВЫБЕРИТЕ ДИРЕКТИВУ'
-                      : 'ПРИНЯТЬ «${directiveById(_picked!)!.title.toUpperCase()}»',
+                      ? tr('ВЫБЕРИТЕ ДИРЕКТИВУ', 'CHOOSE A DIRECTIVE')
+                      : tr('ПРИНЯТЬ «${directiveById(_picked!)!.title.toUpperCase()}»', 'ACCEPT "${directiveById(_picked!)!.title.toUpperCase()}"'),
                   expand: true,
                   icon: Icons.gavel,
                   onPressed: _picked == null || _busy ? null : _confirm,
@@ -131,7 +131,7 @@ class _DirectiveCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: 'Директива ${d.title}',
+      label: tr('Директива ${d.title}', 'Directive ${d.title}'),
       child: MangaPanel(
         color: selected ? Manga.acid : Manga.paper,
         shadow: selected ? Manga.pulse : Manga.teal,
@@ -153,7 +153,7 @@ class _DirectiveCard extends StatelessWidget {
                   color: selected ? Manga.pulse : Manga.danger)),
           if (d.forbids.isNotEmpty) ...[
             const SizedBox(height: 2),
-            Text('⛔ Закрывает: ${d.forbidsText}',
+            Text(tr('⛔ Закрывает: ${d.forbidsText}', '⛔ Blocks: ${d.forbidsText}'),
                 style: const TextStyle(fontSize: 12, color: Manga.ink)),
           ],
         ]),
@@ -176,7 +176,7 @@ class CodexPanel extends StatelessWidget {
       return MangaPanel(
         shadow: Manga.pulse,
         child: Text(
-          'КОДЕКС ИИ · первая директива — в начале эпохи «${eraTitles[codexEras.first]}».',
+          tr('КОДЕКС ИИ · первая директива — в начале эпохи «${eraTitles[codexEras.first]}».', 'AI CODEX · the first directive comes at the start of the "${eraTitles[codexEras.first]}" era.'),
           style: Manga.label,
         ),
       );
@@ -185,7 +185,7 @@ class CodexPanel extends StatelessWidget {
       shadow: Manga.pulse,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text('КОДЕКС ИИ', style: Manga.label)),
+          Expanded(child: Text(tr('КОДЕКС ИИ', 'AI CODEX'), style: Manga.label)),
           Text('${w.codex.length}/$codexSlots', style: Manga.title(13, color: Manga.muted)),
         ]),
         const SizedBox(height: 8),
@@ -202,11 +202,11 @@ class CodexPanel extends StatelessWidget {
 /// Состояние нарушенной директивы словами (null — Кодекс не нарушался).
 String? codexBreakStatus(WorldState w, Directive d) {
   if (codexBrokenForever(w, d.id)) {
-    return 'Нарушена навсегда: сильной стороны нет, цена осталась.';
+    return tr('Нарушена навсегда: сильной стороны нет, цена осталась.', 'Broken forever: the strength is gone, the cost remains.');
   }
   final left = codexBoonPauseLeft(w, d.id);
-  if (left > 0) return 'Нарушена: сильная сторона вернётся через $left дн.';
-  if (codexBreakCount(w, d.id) > 0) return 'Была нарушена. Ещё одно нарушение — навсегда.';
+  if (left > 0) return tr('Нарушена: сильная сторона вернётся через $left дн.', 'Broken: the strength returns in $left d');
+  if (codexBreakCount(w, d.id) > 0) return tr('Была нарушена. Ещё одно нарушение — навсегда.', 'Was broken. One more breach — and it\'s forever.');
   return null;
 }
 
@@ -224,10 +224,10 @@ class _Slot extends StatelessWidget {
     final d = directive;
     if (d == null) {
       final text = era.index > now.index
-          ? 'Слот откроется в эпоху «${eraTitles[era]}»'
+          ? tr('Слот откроется в эпоху «${eraTitles[era]}»', 'Slot unlocks in the "${eraTitles[era]}" era')
           : era == now
-              ? 'Ждёт выбора директивы'
-              : 'Пусто';
+              ? tr('Ждёт выбора директивы', 'Waiting for a directive')
+              : tr('Пусто', 'Empty');
       return Text('▢ $text', style: const TextStyle(fontSize: 12, color: Manga.muted));
     }
     final forever = codexBrokenForever(w, d.id);
@@ -250,18 +250,18 @@ class _Slot extends StatelessWidget {
             Text('− ${d.price}', style: const TextStyle(fontWeight: FontWeight.w700, color: Manga.pulse)),
             if (d.forbids.isNotEmpty && !forever) ...[
               const SizedBox(height: 6),
-              Text('⛔ Закрывает в карточках: ${d.forbidsText}. ${d.rule}', style: const TextStyle(fontSize: 13)),
+              Text(tr('⛔ Закрывает в карточках: ${d.forbidsText}. ${d.rule}', '⛔ Blocks in cards: ${d.forbidsText}. ${d.rule}'), style: const TextStyle(fontSize: 13)),
             ],
             if (status != null) ...[
               const SizedBox(height: 6),
               Text(status, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Manga.danger)),
             ],
             const SizedBox(height: 8),
-            Text('Принята в эпоху «${eraTitles[era]}». Отменить нельзя.',
+            Text(tr('Принята в эпоху «${eraTitles[era]}». Отменить нельзя.', 'Accepted in the "${eraTitles[era]}" era. Cannot be undone.'),
                 style: const TextStyle(fontSize: 12, color: Manga.muted)),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Понятно')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('Понятно', 'Got it'))),
           ],
         ),
       ),

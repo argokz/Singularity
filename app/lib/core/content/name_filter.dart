@@ -6,6 +6,8 @@
 /// основы проверяются только целым словом, чтобы не ловить «сукно».
 library;
 
+import '../l10n.dart';
+
 /// Имя ядра по умолчанию (и запасное, если введённое не подошло).
 const defaultCoreName = 'ВОСХОД';
 
@@ -13,10 +15,12 @@ const defaultCoreName = 'ВОСХОД';
 const maxCoreNameLength = 24;
 
 /// Мягкая подсказка, когда имя не подошло.
-const coreNameRejectedHint = 'Ядро смущается такого имени. Придумайте другое — доброе.';
+String get coreNameRejectedHint =>
+    tr('Ядро смущается такого имени. Придумайте другое — доброе.', 'The core is embarrassed by that name. Pick another, kinder one.');
 
 /// Нейтральная реплика для голоса, если в фразе есть неподходящее имя.
-const neutralVoiceLine = 'Я здесь. Думаю, как сделать мир чуточку лучше.';
+String get neutralVoiceLine =>
+    tr('Я здесь. Думаю, как сделать мир чуточку лучше.', 'I am here. Thinking how to make the world a little better.');
 
 const _prefixRu = [
   'хуй', 'хуе', 'хуя', 'пизд', 'ебан', 'ебат', 'ебал', 'ебло', 'ебну', 'выеб', 'заеб', 'наеб',

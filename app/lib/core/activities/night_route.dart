@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../rng.dart';
 
 const nightRouteEventId = 'campaign_episode_garage';
@@ -25,7 +26,7 @@ class NightRoute {
 
   factory NightRoute.forSeed(int seed) {
     final rng = Rng(seed ^ 0x60af8d05);
-    final hubs = rng.shuffled(['Парк', 'Рынок', 'Вокзал']);
+    final hubs = rng.shuffled([tr('Парк', 'Park'), tr('Рынок', 'Market'), tr('Вокзал', 'Station')]);
     final early = rng.range(10, 13);
     final middle = rng.range(11, 14);
     final late = rng.range(14, 17);

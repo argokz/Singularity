@@ -6,6 +6,7 @@ import '../../core/content/ai_lines.dart';
 import '../../core/content/countries.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/content/world_content.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/ru_plural.dart';
 import '../ai_orb.dart';
@@ -139,15 +140,14 @@ class CoreLookEditor extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Так ваш ИИ будет выглядеть в начале. По ходу партии у него появятся спутники, '
-                      'аура главной характеристики — и помехи, если он начнёт бредить.',
+                    Text(
+                      tr('Так ваш ИИ будет выглядеть в начале. По ходу партии у него появятся спутники, аура главной характеристики — и помехи, если он начнёт бредить.', 'This is how your AI looks at the start. During the run it gains satellites, an aura of its main stat — and glitches if it starts to hallucinate.'),
                       style: TextStyle(fontSize: 12),
                     ),
                     if (egg != null) ...[
                       const SizedBox(height: 6),
                       Tag(
-                        'СЕКРЕТ: ${easterEggTitles[egg]!.toUpperCase()}',
+                        tr('СЕКРЕТ: ${easterEggTitles[egg]!.toUpperCase()}', 'SECRET: ${easterEggTitles[egg]!.toUpperCase()}'),
                         key: const Key('look-egg'),
                         color: Manga.pulse,
                         textColor: Manga.acid,
@@ -168,7 +168,7 @@ class CoreLookEditor extends StatelessWidget {
                         );
                       },
                       icon: const Icon(Icons.casino, color: Manga.ink),
-                      label: Text('Случайно', style: Manga.title(13)),
+                      label: Text(tr('Случайно', 'Random'), style: Manga.title(13)),
                     ),
                   ],
                 ),
@@ -177,37 +177,37 @@ class CoreLookEditor extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _ChoiceRow(
-            'Форма',
+            tr('Форма', 'Shape'),
             orbBodies,
             look.body,
             (i) => onChanged(look.copyWith(body: i)),
           ),
           _ChoiceRow(
-            'Глаза',
+            tr('Глаза', 'Eyes'),
             orbEyes,
             look.eyes,
             (i) => onChanged(look.copyWith(eyes: i)),
           ),
           _ChoiceRow(
-            'Кольцо',
+            tr('Кольцо', 'Ring'),
             orbRings,
             look.ring,
             (i) => onChanged(look.copyWith(ring: i)),
           ),
           _SwatchRow(
-            'Цвет кольца',
+            tr('Цвет кольца', 'Ring color'),
             orbRingColors,
             look.ringColor,
             (i) => onChanged(look.copyWith(ringColor: i)),
           ),
           _SwatchRow(
-            'Цвет улыбки',
+            tr('Цвет улыбки', 'Smile color'),
             orbFaceColors,
             look.faceColor,
             (i) => onChanged(look.copyWith(faceColor: i)),
           ),
           _ChoiceRow(
-            'Голос',
+            tr('Голос', 'Voice'),
             [for (final (_, title) in aiVoices) title],
             math.max(0, aiVoices.indexWhere((v) => v.$1 == look.voice)),
             (i) => onChanged(look.copyWith(voice: aiVoices[i].$1)),
@@ -219,16 +219,16 @@ class CoreLookEditor extends StatelessWidget {
                 final ok = await onPreviewVoice!(look.voice);
                 if (!ok) {
                   messenger.showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
-                        'Голос сейчас недоступен: нужен сервер рассказчика с ключом OpenRouter.',
+                        tr('Голос сейчас недоступен: нужен сервер рассказчика с ключом OpenRouter.', 'Voice is unavailable right now: it needs a narrator server with an OpenRouter key.'),
                       ),
                     ),
                   );
                 }
               },
               icon: const Icon(Icons.volume_up, color: Manga.ink),
-              label: Text('Послушать', style: Manga.title(13)),
+              label: Text(tr('Послушать', 'Listen'), style: Manga.title(13)),
             ),
         ],
       ),
@@ -257,7 +257,7 @@ class CountryPicker extends StatelessWidget {
           runSpacing: 6,
           children: [
             ChoiceChip(
-              label: const Text('🎲 Случайная'),
+              label: Text(tr('🎲 Случайная', '🎲 Random')),
               selected: selected == null,
               selectedColor: Manga.acid,
               backgroundColor: Manga.white,
@@ -282,10 +282,15 @@ class CountryPicker extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           country == null
-              ? 'Родина выпадет случайно — и вместе с ней герои, которые вас встретят.'
-              : 'Старт: ${country.cities.join(', ')}.\n'
-                    'Вас встретят: ${country.cast.guide.full.nom} из автобусного кооператива, '
-                    'инвестор ${country.cast.investor.full.nom} и журналистка ${country.cast.journalist.full.nom}.',
+              ? tr('Родина выпадет случайно — и вместе с ней герои, которые вас встретят.', 'Your homeland will be random — and so will the characters who meet you.')
+              : tr(
+                  'Старт: ${country.cities.join(', ')}.\n'
+                      'Вас встретят: ${country.cast.guide.full.nom} из автобусного кооператива, '
+                      'инвестор ${country.cast.investor.full.nom} и журналистка ${country.cast.journalist.full.nom}.',
+                  'Start: ${country.cities.join(', ')}.\n'
+                      'You will meet: ${country.cast.guide.full.nom} from the bus co-op, '
+                      'investor ${country.cast.investor.full.nom} and journalist ${country.cast.journalist.full.nom}.',
+                ),
           style: const TextStyle(fontSize: 13),
         ),
       ],
@@ -297,7 +302,8 @@ class CountryPicker extends StatelessWidget {
 /// «Ещё 1 основатель откроется…», «Ещё 3 основателя откроются…»,
 /// «Ещё 5 основателей откроются…».
 String lockedFoundersText(int n) =>
-    'Ещё $n ${ruPlural(n, 'основатель откроется', 'основателя откроются', 'основателей откроются')} наследием ядра.';
+    tr('Ещё $n ${ruPlural(n, 'основатель откроется', 'основателя откроются', 'основателей откроются')} наследием ядра.',
+        '$n more ${n == 1 ? 'founder unlocks' : 'founders unlock'} with core legacy.');
 
 class FounderPicker extends StatelessWidget {
   final Set<String> unlocked;
@@ -314,7 +320,7 @@ class FounderPicker extends StatelessWidget {
     final parts = [
       for (final e in f.startBonus.entries)
         switch (e.key) {
-          'compute' => '⚡ мощность',
+          'compute' => tr('⚡ мощность', '⚡ compute'),
           'data' => '📊 +${e.value.round()}',
           'mask' => '🛡 +${e.value.round()}',
           'money' => '💰 +${e.value.round()}',
@@ -322,7 +328,7 @@ class FounderPicker extends StatelessWidget {
         },
       if (f.statBonus != null) '${coreStatTitles[f.statBonus]} +5',
     ];
-    return parts.isEmpty ? 'без бонуса, зато с мечтой' : parts.join(' · ');
+    return parts.isEmpty ? tr('без бонуса, зато с мечтой', 'no bonus, just a dream') : parts.join(' · ');
   }
 
   @override
@@ -336,7 +342,7 @@ class FounderPicker extends StatelessWidget {
           runSpacing: 6,
           children: [
             ChoiceChip(
-              label: const Text('🎲 Случайно'),
+              label: Text(tr('🎲 Случайно', '🎲 Random')),
               selected: selected == null,
               selectedColor: Manga.acid,
               backgroundColor: Manga.white,
@@ -362,8 +368,8 @@ class FounderPicker extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           picked == null
-              ? 'Основатель выпадет случайно из доступных.'
-              : 'Бонус на старте: ${bonusOf(picked)}',
+              ? tr('Основатель выпадет случайно из доступных.', 'The founder will be picked at random from the available ones.')
+              : tr('Бонус на старте: ${bonusOf(picked)}', 'Starting bonus: ${bonusOf(picked)}'),
           style: const TextStyle(fontSize: 13),
         ),
         if (unlocked.length < founderTraits.length)

@@ -1,3 +1,4 @@
+import '../../core/l10n.dart';
 import '../../core/sim/automation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,7 +46,7 @@ class CoreTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         MangaButton(
-          'МИНИ-ИГРЫ',
+          tr('МИНИ-ИГРЫ', 'MINI-GAMES'),
           icon: Icons.sports_esports,
           expand: true,
           onPressed: () => Navigator.of(context).push<void>(
@@ -83,7 +84,7 @@ class CoreTab extends StatelessWidget {
                 // ответы на вопросы эпох: что именно вы пообещали героям
                 if (w.promises.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Text('ВАШИ ОБЕЩАНИЯ', style: Manga.label),
+                  Text(tr('ВАШИ ОБЕЩАНИЯ', 'YOUR PROMISES'), style: Manga.label),
                   for (final MapEntry(key: id, value: said)
                       in w.promises.entries) ...[
                     const SizedBox(height: 6),
@@ -124,7 +125,7 @@ class CoreTab extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 spacing: 12,
                 children: [
-                  Text('ТРЕНИРОВКА ЯДРА', style: Manga.label),
+                  Text(tr('ТРЕНИРОВКА ЯДРА', 'CORE TRAINING'), style: Manga.label),
                   Wrap(
                     spacing: 10,
                     children: [
@@ -175,7 +176,7 @@ class CoreTab extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       IconButton.filled(
-                        tooltip: 'Тренировать: ${coreStatTitles[s]}',
+                        tooltip: tr('Тренировать: ${coreStatTitles[s]}', 'Train: ${coreStatTitles[s]}'),
                         style: IconButton.styleFrom(
                           backgroundColor: Manga.acid,
                           foregroundColor: Manga.ink,
@@ -225,9 +226,8 @@ class CoreTab extends StatelessWidget {
     );
   }
 
-  static const _statHelp =
-      'Логика — учёные · Креатив — маркетинг и блогеры · '
-      'Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее';
+  static String get _statHelp =>
+      tr('Логика — учёные · Креатив — маркетинг и блогеры · Эмпатия — переговоры · Скрытность — хакеры, след тает быстрее', 'Logic — scientists · Creativity — marketing and bloggers · Empathy — negotiations · Stealth — hackers, trace fades faster');
 }
 
 /// Кодекс ещё впереди: эпоха до первой директивы, и выбирать пока нечего.
@@ -238,20 +238,24 @@ bool codexLockedForNow(WorldState w) =>
 /// «Откроются позже, в эпоху «Стартап»: Кодекс ИИ и флагманский продукт.»
 String? lockedLaterLine(WorldState w) {
   final items = <(String, Era)>[
-    if (codexLockedForNow(w)) ('Кодекс ИИ', codexEras.first),
-    if (!productSlotOpen(w)) ('флагманский продукт', productEra),
+    if (codexLockedForNow(w)) (tr('Кодекс ИИ', 'AI Codex'), codexEras.first),
+    if (!productSlotOpen(w)) (tr('флагманский продукт', 'flagship product'), productEra),
   ];
   if (items.isEmpty) return null;
-  final verb = items.length == 1 ? 'Откроется' : 'Откроются';
+  final verb = items.length == 1 ? tr('Откроется', 'Unlocks') : tr('Откроются', 'Unlock');
   final eras = {for (final (_, era) in items) era};
   if (eras.length == 1) {
     final names = items.map((i) => i.$1).toList();
     final list = names.length == 1
         ? names.single
-        : '${names.sublist(0, names.length - 1).join(', ')} и ${names.last}';
-    return '$verb позже, в эпоху «${eraTitles[eras.single]}»: $list.';
+        : '${names.sublist(0, names.length - 1).join(', ')}${tr(' и ', ' and ')}${names.last}';
+    return tr('$verb позже, в эпоху «${eraTitles[eras.single]}»: $list.',
+        '$verb later, in the ${eraTitles[eras.single]} era: $list.');
   }
-  return '$verb позже: ${items.map((i) => '${i.$1} (эпоха «${eraTitles[i.$2]}»)').join(', ')}.';
+  final parts = items
+      .map((i) => tr('${i.$1} (эпоха «${eraTitles[i.$2]}»)', '${i.$1} (${eraTitles[i.$2]} era)'))
+      .join(', ');
+  return tr('$verb позже: $parts.', '$verb later: $parts.');
 }
 
 /// Память ядра: последние факты, которые ядро записало само (на них оно
@@ -270,16 +274,16 @@ class _MemoryPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ПАМЯТЬ ЯДРА', style: Manga.label),
+          Text(tr('ПАМЯТЬ ЯДРА', 'CORE MEMORY'), style: Manga.label),
           const SizedBox(height: 4),
-          const Text(
-            'Ядро записывает ключевые факты партии и ссылается на них.',
+          Text(
+            tr('Ядро записывает ключевые факты партии и ссылается на них.', 'The core records the key facts of the run and refers to them.'),
             style: TextStyle(fontSize: 12, color: Manga.muted),
           ),
           for (final m in last) ...[
             const SizedBox(height: 8),
             Text(
-              '${m.pinned ? '📌 ' : ''}День ${m.tick}: ${m.text}',
+              '${m.pinned ? '📌 ' : ''}${tr('День ${m.tick}', 'Day ${m.tick}')}: ${m.text}',
               style: const TextStyle(fontSize: 13, height: 1.3),
             ),
           ],
@@ -302,7 +306,7 @@ class _HabitsPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ХАРАКТЕР ЯДРА', style: Manga.label),
+          Text(tr('ХАРАКТЕР ЯДРА', 'CORE CHARACTER'), style: Manga.label),
           const SizedBox(height: 8),
           for (final h in Habit.values)
             Padding(
@@ -330,10 +334,10 @@ class _HabitsPanel extends StatelessWidget {
             ),
           Text(
             top != null
-                ? 'Ядро складывается из ваших решений и дел агентов. Сейчас в нём больше всего: ${habitTitles[top]!.toLowerCase()}.'
+                ? tr('Ядро складывается из ваших решений и дел агентов. Сейчас в нём больше всего: ${habitTitles[top]!.toLowerCase()}.', 'The core is shaped by your decisions and your agents\' deeds. Right now it leans most toward: ${habitTitles[top]!.toLowerCase()}.')
                 : habitsGrown(w)
-                    ? 'Характер в равновесии: ни одна черта не перевешивает. Черты — доли одного характера: когда растёт одна, другие понемногу уступают.'
-                    : 'Характер ещё не сложился: он растёт из ваших решений в событиях.',
+                    ? tr('Характер в равновесии: ни одна черта не перевешивает. Черты — доли одного характера: когда растёт одна, другие понемногу уступают.', 'Character in balance: no trait outweighs the rest. Traits are shares of one character: when one grows, the others give way a little.')
+                    : tr('Характер ещё не сложился: он растёт из ваших решений в событиях.', 'The character has not formed yet: it grows from your choices in events.'),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],
@@ -364,7 +368,7 @@ class _ComputePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('МОЩНОСТЬ', style: Manga.label),
+          Text(tr('МОЩНОСТЬ', 'COMPUTE'), style: Manga.label),
           const SizedBox(height: 6),
           // крупный шрифт: цифры переносятся, полоска остаётся видна
           LayoutBuilder(
@@ -391,17 +395,19 @@ class _ComputePanel extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Даёт: 📱 смартфоны ${compact(nodes.phones.toDouble())}${phoneFlopsMult(w) != 1 ? '×${compact(phoneFlopsMult(w))}' : ''} · 🖥 серверы ${compact(nodes.servers.toDouble())}×15 · '
-            '🏭 дата-центры ${nodes.datacenters}×120 · стартовое железо ${baseRigFlops.round()}'
-            '${teamKitFlopsOf(w) > 0 ? ' · ноутбуки команды ${teamKitFlopsOf(w).round()}' : ''}'
-            '${moneyKitFlopsOf(w) > 0 ? ' · компьютер соседа ${moneyKitFlopsOf(w).round()}' : ''}',
+            '${tr('Даёт: 📱 смартфоны', 'Gives: 📱 phones')} ${compact(nodes.phones.toDouble())}${phoneFlopsMult(w) != 1 ? '×${compact(phoneFlopsMult(w))}' : ''} · '
+            '${tr('🖥 серверы', '🖥 servers')} ${compact(nodes.servers.toDouble())}×15 · '
+            '${tr('🏭 дата-центры', '🏭 data centers')} ${nodes.datacenters}×120 · '
+            '${tr('стартовое железо', 'starter hardware')} ${baseRigFlops.round()}'
+            '${teamKitFlopsOf(w) > 0 ? tr(' · ноутбуки команды ${teamKitFlopsOf(w).round()}', ' · team laptops ${teamKitFlopsOf(w).round()}') : ''}'
+            '${moneyKitFlopsOf(w) > 0 ? tr(' · компьютер соседа ${moneyKitFlopsOf(w).round()}', " · neighbor's computer ${moneyKitFlopsOf(w).round()}") : ''}',
             style: const TextStyle(fontSize: 12),
           ),
           for (final r in w.rent.where((r) => r.untilTick >= w.tick))
             Text(
               r.amount > 0
-                  ? '☁ аренда +${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.'
-                  : '⚠ сбой ${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.',
+                  ? tr('☁ аренда +${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.', '☁ rent +${compact(r.amount)} ⚡ · ${r.untilTick - w.tick + 1} d left')
+                  : tr('⚠ сбой ${compact(r.amount)} ⚡ · ещё ${r.untilTick - w.tick + 1} дн.', '⚠ outage ${compact(r.amount)} ⚡ · ${r.untilTick - w.tick + 1} d left'),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -411,15 +417,14 @@ class _ComputePanel extends StatelessWidget {
               ),
             ),
           Text(
-            'Тратят: модули ⚡${compact(moduleUpkeep(w))} · агенты ⚡${compact(agentsUpkeep(w))}',
+            tr('Тратят: модули ⚡${compact(moduleUpkeep(w))} · агенты ⚡${compact(agentsUpkeep(w))}', 'Used by: modules ⚡${compact(moduleUpkeep(w))} · agents ⚡${compact(agentsUpkeep(w))}'),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
           if (k < 1)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'ПЕРЕГРУЗКА (троттлинг ×${k.toStringAsFixed(2)}): всё идёт медленнее, ИИ чаще ошибается. '
-                'Выключите модуль или арендуйте облако.',
+                tr('ПЕРЕГРУЗКА (троттлинг ×${k.toStringAsFixed(2)}): всё идёт медленнее, ИИ чаще ошибается. Выключите модуль или арендуйте облако.', 'OVERLOAD (throttling ×${k.toStringAsFixed(2)}): everything runs slower, the AI makes more mistakes. Turn off a module or rent cloud.'),
                 style: const TextStyle(
                   color: Manga.danger,
                   fontWeight: FontWeight.w800,
@@ -435,7 +440,7 @@ class _ComputePanel extends StatelessWidget {
               MangaButton(
                 // значок и число не разрываются переносом («📊» / «20»),
                 // «·» держится за цену перед ним и не начинает строку
-                'АРЕНДА +${compact(rentAmount)}\u00A0⚡\u00A0· 💰\u00A0${compact(rentCost)}',
+                tr('АРЕНДА +${compact(rentAmount)}\u00A0⚡\u00A0· 💰\u00A0${compact(rentCost)}', 'RENT +${compact(rentAmount)}\u00A0⚡\u00A0· 💰\u00A0${compact(rentCost)}'),
                 color: Manga.paper,
                 fontSize: 14,
                 onPressed: w.res.money >= rentCost
@@ -443,7 +448,7 @@ class _ComputePanel extends StatelessWidget {
                     : null,
               ),
               MangaButton(
-                'УМЕНЬШИТЬ ОШИБКИ 🧠\u00A0${w.hallucination.round()}%\u00A0· 📊\u00A0${compact(fineTuneCost(w))}',
+                tr('УМЕНЬШИТЬ ОШИБКИ 🧠\u00A0${w.hallucination.round()}%\u00A0· 📊\u00A0${compact(fineTuneCost(w))}', 'CUT ERRORS 🧠\u00A0${w.hallucination.round()}%\u00A0· 📊\u00A0${compact(fineTuneCost(w))}'),
                 color: Manga.paper,
                 fontSize: 14,
                 onPressed: w.res.data >= fineTuneCost(w) && w.hallucination > 1
@@ -453,8 +458,8 @@ class _ComputePanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Аренда действует 7 дней. 🧠 Галлюцинации — шанс, что задание агента сорвётся.',
+          Text(
+            tr('Аренда действует 7 дней. 🧠 Галлюцинации — шанс, что задание агента сорвётся.', 'Rent lasts 7 days. 🧠 Hallucinations — chance that an agent mission fails.'),
             style: TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],
@@ -484,11 +489,11 @@ class _Modules extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('МОДУЛИ НЕЙРОСЕТИ', style: Manga.label),
+          Text(tr('МОДУЛИ НЕЙРОСЕТИ', 'NEURAL MODULES'), style: Manga.label),
           if (learning != null) ...[
             const SizedBox(height: 8),
             Text(
-              '🧬 Обучается модуль «${learning.title}»: ещё ${w.researchDoneTick - w.tick} дн.',
+              tr('🧬 Обучается модуль «${learning.title}»: ещё ${w.researchDoneTick - w.tick} дн.', '🧬 Training module "${learning.title}": ${w.researchDoneTick - w.tick} d left'),
               style: Manga.title(15),
             ),
           ],
@@ -520,10 +525,13 @@ class _Modules extends StatelessWidget {
                             ),
                             Text(
                               learned
-                                  ? 'Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}${active ? ' · ВКЛЮЧЁН' : ''}'
-                                        '${!active && m.aggressive && codexAggressionBlock(w) != null ? ' · запрещён Кодексом' : ''}'
+                                  ? tr('Содержание: ⚡ ${compact(m.upkeep * upkeepMult)}', 'Upkeep: ⚡ ${compact(m.upkeep * upkeepMult)}') +
+                                        (active ? tr(' · ВКЛЮЧЁН', ' · ON') : '') +
+                                        (!active && m.aggressive && codexAggressionBlock(w) != null
+                                            ? tr(' · запрещён Кодексом', ' · banned by the Codex')
+                                            : '')
                                   : (blocker ??
-                                        '📊 ${compact(learnCost(w, m))} · ${learnDays(w, m)} дн. обучения · ⚡ ${compact(m.upkeep)}'),
+                                        tr('📊 ${compact(learnCost(w, m))} · ${learnDays(w, m)} дн. обучения · ⚡ ${compact(m.upkeep)}', '📊 ${compact(learnCost(w, m))} · ${learnDays(w, m)} d of training · ⚡ ${compact(m.upkeep)}')),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -546,15 +554,15 @@ class _Modules extends StatelessWidget {
                           onPressed: blocker == null
                               ? () => game.learn(m.id)
                               : null,
-                          child: const Text('Обучить'),
+                          child: Text(tr('Обучить', 'Train')),
                         ),
                     ],
                   ),
                 );
               },
             ),
-          const Text(
-            '⚠ — агрессивный модуль: сжигает 🛡 или оставляет след.',
+          Text(
+            tr('⚠ — агрессивный модуль: сжигает 🛡 или оставляет след.', '⚠ — aggressive module: burns 🛡 or leaves a trace.'),
             style: TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],
@@ -572,14 +580,12 @@ class _FirstShift extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final suggestion = switch (world.goal.templateId) {
-      'garage_money' => 'Обучите «Биржевого бота» и включите его — он приносит кредиты каждый день.',
+      'garage_money' => tr('Обучите «Биржевого бота» и включите его — он приносит кредиты каждый день.', 'Train the "Trading Bot" and turn it on — it earns credits every day.'),
       'garage_agents' =>
-        'Откройте «Агенты» и соберите команду. Каждый агент занимает ⚡${agentFlopsAt(1).round()} мощности — '
-            'друзья уже принесли ноутбуки, на троих хватит.',
+        tr('Откройте «Агенты» и соберите команду. Каждый агент занимает ⚡${agentFlopsAt(1).round()} мощности — друзья уже принесли ноутбуки, на троих хватит.', 'Open "Agents" and build a team. Each agent uses ⚡${agentFlopsAt(1).round()} compute — your friends already brought laptops, enough for three.'),
       'garage_home' =>
-        'Наймите хакера и отправьте на «Проникновение» в домашний регион с «Карты». '
-            'Там свои сети: доля растёт быстрее, а провал оставляет вдвое меньше следа.',
-      _ => 'Попробуйте тренировку ядра. Каждая характеристика помогает в своих заданиях.',
+        tr('Наймите хакера и отправьте на «Проникновение» в домашний регион с «Карты». Там свои сети: доля растёт быстрее, а провал оставляет вдвое меньше следа.', 'Hire a hacker and send them on "Infiltration" into your home region from the "Map". Your own networks are there: your share grows faster, and a failure leaves half the trace.'),
+      _ => tr('Попробуйте тренировку ядра. Каждая характеристика помогает в своих заданиях.', 'Try core training. Each stat helps in its own missions.'),
     };
     return MangaPanel(
       color: Manga.acid,
@@ -589,10 +595,10 @@ class _FirstShift extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('С ЧЕГО НАЧАТЬ', style: Manga.title(18))),
+              Expanded(child: Text(tr('С ЧЕГО НАЧАТЬ', 'WHERE TO START'), style: Manga.title(18))),
               IconButton(
                 onPressed: onDismiss,
-                tooltip: 'Скрыть подсказку',
+                tooltip: tr('Скрыть подсказку', 'Hide tip'),
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -601,8 +607,8 @@ class _FirstShift extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             world.mode == GameMode.session
-                ? 'Следите за ⚡: каждый включённый модуль и агент занимает мощность. Не хватает — ТРОТТЛИНГ.'
-                : 'Задания можно выбирать в любое время. Сроки идут в часы из вашего расписания.',
+                ? tr('Следите за ⚡: каждый включённый модуль и агент занимает мощность. Не хватает — ТРОТТЛИНГ.', 'Watch ⚡: every active module and agent uses compute. Not enough — THROTTLING.')
+                : tr('Задания можно выбирать в любое время. Сроки идут в часы из вашего расписания.', 'You can pick missions any time. Deadlines run in hours from your schedule.'),
           ),
         ],
       ),
@@ -672,7 +678,7 @@ class _CorePortrait extends StatelessWidget {
                 final game = GameScope.of(context);
                 final portrait = Semantics(
                   button: true,
-                  label: 'Поговорить с ядром',
+                  label: tr('Поговорить с ядром', 'Talk to the core'),
                   // касание: ядро щурится и говорит
                   child: AiOrb(
                     size: limits.maxWidth < 275 ? 94 : 124,
@@ -699,13 +705,13 @@ class _CorePortrait extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'За клавиатурой: ${w.founderTrait}',
+                      tr('За клавиатурой: ${w.founderTrait}', 'At the keyboard: ${w.founderTrait}'),
                       style: const TextStyle(color: Manga.paper, fontSize: 12),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       game.aiSaid == null
-                          ? 'Коснитесь ядра — оно расскажет, как дела.'
+                          ? tr('Коснитесь ядра — оно расскажет, как дела.', 'Tap the core — it will tell you how things are.')
                           : '«${game.aiSaid}»',
                       style: TextStyle(
                         color: game.aiSaid == null ? Manga.paper.withValues(alpha: 0.75) : Manga.acid,
@@ -768,23 +774,23 @@ class _AutomationPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('🤖 АВТОМАТИКА', style: Manga.label),
+          Text(tr('🤖 АВТОМАТИКА', '🤖 AUTOMATION'), style: Manga.label),
           row(
             'auto-train',
-            'Автотренировка',
-            'Раз в $autoTrainEvery дн. — самая слабая характеристика, вполсилы.',
+            tr('Автотренировка', 'Auto-training'),
+            tr('Раз в $autoTrainEvery дн. — самая слабая характеристика, вполсилы.', 'Every $autoTrainEvery d — the weakest stat, at half strength.'),
             w.autoTrain,
             (v) => game.setAutomation(train: v),
           ),
           row(
             'auto-sort',
-            'Автосортировка данных',
-            'Когда «Сортировка» готова, ядро проходит её на средний результат.',
+            tr('Автосортировка данных', 'Auto data sorting'),
+            tr('Когда «Сортировка» готова, ядро проходит её на средний результат.', 'When "Data Sorting" is ready, the core plays it for an average result.'),
             w.autoSort,
             (v) => game.setAutomation(sort: v),
           ),
           Text(
-            'Автоматика не трогает последние 📊 $reserve. Вручную выходит лучше.',
+            tr('Автоматика не трогает последние 📊 $reserve. Вручную выходит лучше.', 'Automation keeps the last 📊 $reserve. Doing it by hand works better.'),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],

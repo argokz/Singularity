@@ -1,3 +1,4 @@
+import '../../core/l10n.dart';
 import '../../core/sim/mandate.dart';
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,12 +78,12 @@ class _MapTabState extends State<MapTab> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'ВАШ МИР: ${world.worldControl.toStringAsFixed(1)}%',
+                      tr('ВАШ МИР: ${world.worldControl.toStringAsFixed(1)}%', 'YOUR WORLD: ${world.worldControl.toStringAsFixed(1)}%'),
                       style: Manga.title(20, color: Manga.acid),
                     ),
                     if (activeMissions > 0)
                       Text(
-                        'Заданий в пути: $activeMissions',
+                        tr('Заданий в пути: $activeMissions', 'Missions underway: $activeMissions'),
                         style: const TextStyle(
                           color: Manga.paper,
                           fontSize: 13,
@@ -245,7 +246,7 @@ class _MapTabState extends State<MapTab> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 5, 13, 0),
                   child: Text(
-                    'Мировые проекты: ${projects.map((p) => '${p.emoji} ${p.title}').join(' · ')}',
+                    '${tr('Мировые проекты', 'World projects')}: ${projects.map((p) => '${p.emoji} ${p.title}').join(' · ')}',
                     style: const TextStyle(
                       color: Manga.acid,
                       fontSize: 13,
@@ -253,10 +254,10 @@ class _MapTabState extends State<MapTab> {
                     ),
                   ),
                 ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(13, 5, 13, 13),
                 child: Text(
-                  'Выберите точку на карте или регион в списке.',
+                  tr('Выберите точку на карте или регион в списке.', 'Pick a point on the map or a region in the list.'),
                   style: TextStyle(color: Manga.paper, fontSize: 13),
                 ),
               ),
@@ -289,8 +290,8 @@ class _MapTabState extends State<MapTab> {
                       const SizedBox(height: 3),
                       Text(
                         region.closed
-                            ? '👁 след ${region.trace.round()}% · ЦЕНЗУРА'
-                            : '👁 след ${region.trace.round()}%',
+                            ? tr('👁 след ${region.trace.round()}% · ЦЕНЗУРА', '👁 trace ${region.trace.round()}% · CENSORED')
+                            : tr('👁 след ${region.trace.round()}%', '👁 trace ${region.trace.round()}%'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -356,15 +357,16 @@ class _RegionPin extends StatelessWidget {
         : (region.control > 0 ? Manga.teal : Manga.paper);
     final owner = regionOwner(region);
     final ownerText = switch (owner) {
-      '' => 'свободно',
-      'you' => 'ваш',
+      '' => tr('свободно', 'free'),
+      'you' => tr('ваш', 'yours'),
       final id =>
-        'у ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'соперника'}',
+        tr('у ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'соперника'}',
+            'held by ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'a rival'}'),
     };
     final marks = [
-      if (isHome) 'штаб',
-      if (isGoal) 'цель',
-      if (region.closed) 'цензура',
+      if (isHome) tr('штаб', 'HQ'),
+      if (isGoal) tr('цель', 'goal'),
+      if (region.closed) tr('цензура', 'censored'),
     ];
     return IconButton(
       padding: EdgeInsets.zero,
@@ -460,8 +462,9 @@ class _AgentAvatar extends StatelessWidget {
         .clamp(1, 384);
     return Semantics(
       label:
-          '${agent.name} (${agentClasses[agent.cls]?.title ?? ''}) в пути: '
-          '${world.region(m.regionId)?.name ?? ''}, осталось $days дн.',
+          '${agent.name} (${agentClasses[agent.cls]?.title ?? ''}) '
+          '${tr('в пути', 'en route')}: ${world.region(m.regionId)?.name ?? ''}, '
+          '${tr('осталось $days дн.', '$days d left')}',
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -533,7 +536,7 @@ class _SosMarker extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'SOS: $region, окно вызволения ещё $days дн.',
+      label: tr('SOS: $region, окно вызволения ещё $days дн.', 'SOS: $region, rescue window open for $days more d.'),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -558,7 +561,7 @@ class _SosMarker extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '$days дн.',
+                  tr('$days дн.', '$days d'),
                   textScaler: TextScaler.noScaling,
                   style: const TextStyle(
                     fontSize: 10,
@@ -604,7 +607,7 @@ class _HomeStateBadge extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          '${state.title}. ${homeMapCaption(world, state)} Коснитесь, чтобы узнать почему.',
+          tr('${state.title}. ${homeMapCaption(world, state)} Коснитесь, чтобы узнать почему.', '${state.title}. ${homeMapCaption(world, state)} Tap to find out why.'),
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
@@ -700,7 +703,7 @@ class HomeStateExplainer extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'ПОЧЕМУ ТАК — ПАМЯТЬ ЯДРА',
+          tr('ПОЧЕМУ ТАК — ПАМЯТЬ ЯДРА', 'WHY IT LOOKS LIKE THIS — CORE MEMORY'),
           style: Manga.title(13, color: Manga.pulse),
         ),
         for (final r in reasons)
@@ -747,18 +750,18 @@ class _RivalsLegend extends StatelessWidget {
       children: [
         _LegendEntry(
           color: mapPlayer,
-          label: 'Вы',
+          label: tr('Вы', 'You'),
           tag: _OwnerTag(world: world, owner: 'you'),
         ),
-        const _LegendEntry(color: Manga.paper, label: 'Свободно'),
+        _LegendEntry(color: Manga.paper, label: tr('Свободно', 'Free')),
         if (world.routes.isNotEmpty)
-          const _LegendEntry(
+          _LegendEntry(
             color: mapEvening,
-            label: 'Вечерний рейс',
+            label: tr('Вечерний рейс', 'Evening bus'),
             dashed: true,
           ),
         if (sosByRegion(world).isNotEmpty)
-          const _LegendEntry(color: mapDanger, label: 'SOS — окно вызволения'),
+          _LegendEntry(color: mapDanger, label: tr('SOS — окно вызволения', 'SOS — rescue window')),
         for (final rival in world.rivals)
           Tooltip(
             message: rivalStatus(world, rival),
@@ -845,8 +848,7 @@ class _ControlBar extends StatelessWidget {
     ];
     return Semantics(
       label:
-          'Доля игрока ${region.control.round()} процентов. '
-          'Доля соперников ${region.rivalTotal.round()} процентов',
+          tr('Доля игрока ${region.control.round()} процентов. Доля соперников ${region.rivalTotal.round()} процентов', 'Player share ${region.control.round()} percent. Rivals share ${region.rivalTotal.round()} percent'),
       child: Container(
         height: 10,
         decoration: BoxDecoration(border: Border.all(color: Manga.ink)),
@@ -880,8 +882,8 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
         (a) => a.mission?.regionId == regionId,
       );
       final stance = region.stance >= 20
-          ? 'дружелюбны'
-          : (region.stance <= -20 ? 'враждебны' : 'нейтральны');
+          ? tr('дружелюбны', 'friendly')
+          : (region.stance <= -20 ? tr('враждебны', 'hostile') : tr('нейтральны', 'neutral'));
       final available = world.activeAgents.any((a) => a.isIdle);
       final rescues = rescuesIn(world, regionId);
       return SafeArea(
@@ -896,10 +898,10 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               _ControlBar(world: world, region: region),
               const SizedBox(height: 8),
               Text(
-                'Вы ${region.control.round()}% · соперники ${region.rivalTotal.round()}% · свободно ${region.free.round()}%',
+                tr('Вы ${region.control.round()}% · соперники ${region.rivalTotal.round()}% · свободно ${region.free.round()}%', 'You ${region.control.round()}% · rivals ${region.rivalTotal.round()}% · free ${region.free.round()}%'),
               ),
               Text(
-                'Власти $stance · регулирование ${region.regulation.round()}/100',
+                tr('Власти $stance · регулирование ${region.regulation.round()}/100', 'Authorities $stance · regulation ${region.regulation.round()}/100'),
               ),
               Text(
                 '📱 ${phonesOf(region)} · 🖥 ${serversOf(region)} · 🏭 ${region.datacenters} → ⚡ ${regionFlops(region, phoneFlopsMult(world)).round()} FLOPS',
@@ -907,16 +909,16 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               Text(
                 region.closed
                     ? (translatorOpensBorders(world)
-                          ? '👁 След ${region.trace.round()}% — ЦЕНЗУРА: данных вдвое меньше, но переводчик проводит вас через границы'
-                          : '👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше')
-                    : '👁 След ${region.trace.round()}% (на 50% — цензура, на 100% — зачистка)',
+                          ? tr('👁 След ${region.trace.round()}% — ЦЕНЗУРА: данных вдвое меньше, но переводчик проводит вас через границы', '👁 Trace ${region.trace.round()}% — CENSORED: half the data, but the translator gets you across borders')
+                          : tr('👁 След ${region.trace.round()}% — ЦЕНЗУРА: границы закрыты, распространения нет, данных вдвое меньше', '👁 Trace ${region.trace.round()}% — CENSORED: borders closed, no spreading, half the data'))
+                    : tr('👁 След ${region.trace.round()}% (на 50% — цензура, на 100% — зачистка)', '👁 Trace ${region.trace.round()}% (at 50% — censorship, at 100% — a purge)'),
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   color: region.trace >= 50 ? Manga.danger : Manga.ink,
                 ),
               ),
               if (region.id == world.regions.first.id)
-                Text('Штаб: ${world.startCity}'),
+                Text(tr('Штаб: ${world.startCity}', 'HQ: ${world.startCity}')),
               for (final route in world.routes)
                 if (route.regionId == region.id) Text('🚌 ${route.title}'),
               // повторное касание родного города: почему он так выглядит
@@ -929,7 +931,7 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               const SizedBox(height: 8),
               for (final agent in missions)
                 Text(
-                  '${agent.name} · осталось ${agent.mission!.endTick - world.tick} дн.',
+                  tr('${agent.name} · осталось ${agent.mission!.endTick - world.tick} дн.', '${agent.name} · ${agent.mission!.endTick - world.tick} d left'),
                 ),
               for (final r in rescues)
                 Builder(
@@ -952,13 +954,13 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              '«ВЫЗВОЛЕНИЕ»: ${captured.name}',
+                              tr('«ВЫЗВОЛЕНИЕ»: ${captured.name}', '"RESCUE": ${captured.name}'),
                               style: Manga.title(15, color: Manga.paper),
                             ),
                             Text(
                               rescuer == null
-                                  ? 'Окно открыто ещё ${rescueDaysLeft(world, r)} дн. Нужен хакер или дипломат.'
-                                  : 'Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - world.tick} дн.',
+                                  ? tr('Окно открыто ещё ${rescueDaysLeft(world, r)} дн. Нужен хакер или дипломат.', 'Window open for ${rescueDaysLeft(world, r)} more d. Needs a hacker or diplomat.')
+                                  : tr('Идёт ${rescuer.name} · ещё ${rescuer.mission!.endTick - world.tick} дн.', '${rescuer.name} is on the way · ${rescuer.mission!.endTick - world.tick} d left'),
                               style: const TextStyle(
                                 color: Manga.paper,
                                 fontSize: 13,
@@ -968,8 +970,8 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                               const SizedBox(height: 8),
                               MangaButton(
                                 canGo
-                                    ? 'ВЫЗВОЛИТЬ'
-                                    : 'НЕТ СВОБОДНОГО ХАКЕРА ИЛИ ДИПЛОМАТА',
+                                    ? tr('ВЫЗВОЛИТЬ', 'RESCUE')
+                                    : tr('НЕТ СВОБОДНОГО ХАКЕРА ИЛИ ДИПЛОМАТА', 'NO FREE HACKER OR DIPLOMAT'),
                                 fontSize: 14,
                                 expand: true,
                                 onPressed: canGo
@@ -988,10 +990,10 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
               const SizedBox(height: 16),
               MangaButton(
                 available
-                    ? 'ОТПРАВИТЬ АГЕНТА'
+                    ? tr('ОТПРАВИТЬ АГЕНТА', 'SEND AGENT')
                     : (world.activeAgents.isEmpty
-                          ? 'СНАЧАЛА НАЙМИТЕ АГЕНТА'
-                          : 'ВСЕ АГЕНТЫ ЗАНЯТЫ'),
+                          ? tr('СНАЧАЛА НАЙМИТЕ АГЕНТА', 'HIRE AN AGENT FIRST')
+                          : tr('ВСЕ АГЕНТЫ ЗАНЯТЫ', 'ALL AGENTS BUSY')),
                 expand: true,
                 onPressed: available
                     ? () => Navigator.of(sheet).pop('send')
@@ -1027,11 +1029,13 @@ class _MandatePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ЧТО ЛЮДИ ДОВЕРИЛИ ИИ', style: Manga.label),
+          Text(tr('ЧТО ЛЮДИ ДОВЕРИЛИ ИИ', 'WHAT PEOPLE TRUSTED TO AI'), style: Manga.label),
           const SizedBox(height: 4),
           Text(
-            '${score.trusted} из $total сфер'
-            '${score.covert > 0 ? ' · ещё ${score.covert} взято тайно' : ''}',
+            tr('${score.trusted} из $total сфер', '${score.trusted} of $total areas') +
+                (score.covert > 0
+                    ? tr(' · ещё ${score.covert} взято тайно', ' · ${score.covert} more taken in secret')
+                    : ''),
             key: const Key('mandate-score'),
             style: Manga.title(18),
           ),
@@ -1066,8 +1070,8 @@ class _MandatePanel extends StatelessWidget {
                 Text(
                   '${d.emoji} ${d.title}: ${switch (mandateOf(world, d)) {
                     final l? => l.label,
-                    null when world.mandates.containsKey(d.name) => 'людям',
-                    null => 'ждёт',
+                    null when world.mandates.containsKey(d.name) => tr('людям', 'kept by people'),
+                    null => tr('ждёт', 'waiting'),
                   }}',
                   style: const TextStyle(fontSize: 13),
                 ),

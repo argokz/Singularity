@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../manga.dart';
 
@@ -24,12 +25,12 @@ class ActivityResult extends StatelessWidget {
           Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Manga.paper, fontSize: 15)),
           const SizedBox(height: 10),
           Text(
-            describeEffects(effects).isNotEmpty ? describeEffects(effects) : 'Без наград и без штрафов.',
+            describeEffects(effects).isNotEmpty ? describeEffects(effects) : tr('Без наград и без штрафов.', 'No rewards and no penalties.'),
             textAlign: TextAlign.center,
             style: Manga.title(18, color: Manga.paper),
           ),
           const SizedBox(height: 20),
-          MangaButton('ГОТОВО', onPressed: () => Navigator.of(context).pop()),
+          MangaButton(tr('ГОТОВО', 'DONE'), onPressed: () => Navigator.of(context).pop()),
         ],
       );
 }
@@ -62,7 +63,7 @@ class HitMissBar extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text('${secondsLeft.toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
+        Text(tr('${secondsLeft.toStringAsFixed(1)} с', '${secondsLeft.toStringAsFixed(1)} s'), style: Manga.title(20, color: Manga.paper)),
       ],
     ),
   );

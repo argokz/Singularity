@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
@@ -136,10 +137,10 @@ class _HackScreenState extends State<HackScreen> with PauseInBackground<HackScre
             if (_result == null)
               TextButton(
                 onPressed: _finishing ? null : _exit,
-                child: const Text('Выйти', style: TextStyle(color: Manga.paper)),
+                child: Text(tr('Выйти', 'Exit'), style: TextStyle(color: Manga.paper)),
               ),
           ],
-          title: Text('ВЗЛОМ', style: Manga.title(18, color: Manga.acid)),
+          title: Text(tr('ВЗЛОМ', 'HACK'), style: Manga.title(18, color: Manga.acid)),
         ),
         body: SafeArea(
           child: Padding(
@@ -147,8 +148,8 @@ class _HackScreenState extends State<HackScreen> with PauseInBackground<HackScre
             child: _result != null
                 ? Center(
                     child: ActivityResult(
-                      headline: _solved ? 'ДОСТУП!' : 'ЗАСЕКЛИ!',
-                      subtitle: _solved ? 'Следы заметены.' : 'Система успела поднять тревогу.',
+                      headline: _solved ? tr('ДОСТУП!', 'ACCESS!') : tr('ЗАСЕКЛИ!', 'SPOTTED!'),
+                      subtitle: _solved ? tr('Следы заметены.', 'Tracks covered.') : tr('Система успела поднять тревогу.', 'The system managed to raise the alarm.'),
                       effects: _result!,
                       good: _solved,
                     ),
@@ -156,28 +157,26 @@ class _HackScreenState extends State<HackScreen> with PauseInBackground<HackScre
                 : !_started
                     ? FillScroll(children: [
                         const Spacer(),
-                        Text('Как играть', style: Manga.title(24, color: Manga.acid)),
+                        Text(tr('Как играть', 'How to play'), style: Manga.title(24, color: Manga.acid)),
                         const SizedBox(height: 14),
-                        const Text(
-                          'Перед вами схема сети. Нажимайте на узлы, чтобы поворачивать трубы,\n'
-                          'и соедините вход слева с выходом справа.\n'
-                          'У вас 35 секунд. Успели — следы заметены, нет — тревога.',
+                        Text(
+                          tr('Перед вами схема сети. Нажимайте на узлы, чтобы поворачивать трубы,\nи соедините вход слева с выходом справа.\nУ вас 35 секунд. Успели — следы заметены, нет — тревога.', 'This is a network map. Tap nodes to rotate the pipes\nand connect the input on the left to the output on the right.\nYou have 35 seconds. Make it — tracks covered; miss — alarm.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
                         ),
                         const Spacer(),
-                        MangaButton('СТАРТ', expand: true, fontSize: 22, onPressed: _start),
+                        MangaButton(tr('СТАРТ', 'START'), expand: true, fontSize: 22, onPressed: _start),
                       ])
                     // подписи шапки и низа ужимаются до DenseText.maxScale,
                     // иначе при крупном шрифте поле с узлами сжимается меньше пальца
                     : withPauseOverlay(Column(children: [
                     DenseText(child: Row(children: [
                       // крупный системный шрифт: подпись переносится, а не вылезает за край
-                      const Expanded(
-                        child: Text('Соедините ВХОД и ВЫХОД', style: TextStyle(color: Manga.paper)),
+                      Expanded(
+                        child: Text(tr('Соедините ВХОД и ВЫХОД', 'Connect IN and OUT'), style: TextStyle(color: Manga.paper)),
                       ),
                       const SizedBox(width: 8),
-                      Text('${(_left / 10).toStringAsFixed(1)} с', style: Manga.title(20, color: Manga.paper)),
+                      Text(tr('${(_left / 10).toStringAsFixed(1)} с', '${(_left / 10).toStringAsFixed(1)} s'), style: Manga.title(20, color: Manga.paper)),
                     ])),
                     const SizedBox(height: 8),
                     InkBar(_left / (_seconds * 10), color: Manga.acid),
@@ -215,8 +214,8 @@ class _HackScreenState extends State<HackScreen> with PauseInBackground<HackScre
                         ),
                       ),
                     ),
-                    const DenseText(
-                      child: Text('Нажмите на узел, чтобы повернуть его.',
+                    DenseText(
+                      child: Text(tr('Нажмите на узел, чтобы повернуть его.', 'Tap a node to rotate it.'),
                           style: TextStyle(color: Manga.muted, fontSize: 13)),
                     ),
                   ])),

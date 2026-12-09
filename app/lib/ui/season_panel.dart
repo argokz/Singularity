@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n.dart';
 import '../core/content/seasons.dart';
 import 'manga.dart';
 
@@ -18,7 +19,7 @@ class SeasonPanel extends StatelessWidget {
         color: Manga.graphite,
         shadow: Manga.teal,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('🌦 СЕЗОН НЕДЕЛИ', style: Manga.label.copyWith(color: Manga.teal)),
+          Text(tr('🌦 СЕЗОН НЕДЕЛИ', '🌦 SEASON OF THE WEEK'), style: Manga.label.copyWith(color: Manga.teal)),
           const SizedBox(height: 4),
           Text(season.title, style: Manga.title(18, color: Manga.acid)),
           if (season.headline.isNotEmpty) ...[
@@ -31,7 +32,7 @@ class SeasonPanel extends StatelessWidget {
             Text(season.text, style: const TextStyle(color: Manga.paper, fontSize: 13)),
           ],
           const SizedBox(height: 6),
-          Text('Правило: ${season.rule.text}',
+          Text(tr('Правило: ${season.rule.text}', 'Rule: ${season.rule.text}'),
               style: const TextStyle(color: Manga.paper, fontSize: 13, fontWeight: FontWeight.w700)),
           if (note != null) ...[
             const SizedBox(height: 4),

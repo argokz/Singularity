@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/sim/habit_shift.dart';
 import 'manga.dart';
@@ -22,12 +23,13 @@ String habitShiftSpeech(List<HabitShift> shifts) {
   String part(HabitShift s) {
     final plural = s.habit == Habit.ambition;
     final verb = s.up
-        ? (plural ? 'выросли' : 'выросла')
-        : (plural ? 'ослабли' : 'ослабла');
+        ? (plural ? tr('выросли', 'rose') : tr('выросла', 'rose'))
+        : (plural ? tr('ослабли', 'weakened') : tr('ослабла', 'weakened'));
     return '${habitTitles[s.habit]!.toLowerCase()} $verb';
   }
 
-  return 'Характер ядра: ${shifts.map(part).join(', ')}.';
+  final parts = shifts.map(part).join(', ');
+  return tr('Характер ядра: $parts.', 'Core character: $parts.');
 }
 
 /// Импульс привычки на итоге решения: «ХАРАКТЕР ЯДРА · Хитрость ↑».
@@ -50,7 +52,7 @@ class HabitShiftRow extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            Text('ХАРАКТЕР ЯДРА', style: Manga.title(13, color: Manga.paper)),
+            Text(tr('ХАРАКТЕР ЯДРА', 'CORE CHARACTER'), style: Manga.title(13, color: Manga.paper)),
             for (final s in shifts) _HabitShiftChip(s),
           ],
         ),

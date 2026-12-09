@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
 import '../../core/activities/arcade.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../main.dart';
 import '../../services/game_audio.dart';
@@ -29,7 +30,7 @@ Widget _timeBar(double left, double total, Color color) => Column(
     Row(
       children: [
         const Spacer(),
-        Text('${left.clamp(0, total).toStringAsFixed(1)} с', style: Manga.title(18, color: Manga.paper)),
+        Text(tr('${left.clamp(0, total).toStringAsFixed(1)} с', '${left.clamp(0, total).toStringAsFixed(1)} s'), style: Manga.title(18, color: Manga.paper)),
       ],
     ),
     const SizedBox(height: 4),
@@ -56,10 +57,7 @@ class _EscapeState extends ArcadeState<EscapeScreen> {
   Color get accent => Manga.teal;
   @override
   String get rules =>
-      'Вы — пакет данных. Сверху падают стены файрвола.\n'
-      'Ведите пальцем влево и вправо и проходите в просветы.\n'
-      'Подбирайте жёлтые кусочки данных.\n'
-      '3 удара — и трассировка вас настигла. Продержитесь 30 секунд.';
+      tr('Вы — пакет данных. Сверху падают стены файрвола.\nВедите пальцем влево и вправо и проходите в просветы.\nПодбирайте жёлтые кусочки данных.\n3 удара — и трассировка вас настигла. Продержитесь 30 секунд.', 'You are a data packet. Firewall walls fall from above.\nSlide your finger left and right and pass through the gaps.\nPick up the yellow data bits.\n3 hits — and the trace catches you. Hold out for 30 seconds.');
   @override
   bool get isOver => sim.over;
   @override
@@ -181,10 +179,7 @@ class _OverheatState extends ArcadeState<OverheatScreen> {
   Color get accent => Manga.pulse;
   @override
   String get rules =>
-      'Девять серверных стоек греются, каждая со своей скоростью.\n'
-      'Касание остужает стойку. На 100° она сгорает навсегда.\n'
-      'Остудить стойку в красной зоне — бонус к счёту.\n'
-      'Продержитесь 25 секунд.';
+      tr('Девять серверных стоек греются, каждая со своей скоростью.\nКасание остужает стойку. На 100° она сгорает навсегда.\nОстудить стойку в красной зоне — бонус к счёту.\nПродержитесь 25 секунд.', 'Nine server racks are heating up, each at its own speed.\nA tap cools a rack. At 100° it burns out for good.\nCooling a rack in the red zone gives bonus points.\nHold out for 25 seconds.');
   @override
   bool get isOver => sim.over;
   @override
@@ -199,8 +194,8 @@ class _OverheatState extends ArcadeState<OverheatScreen> {
         spacing: 12,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text('В строю: ${sim.alive}/${OverheatSim.racks}', style: Manga.title(16, color: Manga.paper)),
-          Text('Спасения: ${sim.saves}', style: const TextStyle(color: Manga.muted)),
+          Text(tr('В строю: ${sim.alive}/${OverheatSim.racks}', 'Running: ${sim.alive}/${OverheatSim.racks}'), style: Manga.title(16, color: Manga.paper)),
+          Text(tr('Спасения: ${sim.saves}', 'Saves: ${sim.saves}'), style: const TextStyle(color: Manga.muted)),
         ],
       ),
       _timeBar(OverheatSim.duration - sim.time, OverheatSim.duration, Manga.pulse),
@@ -309,9 +304,7 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
   bool get realtime => false;
   @override
   String get rules =>
-      'Ведите пальцем от нейрона к нейрону с той же фигуркой и цветом.\n'
-      'Линии не должны пересекаться.\n'
-      'Займите линиями всё поле — получите ★★★.';
+      tr('Ведите пальцем от нейрона к нейрону с той же фигуркой и цветом.\nЛинии не должны пересекаться.\nЗаймите линиями всё поле — получите ★★★.', 'Drag your finger from neuron to neuron with the same shape and color.\nLines must not cross.\nFill the whole field with lines — get ★★★.');
   @override
   bool get isOver => p.solved && p.filled;
   @override
@@ -374,9 +367,9 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  Tag('Связано ${p.linked}/${p.colors}', color: Manga.acid, textColor: Manga.ink),
+                  Tag(tr('Связано ${p.linked}/${p.colors}', 'Linked ${p.linked}/${p.colors}'), color: Manga.acid, textColor: Manga.ink),
                   Tag(
-                    'Поле ${(100 * p.covered / (p.size * p.size)).round()}%',
+                    tr('Поле ${(100 * p.covered / (p.size * p.size)).round()}%', 'Field ${(100 * p.covered / (p.size * p.size)).round()}%'),
                     color: Manga.teal,
                     textColor: Manga.ink,
                   ),
@@ -393,7 +386,7 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
               child: OutlinedButton.icon(
                 onPressed: p.solved ? null : () => playMove(() => p.hint()),
                 icon: const Icon(Icons.lightbulb_outline, color: Manga.acid),
-                label: const Text('Подсказка −★', style: TextStyle(color: Manga.paper)),
+                label: Text(tr('Подсказка −★', 'Hint −★'), style: TextStyle(color: Manga.paper)),
               ),
             ),
             const SizedBox(width: 8),
@@ -401,7 +394,7 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => playMove(p.reset),
                 icon: const Icon(Icons.refresh, color: Manga.paper),
-                label: const Text('Сначала', style: TextStyle(color: Manga.paper)),
+                label: Text(tr('Сначала', 'Restart'), style: TextStyle(color: Manga.paper)),
               ),
             ),
           ],
@@ -437,15 +430,15 @@ class _NeuroNetState extends ArcadeState<NeuroNetScreen> {
       const SizedBox(height: 8),
       if (p.solved && !p.filled) ...[
         Text(
-          'Все связаны! Займите пустые клетки — будет ★★★',
+          tr('Все связаны! Займите пустые клетки — будет ★★★', 'All linked! Fill the empty cells — for ★★★'),
           textAlign: TextAlign.center,
           style: Manga.title(15, color: Manga.paper),
         ),
         const SizedBox(height: 6),
-        MangaButton('ЗАБРАТЬ ${'★' * p.stars}', expand: true, onPressed: finish),
+        MangaButton('${tr('ЗАБРАТЬ', 'CLAIM')} ${'★' * p.stars}', expand: true, onPressed: finish),
       ] else
         Text(
-          p.linked == 0 && p.hints == 0 ? 'Начните с любого нейрона' : 'Одинаковые фигурки — одна линия',
+          p.linked == 0 && p.hints == 0 ? tr('Начните с любого нейрона', 'Start from any neuron') : tr('Одинаковые фигурки — одна линия', 'Same shapes — one line'),
           style: const TextStyle(color: Manga.muted, fontSize: 14),
         ),
     ],
@@ -618,10 +611,7 @@ class _OverrideState extends ArcadeState<OverrideScreen> {
   Color get accent => Manga.danger;
   @override
   String get rules =>
-      'Операторы вводят код Рубильника. Порты загорятся по очереди —\n'
-      'запомните порядок и повторите его.\n'
-      'С каждым шагом код длиннее. Ошибка — конец перехвата.\n'
-      'Пять шагов — Рубильник отступит надолго.';
+      tr('Операторы вводят код Рубильника. Порты загорятся по очереди —\nзапомните порядок и повторите его.\nС каждым шагом код длиннее. Ошибка — конец перехвата.\nПять шагов — Рубильник отступит надолго.', 'Operators are entering the Rubilnik code. The ports light up one by one —\nremember the order and repeat it.\nEach step makes the code longer. One mistake ends the intercept.\nFive steps — and Rubilnik backs off for a long time.');
   @override
   bool get isOver => g.over && (!_wrong || _wrongLeft <= 0);
 
@@ -671,7 +661,7 @@ class _OverrideState extends ArcadeState<OverrideScreen> {
   Widget hud(BuildContext context) => Row(
     children: [
       Text(
-        'Шаг ${math.min(g.round + 1, OverrideGame.rounds)} / ${OverrideGame.rounds}',
+        tr('Шаг ${math.min(g.round + 1, OverrideGame.rounds)} / ${OverrideGame.rounds}', 'Step ${math.min(g.round + 1, OverrideGame.rounds)} / ${OverrideGame.rounds}'),
         style: Manga.title(18, color: Manga.paper),
       ),
       const SizedBox(width: 10),
@@ -681,10 +671,10 @@ class _OverrideState extends ArcadeState<OverrideScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           _wrong
-              ? 'ОШИБКА!'
+              ? tr('ОШИБКА!', 'WRONG!')
               : _showing
-              ? 'Смотрите…'
-              : 'Повторите: ${g.progress}/${g.length}',
+              ? tr('Смотрите…', 'Watch…')
+              : tr('Повторите: ${g.progress}/${g.length}', 'Repeat: ${g.progress}/${g.length}'),
           style: Manga.title(
             16,
             color: _wrong

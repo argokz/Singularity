@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
 import '../../core/activities/arcade.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/rng.dart';
 import '../../main.dart';
@@ -132,9 +133,9 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
     _restoreTheme = null;
     await game.forfeitActivity(activity);
     if (mounted) {
-      setState(() => _result = const ArcadeOutcome(
+      setState(() => _result = ArcadeOutcome(
             good: false,
-            lines: ['Попытка прервана: награды нет.'],
+            lines: [tr('Попытка прервана: награды нет.', 'Attempt aborted: no reward.')],
             score: 0,
           ));
     }
@@ -169,8 +170,8 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
             if (_result == null)
               TextButton(
                 onPressed: _finishing ? null : exit,
-                child: const Text(
-                  'Выйти',
+                child: Text(
+                  tr('Выйти', 'Exit'),
                   style: TextStyle(color: Manga.paper),
                 ),
               ),
@@ -191,11 +192,11 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Text(
-                            'ВЫЗОВ · награда ×1.5',
+                            tr('ВЫЗОВ · награда ×1.5', 'CHALLENGE · reward ×1.5'),
                             style: Manga.title(16, color: Manga.danger),
                           ),
                         ),
-                      Text('Как играть', style: Manga.title(24, color: accent)),
+                      Text(tr('Как играть', 'How to play'), style: Manga.title(24, color: accent)),
                       const SizedBox(height: 14),
                       Text(
                         rules,
@@ -208,7 +209,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        best == null ? 'Рекорда пока нет' : 'Ваш рекорд: $best',
+                        best == null ? tr('Рекорда пока нет', 'No record yet') : tr('Ваш рекорд: $best', 'Your record: $best'),
                         style: const TextStyle(
                           color: Manga.muted,
                           fontSize: 14,
@@ -216,7 +217,7 @@ abstract class ArcadeState<T extends ArcadeScreen> extends State<T>
                       ),
                       const Spacer(),
                       MangaButton(
-                        'СТАРТ',
+                        tr('СТАРТ', 'START'),
                         expand: true,
                         fontSize: 22,
                         onPressed: start,
@@ -257,7 +258,7 @@ class _ResultView extends StatelessWidget {
         Transform.rotate(
           angle: -0.06,
           child: Text(
-            result.good ? 'ЕСТЬ!' : 'СОРВАЛОСЬ',
+            result.good ? tr('ЕСТЬ!', 'GOT IT!') : tr('СОРВАЛОСЬ', 'FAILED'),
             style: Manga.title(42, color: result.good ? accent : Manga.danger),
           ),
         ),
@@ -273,7 +274,7 @@ class _ResultView extends StatelessWidget {
           ),
         const SizedBox(height: 10),
         Text(
-          'Счёт: ${result.score}',
+          tr('Счёт: ${result.score}', 'Score: ${result.score}'),
           style: const TextStyle(color: Manga.paper, fontSize: 15),
         ),
         if (record)
@@ -282,15 +283,15 @@ class _ResultView extends StatelessWidget {
             child: Transform.rotate(
               angle: 0.05,
               child: Text(
-                'НОВЫЙ РЕКОРД!',
+                tr('НОВЫЙ РЕКОРД!', 'NEW RECORD!'),
                 style: Manga.title(22, color: Manga.acid),
               ),
             ),
           ),
         if (result.replay case final replay?)
-          CutsceneLink.replay(replay, title: 'Сбой серверной стойки'),
+          CutsceneLink.replay(replay, title: tr('Сбой серверной стойки', 'Server rack failure')),
         const SizedBox(height: 20),
-        MangaButton('ГОТОВО', onPressed: () => Navigator.of(context).pop()),
+        MangaButton(tr('ГОТОВО', 'DONE'), onPressed: () => Navigator.of(context).pop()),
       ],
     ),
   );

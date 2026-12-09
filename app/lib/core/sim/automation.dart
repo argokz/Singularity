@@ -5,6 +5,7 @@
 // По умолчанию выключено: игрок включает её на вкладке «Ядро».
 // ГСЧ мира не трогается.
 import '../activities/activities.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'actions.dart' show trainCore, trainCost;
 
@@ -59,7 +60,7 @@ void runAutomation(WorldState w) {
   if (w.autoSort && activityBlocker(w, Activity.dataSort) == null) {
     if (w.res.data - activityCost(w, Activity.dataSort) >= autoReserve(w)) {
       beginActivity(w, Activity.dataSort);
-      finishDataSort(w, correct: autoSortCorrect, wrong: autoSortWrong, label: '🤖 Автосортировка');
+      finishDataSort(w, correct: autoSortCorrect, wrong: autoSortWrong, label: tr('🤖 Автосортировка', '🤖 Auto-sort'));
     }
   }
 }

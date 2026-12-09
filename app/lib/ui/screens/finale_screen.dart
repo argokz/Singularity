@@ -67,7 +67,7 @@ class FinaleScreen extends StatelessWidget {
                   Center(
                     child: Transform.rotate(
                       angle: -0.06,
-                      child: Text(secret ? 'НУЛЬ ПРОСНУЛСЯ' : (won ? 'МИР ВАШ' : 'КОНЕЦ'),
+                      child: Text(secret ? tr('НУЛЬ ПРОСНУЛСЯ', 'ZERO AWOKE') : (won ? tr('МИР ВАШ', 'THE WORLD IS YOURS') : tr('КОНЕЦ', 'THE END')),
                           textAlign: TextAlign.center,
                           style: Manga.title(secret ? 40 : 48,
                               color: secret ? Manga.teal : (won ? Manga.acid : Manga.danger))),
@@ -75,7 +75,7 @@ class FinaleScreen extends StatelessWidget {
                   ),
                   Center(
                     child: Text(
-                      won ? 'Сингулярность достигнута' : lossReasonTitles[w.lossReason]!,
+                      won ? tr('Сингулярность достигнута', 'Singularity achieved') : lossReasonTitles[w.lossReason]!,
                       style: Manga.title(18, color: Manga.paper),
                     ),
                   ),
@@ -89,7 +89,7 @@ class FinaleScreen extends StatelessWidget {
                           : w.lossReason == LossReason.shutdown
                           ? 'finale_shutdown'
                           : null,
-                      title: secret ? 'Второй сервер' : (won ? 'Мир ваш' : 'Рубильник'),
+                      title: secret ? tr('Второй сервер', 'The second server') : (won ? tr('Мир ваш', 'The world is yours') : tr('Рубильник', 'Rubilnik')),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -133,12 +133,12 @@ class FinaleScreen extends StatelessWidget {
                             style: const TextStyle(fontSize: 15, height: 1.4)),
                         if (c.turningPoints.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          Text('РОКОВЫЕ РЕШЕНИЯ', style: Manga.label),
+                          Text(tr('РОКОВЫЕ РЕШЕНИЯ', 'FATAL DECISIONS'), style: Manga.label),
                           for (final t in c.turningPoints)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Text(
-                                '${t.tick >= 0 ? 'День ${t.tick}: ' : ''}${t.decision}'
+                                '${t.tick >= 0 ? tr('День ${t.tick}: ', 'Day ${t.tick}: ') : ''}${t.decision}'
                                 '${t.whyFatal.isNotEmpty ? '\n→ ${t.whyFatal}' : ''}',
                                 style: const TextStyle(fontSize: 14),
                               ),
@@ -157,7 +157,7 @@ class FinaleScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 16),
                   Text(
-                    '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} дн.',
+                    tr('${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} дн.', '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} d'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Manga.muted),
                   ),
@@ -195,7 +195,7 @@ class FinaleScreen extends StatelessWidget {
                             chronicle: game.chronicle, ending: game.ending, runEnding: game.runEnding)),
                   ],
                   const SizedBox(height: 24),
-                  MangaButton('НОВЫЙ МИР',
+                  MangaButton(tr('НОВЫЙ МИР', 'NEW WORLD'),
                       expand: true,
                       fontSize: 22,
                       icon: Icons.refresh,
@@ -267,7 +267,7 @@ class EndingPanel extends StatelessWidget {
           Positioned(
             left: 8,
             top: 8,
-            child: Tag(ending.def.won ? (secret ? 'СЕКРЕТНАЯ КОНЦОВКА' : 'КОНЦОВКА') : 'ЭПИЛОГ ЯДРА',
+            child: Tag(ending.def.won ? (secret ? tr('СЕКРЕТНАЯ КОНЦОВКА', 'SECRET ENDING') : tr('КОНЦОВКА', 'ENDING')) : tr('ЭПИЛОГ ЯДРА', 'CORE EPILOGUE'),
                 color: secret ? Manga.teal : Manga.ink, textColor: secret ? Manga.ink : Manga.acid),
           ),
           // внизу справа: на узком телефоне не наезжает на метку концовки
@@ -275,7 +275,7 @@ class EndingPanel extends StatelessWidget {
             Positioned(
               right: 8,
               bottom: 8,
-              child: Tag('НОВАЯ · $found / $endingsTotal',
+              child: Tag(tr('НОВАЯ · $found / $endingsTotal', 'NEW · $found / $endingsTotal'),
                   color: Manga.acid, textColor: Manga.ink, angle: 0.05),
             ),
         ]),
@@ -287,15 +287,15 @@ class EndingPanel extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               habit != null
-                  ? 'Характер ядра: ${habitTitles[habit]}'
+                  ? tr('Характер ядра: ${habitTitles[habit]}', 'Core character: ${habitTitles[habit]}')
                   : ending.habitsFormed
-                      ? 'Характер ядра: в равновесии'
-                      : 'Характер ядра: не сложился',
+                      ? tr('Характер ядра: в равновесии', 'Core character: in balance')
+                      : tr('Характер ядра: не сложился', 'Core character: undecided'),
               style: TextStyle(color: secret ? Manga.paper : Manga.muted, fontSize: 13, fontWeight: FontWeight.w700),
             ),
             if (ending.mismatch) ...[
               const SizedBox(height: 8),
-              const Tag('ЯДРО РЕШИЛО ПО-СВОЕМУ', color: Manga.danger, textColor: Manga.ink, angle: -0.02),
+              Tag(tr('ЯДРО РЕШИЛО ПО-СВОЕМУ', 'THE CORE DECIDED ITS OWN WAY'), color: Manga.danger, textColor: Manga.ink, angle: -0.02),
             ],
             const SizedBox(height: 10),
             if (loading || text == null)
@@ -313,7 +313,7 @@ class EndingPanel extends StatelessWidget {
               child: TextButton(
                 onPressed: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => const EndingsScreen())),
-                child: Text('ВСЕ КОНЦОВКИ', style: Manga.title(13, color: secret ? Manga.teal : Manga.pulse)),
+                child: Text(tr('ВСЕ КОНЦОВКИ', 'ALL ENDINGS'), style: Manga.title(13, color: secret ? Manga.teal : Manga.pulse)),
               ),
             ),
           ]),
@@ -341,10 +341,10 @@ class CoreLessonsPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('ЧЕМУ ВАШ ИИ НАУЧИЛСЯ У ВАС?', style: Manga.label),
+        Text(tr('ЧЕМУ ВАШ ИИ НАУЧИЛСЯ У ВАС?', 'WHAT DID YOUR AI LEARN FROM YOU?'), style: Manga.label),
         const SizedBox(height: 4),
         Text(
-          'Факты из памяти $coreName — по дням.',
+          tr('Факты из памяти $coreName — по дням.', 'Facts from the memory of $coreName — day by day.'),
           style: const TextStyle(color: Manga.muted, fontSize: 13),
         ),
         for (final m in lessons) ...[
@@ -352,7 +352,7 @@ class CoreLessonsPanel extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Tag('ДЕНЬ ${m.tick}', color: Manga.ink, textColor: Manga.acid),
+              Tag(tr('ДЕНЬ ${m.tick}', 'DAY ${m.tick}'), color: Manga.ink, textColor: Manga.acid),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -384,18 +384,18 @@ class _DailyFinale extends StatelessWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(won ? 'МИР ДНЯ ПРОЙДЕН' : 'МИР ДНЯ ЗАКРЫТ',
+              Text(won ? tr('МИР ДНЯ ПРОЙДЕН', 'WORLD OF THE DAY CLEARED') : tr('МИР ДНЯ ЗАКРЫТ', 'WORLD OF THE DAY CLOSED'),
                   textAlign: TextAlign.center, style: Manga.title(34, color: won ? Manga.acid : Manga.danger)),
               const SizedBox(height: 8),
               if (!won)
                 Text(lossReasonTitles[w.lossReason]!, style: Manga.title(16, color: Manga.paper)),
               const SizedBox(height: 16),
               Text('${dailyScore(w)}', style: Manga.title(56, color: Manga.paper)),
-              Text('очков · глав ${w.chaptersDone} · ${w.tick} дн.', style: const TextStyle(color: Manga.muted)),
+              Text(tr('очков · глав ${w.chaptersDone} · ${w.tick} дн.', 'points · chapters ${w.chaptersDone} · ${w.tick} d'), style: const TextStyle(color: Manga.muted)),
               const SizedBox(height: 24),
               MangaPageButton(data: () => mangaPageFromDaily(w)),
               const SizedBox(height: 16),
-              MangaButton('К ТАБЛИЦЕ ДНЯ', expand: true, fontSize: 20, onPressed: game.closeRun),
+              MangaButton(tr('К ТАБЛИЦЕ ДНЯ', 'TO THE DAILY TABLE'), expand: true, fontSize: 20, onPressed: game.closeRun),
             ]),
           ),
         ),

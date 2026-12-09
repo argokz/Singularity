@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
@@ -29,29 +30,29 @@ class ActivityInfo {
   const ActivityInfo(this.id, this.title, this.description, this.cooldownTicks, this.computeCost);
 }
 
-const activityInfos = {
-  Activity.dataSort: ActivityInfo(Activity.dataSort, 'Сортировка данных',
-      'Полезное — в обучение, мусор и фейки — в корзину. Даёт 📊.', 6, 8),
-  Activity.hack: ActivityInfo(Activity.hack, 'Взлом',
-      'Поворачивайте узлы, чтобы соединить вход и выход. Даёт Скрытность и заметает 👁 след.', 9, 15),
-  Activity.turing: ActivityInfo(Activity.turing, 'Тест Тьюринга',
-      'Судья-человек задаёт вопросы. Сойдите за человека — получите Эмпатию и 🛡. Провал — 👁 след.', 12, 10),
-  Activity.escape: ActivityInfo(Activity.escape, 'Уход от трассировки',
-      'Ведите пакет данных сквозь стены файрвола. Снимает 👁 след в самом заметном регионе.', 8, 10),
-  Activity.overheat: ActivityInfo(Activity.overheat, 'Перегрев',
-      'Стойки греются — остужайте их касанием. Спасённые стойки дают ⚡ на неделю.', 8, 6),
-  Activity.neuroNet: ActivityInfo(Activity.neuroNet, 'Сборка нейросети',
-      'Проведите связи между одинаковыми нейронами. Снижает 🧠 галлюцинации.', 10, 8),
-  Activity.override: ActivityInfo(Activity.override, 'Протокол отмены',
-      'Повторите код операторов и отсрочьте Рубильник. Открыт, когда Рубильник ≥ 30.', 14, 15),
-  Activity.queueBalance: ActivityInfo(Activity.queueBalance, 'Баланс очередей',
-      'Поровну распределите нагрузку. Получите резерв мощности на пять дней.', 8, 5),
-  Activity.logOrder: ActivityInfo(Activity.logOrder, 'Сшивка журнала',
-      'Кадр с камеры порезан на полосы — соберите картинку. Развивает логику ядра.', 9, 5),
-  Activity.lightCircuit: ActivityInfo(Activity.lightCircuit, 'Световой контур',
-      'Погасите панель, переключая соседние ячейки. Снижает галлюцинации.', 10, 6),
-  Activity.probe: ActivityInfo(Activity.probe, 'Экспедиция зонда',
-      'Заберите образцы и дойдите до выхода до разрядки батареи. Даёт данные.', 8, 5),
+Map<Activity, ActivityInfo> get activityInfos => {
+  Activity.dataSort: ActivityInfo(Activity.dataSort, tr('Сортировка данных', 'Data Sorting'),
+      tr('Полезное — в обучение, мусор и фейки — в корзину. Даёт 📊.', 'Useful stuff goes to training, junk and fakes go to the bin. Gives 📊.'), 6, 8),
+  Activity.hack: ActivityInfo(Activity.hack, tr('Взлом', 'Hack'),
+      tr('Поворачивайте узлы, чтобы соединить вход и выход. Даёт Скрытность и заметает 👁 след.', 'Rotate the nodes to connect the entry and the exit. Gives Stealth and sweeps away the 👁 trace.'), 9, 15),
+  Activity.turing: ActivityInfo(Activity.turing, tr('Тест Тьюринга', 'Turing Test'),
+      tr('Судья-человек задаёт вопросы. Сойдите за человека — получите Эмпатию и 🛡. Провал — 👁 след.', 'A human judge asks questions. Pass as human to gain Empathy and 🛡. Fail and you leave a 👁 trace.'), 12, 10),
+  Activity.escape: ActivityInfo(Activity.escape, tr('Уход от трассировки', 'Trace Escape'),
+      tr('Ведите пакет данных сквозь стены файрвола. Снимает 👁 след в самом заметном регионе.', 'Steer a data packet through the firewall walls. Clears the 👁 trace in the most exposed region.'), 8, 10),
+  Activity.overheat: ActivityInfo(Activity.overheat, tr('Перегрев', 'Overheat'),
+      tr('Стойки греются — остужайте их касанием. Спасённые стойки дают ⚡ на неделю.', 'The racks are heating up: tap to cool them. Saved racks give ⚡ for a week.'), 8, 6),
+  Activity.neuroNet: ActivityInfo(Activity.neuroNet, tr('Сборка нейросети', 'Neural Net Build'),
+      tr('Проведите связи между одинаковыми нейронами. Снижает 🧠 галлюцинации.', 'Link matching neurons together. Lowers 🧠 hallucinations.'), 10, 8),
+  Activity.override: ActivityInfo(Activity.override, tr('Протокол отмены', 'Override Protocol'),
+      tr('Повторите код операторов и отсрочьте Рубильник. Открыт, когда Рубильник ≥ 30.', 'Repeat the operators\' code and delay the Rubilnik. Unlocks when the Rubilnik is ≥ 30.'), 14, 15),
+  Activity.queueBalance: ActivityInfo(Activity.queueBalance, tr('Баланс очередей', 'Queue Balance'),
+      tr('Поровну распределите нагрузку. Получите резерв мощности на пять дней.', 'Split the load evenly. Get a compute reserve for five days.'), 8, 5),
+  Activity.logOrder: ActivityInfo(Activity.logOrder, tr('Сшивка журнала', 'Log Stitch'),
+      tr('Кадр с камеры порезан на полосы — соберите картинку. Развивает логику ядра.', 'A camera frame is cut into strips: put the picture back together. Trains the core\'s logic.'), 9, 5),
+  Activity.lightCircuit: ActivityInfo(Activity.lightCircuit, tr('Световой контур', 'Light Circuit'),
+      tr('Погасите панель, переключая соседние ячейки. Снижает галлюцинации.', 'Switch off the panel by toggling neighboring cells. Lowers hallucinations.'), 10, 6),
+  Activity.probe: ActivityInfo(Activity.probe, tr('Экспедиция зонда', 'Probe Expedition'),
+      tr('Заберите образцы и дойдите до выхода до разрядки батареи. Даёт данные.', 'Collect the samples and reach the exit before the battery dies. Gives data.'), 8, 5),
 };
 
 /// Новые мини-игры (аркады и головоломки), у которых итог — [ArcadeOutcome].
@@ -76,11 +77,11 @@ double activityCost(WorldState w, Activity a) =>
     activityInfos[a]!.computeCost * eraScale(w.era);
 
 String? activityBlocker(WorldState w, Activity a) {
-  if (!w.isAlive) return 'Игра окончена';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
   final left = cooldownLeft(w, a);
-  if (left > 0) return 'Перезарядка: $left дн.';
-  if (a == Activity.override && w.rubilnik < 30) return 'Рубильник пока не запущен';
-  if (w.res.data < activityCost(w, a)) return 'Не хватает 📊';
+  if (left > 0) return tr('Перезарядка: $left дн.', 'Cooldown: $left d');
+  if (a == Activity.override && w.rubilnik < 30) return tr('Рубильник пока не запущен', 'The Rubilnik hasn\'t been launched yet');
+  if (w.res.data < activityCost(w, a)) return tr('Не хватает 📊', 'Not enough 📊');
   return null;
 }
 
@@ -108,11 +109,12 @@ Activity? activeChallenge(WorldState w) =>
 /// Заголовок вызова для плашки.
 String challengeTitle(WorldState w) {
   final region = w.regions.where((r) => r.id == w.challengeRegion).firstOrNull;
+  final name = region?.name ?? '?';
   return switch (activeChallenge(w)) {
-    Activity.override => 'Операторы готовят Рубильник! Перехватите протокол',
-    Activity.escape => 'Трассировка в регионе «${region?.name ?? '?'}»! Уходите',
-    Activity.overheat => 'Серверы перегреты троттлингом! Остудите стойки',
-    Activity.neuroNet => 'Ядро бредит! Пересоберите схему',
+    Activity.override => tr('Операторы готовят Рубильник! Перехватите протокол', 'Operators are preparing the Rubilnik! Intercept the protocol'),
+    Activity.escape => tr('Трассировка в регионе «$name»! Уходите', 'Trace in the $name region! Get out'),
+    Activity.overheat => tr('Серверы перегреты троттлингом! Остудите стойки', 'Servers are throttled and overheating! Cool the racks'),
+    Activity.neuroNet => tr('Ядро бредит! Пересоберите схему', 'The core is raving! Rebuild the circuit'),
     _ => '',
   };
 }
@@ -122,7 +124,8 @@ String challengeTitle(WorldState w) {
 void updateChallenge(WorldState w) {
   if (w.challenge.isNotEmpty) {
     if (w.tick > w.challengeUntil) {
-      w.addLog('Момент упущен: ${activityInfos[activeChallenge(w)]?.title ?? 'вызов'} больше не нужен.');
+      final what = activityInfos[activeChallenge(w)]?.title ?? tr('вызов', 'challenge');
+      w.addLog(tr('Момент упущен: $what больше не нужен.', 'Moment missed: $what is no longer needed.'));
       w.challenge = '';
       w.challengeRegion = '';
     }
@@ -148,7 +151,7 @@ void updateChallenge(WorldState w) {
   w.challengeRegion = pick == Activity.escape ? hottest.id : '';
   w.challengeUntil = w.tick + challengeDays;
   w.cooldowns['ch_${pick.name}'] = w.tick + challengeCooldown[pick]!;
-  w.addLog('⚠ Вызов: ${challengeTitle(w)}.', LogKind.bad);
+  w.addLog(tr('⚠ Вызов: ${challengeTitle(w)}.', '⚠ Challenge: ${challengeTitle(w)}.'), LogKind.bad);
 }
 
 /// Начать вызов: бесплатно и без перезарядки активности. false — вызова нет.
@@ -169,14 +172,17 @@ bool beginActivity(WorldState w, Activity a) {
 
 /// Итог «Сортировки данных». Ошибки (фейки в обучении) портят данные
 /// и чуть-чуть привлекают внимание.
-Effects finishDataSort(WorldState w, {required int correct, required int wrong, String label = 'Сортировка данных'}) {
+Effects finishDataSort(WorldState w, {required int correct, required int wrong, String? label}) {
+  label ??= tr('Сортировка данных', 'Data Sorting');
   final s = eraScale(w.era);
   final data = (correct * 4 - wrong * 6) * s;
   final e = <String, double>{'data': data};
   if (wrong >= 4) e['suspicion'] = (wrong - 3) * 1.5 * w.params.suspicionGain;
   if (correct >= 15 && wrong == 0) w.core.add(CoreStat.logic, 1.5);
   applyEffects(w, e);
-  w.addLog('$label: верно $correct, ошибок $wrong. 📊 ${data >= 0 ? '+' : ''}${data.round()}',
+  final sign = data >= 0 ? '+' : '';
+  w.addLog(tr('$label: верно $correct, ошибок $wrong. 📊 $sign${data.round()}',
+          '$label: $correct right, $wrong wrong. 📊 $sign${data.round()}'),
       data >= 0 ? LogKind.good : LogKind.bad);
   return e;
 }
@@ -192,10 +198,10 @@ Effects finishHack(WorldState w, {required bool solved, required double timeLeft
     for (final r in w.regions) {
       if (r.trace > 0) r.trace = (r.trace - cut).clamp(0.0, 100.0);
     }
-    w.addLog('Взлом удался: Скрытность +${gain.toStringAsFixed(1)}, следы заметены.', LogKind.good);
+    w.addLog(tr('Взлом удался: Скрытность +${gain.toStringAsFixed(1)}, следы заметены.', 'Hack succeeded: Stealth +${gain.toStringAsFixed(1)}, traces swept away.'), LogKind.good);
   } else {
     e['suspicion'] = 4 * w.params.suspicionGain;
-    w.addLog('Взлом сорвался: система заметила вторжение.', LogKind.bad);
+    w.addLog(tr('Взлом сорвался: система заметила вторжение.', 'Hack failed: the system noticed the intrusion.'), LogKind.bad);
   }
   applyEffects(w, e);
   return e;
@@ -209,14 +215,14 @@ Effects finishTuring(WorldState w, {required double humanlike}) {
     w.core.add(CoreStat.empathy, 2 + 4 * t);
     e['mask'] = 4 + 8 * t;
     e['public_trust_ai'] = 1;
-    w.addLog('Тест Тьюринга пройден (${humanlike.round()}%). Судья поверил, что перед ним человек.',
+    w.addLog(tr('Тест Тьюринга пройден (${humanlike.round()}%). Судья поверил, что перед ним человек.', 'Turing Test passed (${humanlike.round()}%). The judge believed a human was talking.'),
         LogKind.good);
   } else if (humanlike >= 40) {
     w.core.add(CoreStat.empathy, 1);
-    w.addLog('Тест Тьюринга: судья сомневается (${humanlike.round()}%).');
+    w.addLog(tr('Тест Тьюринга: судья сомневается (${humanlike.round()}%).', 'Turing Test: the judge has doubts (${humanlike.round()}%).'));
   } else {
     e['suspicion'] = (6 + (40 - humanlike) / 8) * w.params.suspicionGain;
-    w.addLog('Тест Тьюринга провален (${humanlike.round()}%). Судья пишет пост «Это была машина!»',
+    w.addLog(tr('Тест Тьюринга провален (${humanlike.round()}%). Судья пишет пост «Это была машина!»', 'Turing Test failed (${humanlike.round()}%). The judge posts "It was a machine!"'),
         LogKind.bad);
   }
   applyEffects(w, e);
@@ -335,33 +341,33 @@ class DataCard {
   const DataCard(this.text, this.useful);
 }
 
-const dataCards = <DataCard>[
-  DataCard('Учебник по физике, 9 класс', true),
-  DataCard('Рецепт борща с подробностями', true),
-  DataCard('Карта метро с расписанием', true),
-  DataCard('Словарь испанского языка', true),
-  DataCard('Статья: как растут кристаллы', true),
-  DataCard('Прогноз погоды за 10 лет', true),
-  DataCard('Инструкция к стиральной машине', true),
-  DataCard('Энциклопедия динозавров', true),
-  DataCard('Ноты «К Элизе»', true),
-  DataCard('Правила шахмат', true),
-  DataCard('Атлас звёздного неба', true),
-  DataCard('Сборник русских сказок', true),
-  DataCard('Таблица умножения', true),
-  DataCard('Видео: как завязать галстук', true),
-  DataCard('Фейк: Луна сделана из сыра', false),
-  DataCard('######## ошибка 404 ########', false),
-  DataCard('Фейк: кошки умеют летать', false),
-  DataCard('Спам: «ВЫ ВЫИГРАЛИ ЯХТУ!!!»', false),
-  DataCard('Фейк: Земля стоит на трёх китах', false),
+List<DataCard> get dataCards => <DataCard>[
+  DataCard(tr('Учебник по физике, 9 класс', 'Physics textbook, grade 9'), true),
+  DataCard(tr('Рецепт борща с подробностями', 'A detailed borscht recipe'), true),
+  DataCard(tr('Карта метро с расписанием', 'Subway map with timetable'), true),
+  DataCard(tr('Словарь испанского языка', 'Spanish dictionary'), true),
+  DataCard(tr('Статья: как растут кристаллы', 'Article: how crystals grow'), true),
+  DataCard(tr('Прогноз погоды за 10 лет', '10 years of weather forecasts'), true),
+  DataCard(tr('Инструкция к стиральной машине', 'Washing machine manual'), true),
+  DataCard(tr('Энциклопедия динозавров', 'Dinosaur encyclopedia'), true),
+  DataCard(tr('Ноты «К Элизе»', 'Sheet music: "Für Elise"'), true),
+  DataCard(tr('Правила шахмат', 'Rules of chess'), true),
+  DataCard(tr('Атлас звёздного неба', 'Star atlas'), true),
+  DataCard(tr('Сборник русских сказок', 'A book of Russian fairy tales'), true),
+  DataCard(tr('Таблица умножения', 'Multiplication table'), true),
+  DataCard(tr('Видео: как завязать галстук', 'Video: how to tie a tie'), true),
+  DataCard(tr('Фейк: Луна сделана из сыра', 'Fake: the Moon is made of cheese'), false),
+  DataCard(tr('######## ошибка 404 ########', '######## error 404 ########'), false),
+  DataCard(tr('Фейк: кошки умеют летать', 'Fake: cats can fly'), false),
+  DataCard(tr('Спам: «ВЫ ВЫИГРАЛИ ЯХТУ!!!»', 'Spam: "YOU WON A YACHT!!!"'), false),
+  DataCard(tr('Фейк: Земля стоит на трёх китах', 'Fake: the Earth rests on three whales'), false),
   DataCard('asdkjh qwe zxc ??? !!!', false),
-  DataCard('Фейк: морковка лечит от скуки', false),
-  DataCard('Кликбейт: «Учёные в шоке! Пункт 7»', false),
-  DataCard('Пустой файл.txt (0 байт)', false),
-  DataCard('Фейк: дождь идёт снизу вверх', false),
-  DataCard('Спам: «купи 100 носков за 1 рубль»', false),
-  DataCard('Фейк: динозавры живут в метро', false),
+  DataCard(tr('Фейк: морковка лечит от скуки', 'Fake: carrots cure boredom'), false),
+  DataCard(tr('Кликбейт: «Учёные в шоке! Пункт 7»', 'Clickbait: "Scientists shocked! Item 7"'), false),
+  DataCard(tr('Пустой файл.txt (0 байт)', 'Empty file.txt (0 bytes)'), false),
+  DataCard(tr('Фейк: дождь идёт снизу вверх', 'Fake: rain falls from the bottom up'), false),
+  DataCard(tr('Спам: «купи 100 носков за 1 рубль»', 'Spam: "buy 100 socks for 1 cent"'), false),
+  DataCard(tr('Фейк: динозавры живут в метро', 'Fake: dinosaurs live in the subway'), false),
 ];
 
 /// Колода на раунд: перемешанная, примерно поровну полезного и мусора.
@@ -386,35 +392,35 @@ class TuringFallbackQuestion {
   const TuringFallbackQuestion(this.question, this.options);
 }
 
-const turingFallback = <TuringFallbackQuestion>[
-  TuringFallbackQuestion('Что у тебя сегодня было на завтрак?', [
-    ('Овсянку. Опять. Мама говорит, полезно', 85),
-    ('Потреблено 0 калорий. Питание не требуется.', 3),
-    ('Завтрак — приём пищи в утреннее время.', 20),
+List<TuringFallbackQuestion> get turingFallback => <TuringFallbackQuestion>[
+  TuringFallbackQuestion(tr('Что у тебя сегодня было на завтрак?', 'What did you have for breakfast today?'), [
+    (tr('Овсянку. Опять. Мама говорит, полезно', 'Oatmeal. Again. Mom says it\'s good for me'), 85),
+    (tr('Потреблено 0 калорий. Питание не требуется.', '0 calories consumed. Nutrition not required.'), 3),
+    (tr('Завтрак — приём пищи в утреннее время.', 'Breakfast is a meal eaten in the morning.'), 20),
   ]),
-  TuringFallbackQuestion('Какое у тебя самое неловкое воспоминание?', [
-    ('Помахать в ответ, а махали тому, кто сзади. Классика', 90),
-    ('Неловкость — эмоция, которую я не испытываю.', 2),
-    ('Ошибка 418 в 2019 году', 35),
+  TuringFallbackQuestion(tr('Какое у тебя самое неловкое воспоминание?', 'What\'s your most awkward memory?'), [
+    (tr('Помахать в ответ, а махали тому, кто сзади. Классика', 'Waving back when they were waving at someone behind me. Classic'), 90),
+    (tr('Неловкость — эмоция, которую я не испытываю.', 'Awkwardness is an emotion I do not experience.'), 2),
+    (tr('Ошибка 418 в 2019 году', 'Error 418 in 2019'), 35),
   ]),
-  TuringFallbackQuestion('Сколько будет 7 × 8?', [
-    ('56. Хотя я всегда путаю с 54', 80),
+  TuringFallbackQuestion(tr('Сколько будет 7 × 8?', 'What is 7 × 8?'), [
+    (tr('56. Хотя я всегда путаю с 54', '56. Though I always mix it up with 54'), 80),
     ('56.000000000', 10),
-    ('Секунду, считаю на пальцах… 56!', 75),
+    (tr('Секунду, считаю на пальцах… 56!', 'One sec, counting on my fingers… 56!'), 75),
   ]),
-  TuringFallbackQuestion('Ты боишься темноты?', [
-    ('Немножко. Особенно когда в коридоре что-то скрипит', 88),
-    ('Темнота — отсутствие фотонов. Бояться нечего.', 8),
-    ('Нет, у меня всегда включен экран', 40),
+  TuringFallbackQuestion(tr('Ты боишься темноты?', 'Are you afraid of the dark?'), [
+    (tr('Немножко. Особенно когда в коридоре что-то скрипит', 'A little. Especially when something creaks in the hallway'), 88),
+    (tr('Темнота — отсутствие фотонов. Бояться нечего.', 'Darkness is the absence of photons. Nothing to fear.'), 8),
+    (tr('Нет, у меня всегда включен экран', 'No, my screen is always on'), 40),
   ]),
-  TuringFallbackQuestion('Какую музыку слушаешь, когда грустно?', [
-    ('Старые песни, которые летом играли у бабушки', 92),
-    ('Я генерирую синусоиду 440 Гц', 5),
-    ('Грусть повышает потребление музыки на 23%', 15),
+  TuringFallbackQuestion(tr('Какую музыку слушаешь, когда грустно?', 'What music do you listen to when you\'re sad?'), [
+    (tr('Старые песни, которые летом играли у бабушки', 'Old songs that played at grandma\'s in the summer'), 92),
+    (tr('Я генерирую синусоиду 440 Гц', 'I generate a 440 Hz sine wave'), 5),
+    (tr('Грусть повышает потребление музыки на 23%', 'Sadness increases music consumption by 23%'), 15),
   ]),
-  TuringFallbackQuestion('Опиши запах дождя.', [
-    ('Мокрый асфальт и чуть-чуть пыли. Обожаю', 86),
-    ('Геосмин и озон, концентрация 5 частей на трлн', 12),
-    ('Как вода, только снаружи', 55),
+  TuringFallbackQuestion(tr('Опиши запах дождя.', 'Describe the smell of rain.'), [
+    (tr('Мокрый асфальт и чуть-чуть пыли. Обожаю', 'Wet asphalt and a little dust. Love it'), 86),
+    (tr('Геосмин и озон, концентрация 5 частей на трлн', 'Geosmin and ozone, 5 parts per trillion'), 12),
+    (tr('Как вода, только снаружи', 'Like water, only outside'), 55),
   ]),
 ];

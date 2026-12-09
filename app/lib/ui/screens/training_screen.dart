@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/activities.dart';
+import '../../core/l10n.dart';
 import '../../main.dart';
 import '../activities/arcade_games.dart';
 import '../activities/data_sort.dart';
@@ -16,8 +17,8 @@ class TrainingScreen extends StatefulWidget {
 }
 
 class _TrainingScreenState extends State<TrainingScreen> {
-  static const _sections = {
-    'Головоломки': [
+  static Map<String, List<Activity>> get _sections => {
+    tr('Головоломки', 'Puzzles'): [
       Activity.queueBalance,
       Activity.logOrder,
       Activity.lightCircuit,
@@ -25,13 +26,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
       Activity.neuroNet,
       Activity.hack,
     ],
-    'Реакция и память': [
+    tr('Реакция и память', 'Reflexes and memory'): [
       Activity.dataSort,
       Activity.escape,
       Activity.overheat,
       Activity.override,
     ],
-    'Диалог': [Activity.turing],
+    tr('Диалог', 'Dialogue'): [Activity.turing],
   };
 
   static const _icons = {
@@ -86,7 +87,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       child: Scaffold(
         backgroundColor: Manga.ink,
         appBar: AppBar(
-          title: Text('ТРЕНИРОВКИ', style: Manga.title(20, color: Manga.acid)),
+          title: Text(tr('ТРЕНИРОВКИ', 'TRAINING'), style: Manga.title(20, color: Manga.acid)),
         ),
         body: w == null
             ? const SizedBox.shrink()
@@ -97,9 +98,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 22, 22),
                       children: [
-                        const Text(
-                          'Правила можно читать бесплатно. Данные списываются по кнопке «Старт»; '
-                          'прерванная попытка награды не даёт, а перезарядка уже идёт.',
+                        Text(
+                          tr('Правила можно читать бесплатно. Данные списываются по кнопке «Старт»; прерванная попытка награды не даёт, а перезарядка уже идёт.', 'Reading the rules is free. Data is spent when you press "Start"; an interrupted attempt gives no reward, and the cooldown is already running.'),
                           style: TextStyle(color: Manga.paper, fontSize: 13),
                         ),
                         for (final section in _sections.entries) ...[
@@ -170,16 +170,16 @@ class _ActivityTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                blocker ?? '📊 ${compact(cost)} · ${info.cooldownTicks} дн.',
+                blocker ?? tr('📊 ${compact(cost)} · ${info.cooldownTicks} дн.', '📊 ${compact(cost)} · ${info.cooldownTicks} d'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: blocker == null ? Manga.ink : Manga.danger,
                 ),
               ),
-              if (record case final best?) Text('Рекорд $best'),
+              if (record case final best?) Text(tr('Рекорд $best', 'Best $best')),
               MangaButton(
-                'ИГРАТЬ',
+                tr('ИГРАТЬ', 'PLAY'),
                 fontSize: 13,
                 onPressed: blocker == null ? onOpen : null,
               ),
