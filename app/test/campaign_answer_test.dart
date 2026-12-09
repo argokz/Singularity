@@ -422,6 +422,8 @@ void main() {
         expect(confirm.hitTestable(), findsOneWidget);
         await t.tap(confirm);
         await waitFor(t, find.text('РЕШЕНО!'));
+        // кадр места рядом с итогом
+        expect(find.byKey(const Key('result-art')), findsOneWidget);
         final promise = find.byKey(const Key('result-promise'));
         expect(promise, findsOneWidget);
         final said = t.widget<Text>(promise).data!;
@@ -429,7 +431,9 @@ void main() {
         final game = GameScope.read(t.element(promise));
         expect(game.world!.promises.values.single, said);
 
-        // обещание остаётся на вкладке «Ядро»
+        // обещание остаётся на вкладке «Ядро» (под кадром итога — докрутить)
+        await t.ensureVisible(find.text('ДАЛЬШЕ'));
+        await _settle(t);
         await t.tap(find.text('ДАЛЬШЕ'));
         await _settle(t);
         expect(find.byType(EventCardScreen), findsNothing);

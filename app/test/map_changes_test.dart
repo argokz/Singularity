@@ -9,6 +9,7 @@ import 'package:voskhod/core/sim/rescue.dart';
 import 'package:voskhod/game/map_changes.dart';
 import 'package:voskhod/game/world_map.dart';
 import 'package:voskhod/services/game_audio.dart';
+import 'package:voskhod/ui/screens/event_card.dart' show resultArtFor;
 
 import 'route_case_test.dart' show addAgent, campaignWorld, succeed;
 
@@ -54,6 +55,46 @@ Matcher _contains(Rect inner) => predicate<Rect>(
 );
 
 void main() {
+  group('кадр к итогу решения', () {
+    test('город изменился — его новый вид с подписью', () {
+      final w = accepted();
+      final art = resultArtFor(w, 'scene_city_night')!;
+      expect(art.asset, HomeMapState.closedStop.asset);
+      expect(art.caption, homeMapCaption(w, HomeMapState.closedStop));
+      expect(art.caption, isNotEmpty);
+    });
+
+    test('слушания вернули остановку — кадр меняется на слушания', () {
+      final w = hearing(choice: 0);
+      final art = resultArtFor(
+        w,
+        'scene_government',
+        mapBefore: HomeMapState.closedStop,
+      )!;
+      expect(art.asset, HomeMapState.hearing.asset);
+    });
+
+    test('город не изменился — сцена события без подписи', () {
+      final w = found();
+      final art = resultArtFor(
+        w,
+        'scene_office',
+        mapBefore: HomeMapState.litStop,
+      )!;
+      expect(art.asset, isNull);
+      expect(art.sceneKey, 'scene_office');
+      expect(art.caption, isEmpty);
+      expect(resultArtFor(campaignWorld(), 'scene_garage')!.asset, isNull);
+      expect(resultArtFor(null, 'scene_garage'), isNull);
+    });
+
+    test('картинки перемен есть в ассетах', () {
+      for (final s in HomeMapState.values) {
+        expect(File(s.asset).existsSync(), isTrue, reason: s.asset);
+      }
+    });
+  });
+
   group('родной город на карте: итог дела о вечернем рейсе', () {
     test('нет дела или оно открыто — плашки нет', () {
       expect(homeMapState(campaignWorld()), isNull);
