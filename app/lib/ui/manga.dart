@@ -567,8 +567,8 @@ Map<StripSlot, int> choiceHighlights(WorldState w, Choice c) {
     if (slot == null || v.abs() < 0.5) return;
     // маскировку двигают несколько ключей с разным весом (как в applyEffects)
     final weight = switch (key) {
-      'influence' => 0.35,
-      'public_trust_ai' => 0.3,
+      'influence' => influenceMaskRate,
+      'public_trust_ai' => trustMaskRate,
       _ => 1.0,
     };
     sum[slot] = (sum[slot] ?? 0) + v * weight;
@@ -849,7 +849,15 @@ String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact
     parts.add(glued.replaceAllMapped(_signThenDigit, (m) => '${m[1]}$_wj'));
   }
 
-  e.forEach((k, v) {
+  // «влияние» и 🛡 — одна шкала: показываем, сколько маскировки дадут на деле
+  var maskShown = false;
+  e.forEach((k, raw) {
+    var v = raw;
+    if (k == 'influence' || k == 'mask') {
+      if (maskShown) return;
+      maskShown = true;
+      v = maskEffect(e);
+    }
     if (v.abs() < 0.5 || !resourceIcons.containsKey(k)) return;
     final sign = v > 0 ? '+' : '−';
     final mag = vis == NumberVisibility.exact ? compact(v.abs()) : (v.abs() > 10 ? '!!' : '!');

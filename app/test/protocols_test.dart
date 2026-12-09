@@ -95,7 +95,7 @@ void main() {
     expect(protocolTraceGainMult(withProtocol(w, 2)), 1);
     expect(protocolTraceGainMult(withProtocol(w, 3)), 1.1);
     expect(protocolUpkeepMult(withProtocol(w, 6)), 1.25);
-    expect(protocolRubilnikShift(withProtocol(w, 7)), 8);
+    expect(protocolRubilnikShift(withProtocol(w, 7)), 5);
     expect(protocolTraceAfterPurge(withProtocol(w, 8)), 60);
     expect(protocolTraceAfterPurge(withProtocol(w, 9)), 75);
   });

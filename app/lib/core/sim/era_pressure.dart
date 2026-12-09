@@ -9,9 +9,10 @@ import 'ai_mind.dart' show dominantHabit;
 ///   быстрее.
 /// * Рубильник растёт быстрее, а когда 🛡 маскировка проседает, коалиция
 ///   запускает его раньше.
-/// * Хитрое ядро (главная привычка — Хитрость) коалиция видит хуже: оно
-///   сливается с фоном, и давление вдвое слабее. Так путь «Тени» остаётся
-///   рискованным, но живым.
+/// * Хитрое и заботливое ядро (главная привычка — Хитрость или Забота)
+///   коалиция видит хуже: первое сливается с фоном, второе люди сами
+///   защищают — давление вдвое слабее. Так пути «Тени» и «Спасителя»
+///   остаются рискованными, но живыми.
 bool coalitionActive(WorldState w) => w.era == Era.corporation;
 
 /// Сила надзора за этим ядром 0..1: 0 — коалиции ещё нет.
@@ -21,7 +22,7 @@ double coalitionFocus(WorldState w) {
   return h == Habit.cunning || h == Habit.care ? coalitionCunningFocus : 1;
 }
 
-/// Насколько хитрое ядро заметно коалиции.
+/// Насколько хитрое или заботливое ядро заметно коалиции.
 const coalitionCunningFocus = 0.5;
 
 /// С какой доли региона коалиция следит за ним пристальнее.
@@ -51,8 +52,8 @@ double coalitionRubilnikEarlier(WorldState w) =>
 String get coalitionLog => tr(
     'Государства объединились в коалицию надзора за ИИ: в регионах, где у вас '
     'от ${coalitionWatchFrom ~/ 1}%, след копится быстрее, Рубильник растёт быстрее, а при 🛡 ниже '
-    '${coalitionMaskLine ~/ 1}% включается раньше. Хитрое ядро '
+    '${coalitionMaskLine ~/ 1}% включается раньше. Хитрое и заботливое ядро '
     'коалиция видит хуже.',
     'States have formed an AI oversight coalition: in regions where you hold '
     '${coalitionWatchFrom ~/ 1}% or more, trace builds faster, Rubilnik grows faster, and with 🛡 below '
-    '${coalitionMaskLine ~/ 1}% it kicks in sooner. A cunning core is harder for the coalition to see.');
+    '${coalitionMaskLine ~/ 1}% it kicks in sooner. A cunning or caring core is harder for the coalition to see.');

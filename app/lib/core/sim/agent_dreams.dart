@@ -77,7 +77,11 @@ String dreamText(WorldState w, Agent a) {
     'duo' => tr('удачное задание в паре', 'a successful mission as a pair'),
     _ => '',
   };
-  return a.dreamDone ? tr('${d.title} — сбылась ✓', '${d.title} — came true ✓') : '${d.title}: $what';
+  // «Мечта «Серия удач» — …»: без второго двоеточия после «Мечта:»
+  if (a.dreamDone) return tr('Мечта «${d.title}» сбылась ✓', 'Dream "${d.title}" came true ✓');
+  return what.isEmpty
+      ? tr('Мечта «${d.title}»', 'Dream "${d.title}"')
+      : tr('Мечта «${d.title}» — $what', 'Dream "${d.title}" — $what');
 }
 
 void _fulfil(WorldState w, Agent a) {

@@ -527,6 +527,14 @@ const EVENT_TEXTS: TextView<EventCard> = {
   slip: eventGenderSlip,
 };
 
+// Служебные метки из задания («Поворот: …») — не часть рассказа.
+const META_LABEL_RE = /(^|[.!?…]\s+|\n\s*)(?:поворот|интрига|финал|твист|twist|plot twist)\s*:\s*(\p{L})?/giu;
+
+/** Убирает служебные метки сюжета из художественного текста. */
+export function stripMetaLabels(text: string): string {
+  return text.replace(META_LABEL_RE, (_m, lead: string, first?: string) => lead + (first ? first.toUpperCase() : ""));
+}
+
 export function finishEvent(
   out: EventOutput,
   req: Pick<EventRequest, "art_keys" | "fingerprints"> & Partial<Pick<EventRequest, "kind_hint" | "focus">>,
@@ -553,7 +561,7 @@ export function finishEvent(
   if (choices.some((c) => !c.label)) return fail("invalid_output", "пустой вариант");
 
   const title = clip(out.title, 80);
-  const text = clip(out.text, 600);
+  const text = clip(stripMetaLabels(out.text), 600);
   if (!title || !text) return fail("invalid_output", "пустой текст");
 
   const fingerprint = clip(withPlot(normalizeFingerprint(out.fingerprint) || normalizeFingerprint(title), out.plot), 80);

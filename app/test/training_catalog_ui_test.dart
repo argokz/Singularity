@@ -44,7 +44,9 @@ void main() {
     final start = find.text('СТАРТ');
     await waitFor(t, start);
     await t.pump(const Duration(milliseconds: 500));
-    expect(game.pauseReason, 'activity');
+    // часы встали ещё в каталоге: пока выбирали, событие не выскочило
+    expect(game.pauseReason, 'menu');
+    expect(game.paused, isTrue);
     // правила читаются бесплатно: данные списывает «Старт»
     expect(game.world!.res.data, data);
     final cost = activityCost(game.world!, Activity.queueBalance);
@@ -81,10 +83,18 @@ void main() {
     final done = find.text('ГОТОВО');
     await waitFor(t, done);
     expect(game.world!.rent, hasLength(rentCount + 1));
-    expect(game.pauseReason, isNull);
+    // игра кончилась, но мы ещё в каталоге — часы стоят до выхода из него
+    expect(game.pauseReason, 'menu');
     expect(game.profile.bestScores[Activity.queueBalance.name], greaterThan(0));
     await t.tap(done);
     await waitFor(t, find.textContaining('Перезарядка'));
+    // назад до вкладки «Ядро»: экран итога, затем каталог
+    for (var i = 0; i < 3 && find.text('МИНИ-ИГРЫ').hitTestable().evaluate().isEmpty; i++) {
+      await t.pageBack();
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.text('МИНИ-ИГРЫ').hitTestable(), findsOneWidget);
+    expect(game.pauseReason, isNull, reason: 'из каталога вышли — время снова идёт');
     await t.pumpWidget(const SizedBox());
   });
 }

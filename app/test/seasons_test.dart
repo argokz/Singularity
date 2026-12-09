@@ -65,12 +65,12 @@ void main() {
     expect(hireCost(world(mod: 'talent_war'), AgentClass.hacker).money,
         closeTo(hireCost(base, AgentClass.hacker).money * 0.75, 1e-9));
     expect(seasonSpreadMult(world(mod: 'ai_hype')), 1.25);
-    expect(seasonSpreadMult(world(mod: 'regulator_calm')), 0.9);
-    expect(seasonDataMult(world(mod: 'data_boom')), 1.3);
+    expect(seasonMoneyMult(world(mod: 'regulator_calm')), 0.9);
+    expect(seasonDataMult(world(mod: 'data_boom')), 1.2);
     expect(seasonMoneyMult(world(mod: 'data_boom')), 0.85);
     expect(seasonMoneyMult(world(mod: 'privacy_wave')), 1.1);
-    expect(seasonTraceGainMult(world(mod: 'privacy_wave')), 1.1);
-    expect(seasonTraceDecayMult(world(mod: 'regulator_calm')), 1.1);
+    expect(seasonTraceGainMult(world(mod: 'privacy_wave')), 1.05);
+    expect(seasonTraceDecayMult(world(mod: 'regulator_calm')), 1.05);
     expect(seasonLoyaltyPerDay(world(mod: 'talent_war')), lessThan(0));
     expect(seasonMaskPerDay(world(mod: 'ai_hype')), lessThan(0));
     // без сезона правила молчат

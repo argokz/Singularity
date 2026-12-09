@@ -269,9 +269,9 @@ class _AgentCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(a.bio, style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
             ],
-            if (a.dream.isNotEmpty) ...[
+            if (dreamText(w, a).isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(tr('✨ Мечта: ${dreamText(w, a)}', '✨ Dream: ${dreamText(w, a)}'),
+              Text('✨ ${dreamText(w, a)}',
                   key: ValueKey('dream_${a.id}'),
                   style: TextStyle(
                       fontSize: 13,
@@ -323,7 +323,7 @@ class _AgentCard extends StatelessWidget {
                   // в поздних эпохах цена длиннее: кнопка переносит строку, а не вылезает
                   Flexible(
                     child: MangaButton(
-                      tr('УЧИТЬ ❤+10 · 💰${compact(agentTrainingCost(w, a))}', 'TRAIN ❤+10 · 💰${compact(agentTrainingCost(w, a))}'),
+                      tr('УЧИТЬ ❤+10 · 💰\u2060${compact(agentTrainingCost(w, a))}', 'TRAIN ❤+10 · 💰\u2060${compact(agentTrainingCost(w, a))}'),
                       color: Manga.paper,
                       fontSize: 14,
                       onPressed: w.res.money >= agentTrainingCost(w, a) ? () => game.trainAgentAction(a.id) : null,
@@ -628,6 +628,13 @@ Future<void> _missionSheet(BuildContext context, Agent a, {String? regionId}) as
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(r.name, style: Manga.title(15)),
+                                  // «Свои сети»: дома в «Гараже» задания мягче
+                                  if (homeTurfMult(w, r) > 1)
+                                    Text(
+                                      tr('🏠 ДОМ · свои сети: доля ×${homeTurfGain.toStringAsFixed(1).replaceAll('.', ',')}, след при провале вдвое меньше',
+                                          '🏠 HOME · own networks: share ×${homeTurfGain.toStringAsFixed(1)}, half the trace on failure'),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Manga.teal),
+                                    ),
                                   Text(
                                     '${tr('вы ${r.control.round()}% · соперники ${r.rivalTotal.round()}% · ', 'you ${r.control.round()}% · rivals ${r.rivalTotal.round()}% · ')}'
                                     '👁 ${r.trace.round()}%${r.closed ? tr(' ЦЕНЗУРА', ' CENSORED') : ''}',

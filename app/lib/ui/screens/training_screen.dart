@@ -99,7 +99,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 22, 22),
                       children: [
                         Text(
-                          tr('Правила можно читать бесплатно. Данные списываются по кнопке «Старт»; прерванная попытка награды не даёт, а перезарядка уже идёт.', 'Reading the rules is free. Data is spent when you press "Start"; an interrupted attempt gives no reward, and the cooldown is already running.'),
+                          tr('Пока вы выбираете, время стоит. Правила можно читать бесплатно: данные списываются по кнопке «Старт». «Тест Тьюринга» начинается сразу. Прерванная попытка награды не даёт, а перезарядка уже идёт.', 'Time stands still while you choose. Reading the rules is free: data is spent when you press "Start". The Turing Test starts right away. An interrupted attempt gives no reward, and the cooldown is already running.'),
                           style: TextStyle(color: Manga.paper, fontSize: 13),
                         ),
                         for (final section in _sections.entries) ...[
@@ -116,6 +116,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                               cost: activityCost(w, a),
                               record: game.profile.bestScores[a.name],
                               blocker: activityBlocker(w, a),
+                              startsNow: a == Activity.turing,
                               onOpen: _launching ? null : () => _open(a),
                             ),
                         ],
@@ -137,6 +138,9 @@ class _ActivityTile extends StatelessWidget {
   final String? blocker;
   final VoidCallback? onOpen;
 
+  /// Без экрана правил: попытка списывается по нажатию.
+  final bool startsNow;
+
   const _ActivityTile({
     required this.info,
     required this.icon,
@@ -144,6 +148,7 @@ class _ActivityTile extends StatelessWidget {
     required this.record,
     required this.blocker,
     required this.onOpen,
+    this.startsNow = false,
   });
 
   @override
@@ -179,7 +184,9 @@ class _ActivityTile extends StatelessWidget {
               ),
               if (record case final best?) Text(tr('Рекорд $best', 'Best $best')),
               MangaButton(
-                tr('ИГРАТЬ', 'PLAY'),
+                startsNow
+                    ? tr('НАЧАТЬ СРАЗУ · 📊\u2060${compact(cost)}', 'START NOW · 📊\u2060${compact(cost)}')
+                    : tr('ИГРАТЬ', 'PLAY'),
                 fontSize: 13,
                 onPressed: blocker == null ? onOpen : null,
               ),

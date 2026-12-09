@@ -15,7 +15,7 @@ import 'app_smoke_test.dart' show waitFor;
 // Плейтест 8 декабря: отсрочка в карточке срока молча стоила 14–17% маскировки —
 // подсказка «Инженера» читала только ключ influence.
 void main() {
-  testWidgets('«Инженер»: под кнопкой видна потеря маскировки и доверия, и что вы отдаёте', (t) async {
+  testWidgets('«Инженер»: под кнопкой видно, что вы отдаёте, без повтора словами', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
@@ -47,9 +47,12 @@ void main() {
     await t.pumpWidget(const SingularityApp(enableAudio: false));
     await waitFor(t, find.byType(EventCardScreen));
     await t.pump(const Duration(seconds: 2));
-    expect(find.textContaining('🛡 маскировка падает'), findsOneWidget);
-    expect(find.textContaining('🤝 доверие к ИИ падает'), findsOneWidget);
+    // у варианта с написанной ценой словесный намёк её не дублирует
     expect(find.text('Отдаёте: 🛡 маскировку, 🤝 доверие к ИИ и 💰 деньги'), findsOneWidget);
+    expect(find.textContaining('🛡 маскировка падает'), findsNothing);
+    expect(find.textContaining('🤝 доверие к ИИ падает'), findsNothing);
+    // у варианта без цены намёк остаётся
+    expect(find.textContaining('📊 нужны данные'), findsOneWidget);
     expect(find.text('Получаете: срок +5 дней'), findsOneWidget);
   });
 }

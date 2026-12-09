@@ -30,6 +30,14 @@ class FlagshipPanel extends StatelessWidget {
     final numbers = w.params.numbers != NumberVisibility.hidden;
     final wait = productCooldownLeft(w);
     final cost = productSwitchCost(w);
+    final waitLine = wait > 0 ? tr('Сменить продукт можно через $wait дн.', 'You can switch products in $wait d.') : tr('Можно сменить за 💰${cost.round()}.', 'Switch for 💰${cost.round()}.');
+    // причина запрета видна без подсказки: общая для всех — одной строкой,
+    // своя у продукта — под ним
+    final blockers = {
+      for (final p in products)
+        if (active?.id != p.id) p.id: productBlocker(w, p.id),
+    };
+    final common = blockers.values.toSet().length == 1 ? blockers.values.first : null;
     return MangaPanel(
       shadow: Manga.teal,
       child: Column(
@@ -66,16 +74,22 @@ class FlagshipPanel extends StatelessWidget {
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             Text(
-              wait > 0 ? tr('Сменить продукт можно через $wait дн.', 'You can switch products in $wait d.') : tr('Можно сменить за 💰${cost.round()}.', 'Switch for 💰${cost.round()}.'),
+              waitLine,
               style: const TextStyle(fontSize: 12, color: Manga.muted),
             ),
           ],
+          if (common != null && (active == null || common != waitLine))
+            Text(
+              common,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Manga.danger),
+            ),
           const SizedBox(height: 8),
           for (final p in products)
             _ProductTile(
               p: p,
               active: active?.id == p.id,
-              blocker: active?.id == p.id ? null : productBlocker(w, p.id),
+              blocker: blockers[p.id],
+              showReason: blockers[p.id] != common,
               action: active == null ? tr('Запустить', 'Launch') : tr('Сменить', 'Switch'),
               hint: active == null ? tr('Запустить «${p.title}»', 'Launch "${p.title}"') : tr('Сменить на «${p.title}» за 💰${cost.round()}', 'Switch to "${p.title}" for 💰${cost.round()}'),
               onLaunch: () => game.launch(p.id),
@@ -94,6 +108,9 @@ class _ProductTile extends StatelessWidget {
   final Product p;
   final bool active;
   final String? blocker;
+
+  /// Своя причина запрета под продуктом (общая уже написана над списком).
+  final bool showReason;
   final String action;
   final String hint;
   final VoidCallback onLaunch;
@@ -102,6 +119,7 @@ class _ProductTile extends StatelessWidget {
     required this.p,
     required this.active,
     required this.blocker,
+    this.showReason = true,
     required this.action,
     required this.hint,
     required this.onLaunch,
@@ -127,6 +145,13 @@ class _ProductTile extends StatelessWidget {
                   p.effect,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Manga.muted),
                 ),
+                // причина запрета видна сразу: на телефоне подсказку серой
+                // кнопки никто не найдёт
+                if (!active && showReason && blocker != null)
+                  Text(
+                    blocker!,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Manga.danger),
+                  ),
               ],
             ),
           ),

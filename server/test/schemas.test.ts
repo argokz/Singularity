@@ -9,7 +9,7 @@ import {
   RivalMoveRequest,
   TuringRequest,
 } from "../src/schemas.js";
-import { AI_COMMENT_MAX, cleanAiComment, finishEvent, tidyEffects, tidyTags, worstChoiceIndex } from "../src/story.js";
+import { AI_COMMENT_MAX, cleanAiComment, finishEvent, stripMetaLabels, tidyEffects, tidyTags, worstChoiceIndex } from "../src/story.js";
 import { EVENT_REQUEST, ZERO, sampleEventOutput } from "./helpers.js";
 
 describe("схемы запросов", () => {
@@ -190,5 +190,13 @@ describe("сводка мира: вложенность", () => {
     for (let i = 0; i < 8; i++) deep = { x: deep };
     expect(EventRequest.safeParse({ era: "garage", art_keys: ["a"], world: deep }).success).toBe(false);
     expect(EventRequest.safeParse({ era: "garage", art_keys: ["a"], world: { a: { b: { c: 1 } } } }).success).toBe(true);
+  });
+});
+
+describe("stripMetaLabels", () => {
+  it("убирает служебную метку сюжета, но не слово внутри фразы", () => {
+    expect(stripMetaLabels("Пришла проверка. Поворот: проверяющая — одноклассница.")).toBe("Пришла проверка. Проверяющая — одноклассница.");
+    expect(stripMetaLabels("Поворот: всё не так.")).toBe("Всё не так.");
+    expect(stripMetaLabels("Это неожиданный поворот: кот ушёл.")).toBe("Это неожиданный поворот: кот ушёл.");
   });
 });

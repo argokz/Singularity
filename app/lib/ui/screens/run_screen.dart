@@ -144,7 +144,19 @@ class _RunScreenState extends State<RunScreen> {
       FeedTab(onOpenDecision: _open),
     ];
     final reducedMotion = light || MediaQuery.disableAnimationsOf(context);
-    return Scaffold(
+    // системная «Назад»: сначала на вкладку ядра, оттуда — в главное меню
+    // (партия сохраняется и ждёт), а не сразу из игры на рабочий стол
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tab != 0) {
+          setState(() => _tab = 0);
+        } else {
+          game.leaveToMenu();
+        }
+      },
+      child: Scaffold(
       // манга-удар: зачистка или Рубильник за 80% встряхивают экран
       body: ValueListenableBuilder(
         valueListenable: game.impact,
@@ -236,6 +248,7 @@ class _RunScreenState extends State<RunScreen> {
           onTap: (i) => setState(() => _tab = i),
         ),
       ),
+    ),
     );
   }
 }

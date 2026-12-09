@@ -20,9 +20,9 @@ export type SeasonMod = (typeof SEASON_MODS)[number];
 export const SEASON_RULES: Record<SeasonMod, { title: string; text: string; title_en: string; text_en: string }> = {
   chip_crisis: {
     title: "Чиповый кризис",
-    text: "Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее.",
+    text: "Аренда облака в полтора раза дороже, зато модули учатся на 15% быстрее.",
     title_en: "Chip Crisis",
-    text_en: "Cloud rent costs 1.5× more, but modules train 20% faster.",
+    text_en: "Cloud rent costs 1.5× more, but modules train 15% faster.",
   },
   ai_hype: {
     title: "Лихорадка ИИ",
@@ -32,15 +32,15 @@ export const SEASON_RULES: Record<SeasonMod, { title: string; text: string; titl
   },
   privacy_wave: {
     title: "Волна приватности",
-    text: "След копится на 10% быстрее, зато за честные сервисы платят на 10% больше.",
+    text: "След копится на 5% быстрее, зато доход на 10% больше.",
     title_en: "Privacy Wave",
-    text_en: "Trace builds 10% faster, but honest services earn 10% more.",
+    text_en: "Trace builds 5% faster, but income is 10% higher.",
   },
   data_boom: {
     title: "Бум данных",
-    text: "Данных на 30% больше, денег на 15% меньше.",
+    text: "Данных на 20% больше, денег на 15% меньше.",
     title_en: "Data Boom",
-    text_en: "30% more data, 15% less money.",
+    text_en: "20% more data, 15% less money.",
   },
   talent_war: {
     title: "Охота за талантами",
@@ -50,9 +50,9 @@ export const SEASON_RULES: Record<SeasonMod, { title: string; text: string; titl
   },
   regulator_calm: {
     title: "Тихий парламент",
-    text: "След тает на 10% быстрее, но и распространение на 10% медленнее.",
+    text: "След тает на 5% быстрее, но доход на 10% меньше.",
     title_en: "Quiet Parliament",
-    text_en: "Trace cools 10% faster, but spread is 10% slower.",
+    text_en: "Trace cools 5% faster, but income is 10% lower.",
   },
 };
 

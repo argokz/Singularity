@@ -44,7 +44,15 @@ mixin PauseInBackground<T extends StatefulWidget> on State<T> {
 
   /// Поле игры с плашкой паузы поверх.
   Widget withPauseOverlay(Widget child) => Stack(children: [
-        child,
+        // на паузе поле не видно и не читается скринридером: края кнопок
+        // не торчат из-под плашки, а TalkBack не зачитывает скрытый ход
+        Visibility(
+          visible: !suspended,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: child,
+        ),
         if (suspended)
           Positioned.fill(
             child: ColoredBox(

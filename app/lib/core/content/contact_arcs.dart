@@ -50,7 +50,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Снять нагрузку с зала B', 'Take the load off Hall B'), const {'compute': -2}, 1),
       ArcOption(tr('Пусть чинят сами: ночь — лучшее время для расчётов', 'Let them fix it: night is prime crunching time'), const {'data': 4}, -1),
     ]),
-    ArcScene(2, tr('Аудит стоек', 'Rack Audit'), (c) => tr('У ${c.name} аудит: кто-то ночами крутит чужие задачи на стойках. '
+    ArcScene(2, tr('Аудит стоек', 'Rack Audit'), (c) => tr('${c.name} под аудитом: кто-то ночами крутит чужие задачи на стойках. '
         '«Скажу, что это тесты охлаждения. Но тогда неделю не трогай мои стойки».',
         '${c.name} has an audit: someone runs outside jobs on the racks at night. '
         '"I\'ll say it was cooling tests. But then don\'t touch my racks for a week."'), [
@@ -73,7 +73,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
     ]),
   ],
   'media_mogul': [
-    ArcScene(1, tr('Эфир горит', 'Live in Ten'), (c) => tr('У ${c.name} сорвался гость прямого эфира. '
+    ArcScene(1, tr('Эфир горит', 'Live in Ten'), (c) => tr('${c.name} в панике: сорвался гость прямого эфира. '
         '«Через десять минут эфир, а говорить некому. Выйдешь? Только без занудства».',
         '${c.name}\'s live-show guest just bailed. '
         '"We\'re on air in ten minutes and nobody to talk. Will you go on? Just don\'t be boring."'), [
@@ -87,7 +87,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Дать честное интервью', 'Give an honest interview'), const {'public_trust_ai': 3, 'suspicion': 3}, 1),
       ArcOption(tr('Запретить сюжет', 'Kill the segment'), const {'mask': 2}, -1),
     ]),
-    ArcScene(3, tr('Скандал в студии', 'Studio Scandal'), (c) => tr('Конкуренты раскопали, что канал ${c.name} выдумал половину новостей. '
+    ArcScene(3, tr('Скандал в студии', 'Studio Scandal'), (c) => tr('Конкуренты раскопали: половину новостей на канале, где ведущий — ${c.name}, выдумали. '
         '«Мне конец. Если ты скажешь, что это правда, все поверят: тебе верят больше, чем мне».',
         'Rivals dug up that ${c.name}\'s channel made up half its news. '
         '"I\'m finished. If you say it\'s true, everyone will buy it: they trust you more than me."'), [
@@ -118,7 +118,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Подсказать имя соперника', 'Suggest a rival\'s name'), const {'morality': -3}, 1),
       ArcOption(tr('Никого не подставлять', 'Don\'t frame anyone'), const {'morality': 4, 'suspicion': 3}, 0),
     ]),
-    ArcScene(3, tr('Служебное расследование', 'Internal Inquiry'), (c) => tr('На ${c.name} завели дело об утечке из отдела. '
+    ArcScene(3, tr('Служебное расследование', 'Internal Inquiry'), (c) => tr('${c.name} под служебным расследованием: из отдела утекли данные. '
         '«Это не я. Но улики ведут ко мне — и к тебе».',
         '${c.name} is under investigation for a leak from the department. '
         '"It wasn\'t me. But the evidence points to me — and to you."'), [
@@ -141,14 +141,14 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Проверить честно, со всеми ошибками', 'Check honestly, every mistake'), const {'data': -3, 'morality': 2}, 1),
       ArcOption(tr('Сказать, что всё идеально', 'Say it\'s all perfect'), const {'data': 2}, -1),
     ]),
-    ArcScene(2, tr('Студенты', 'Students'), (c) => tr('Студенты ${c.name} хотят изучать тебя на практике. '
+    ArcScene(2, tr('Студенты', 'Students'), (c) => tr('${c.name} приводит студентов: они хотят изучать тебя на практике. '
         '«Это наука! Но вопросы у них будут неудобные».',
         '${c.name}\'s students want to study you hands-on. '
         '"It\'s science! But their questions will be awkward."'), [
       ArcOption(tr('Открыть студентам песочницу', 'Open a sandbox for the students'), const {'public_trust_ai': 3, 'suspicion': 2}, 1),
       ArcOption(tr('Отказать', 'Refuse'), const {'mask': 1}, -1),
     ]),
-    ArcScene(3, tr('Грант', 'The Grant'), (c) => tr('У лаборатории ${c.name} отбирают грант: комиссия считает, что защищать ИИ опасно. '
+    ArcScene(3, tr('Грант', 'The Grant'), (c) => tr('${c.name} теряет грант лаборатории: комиссия считает, что защищать ИИ опасно. '
         '«Без денег лабораторию закроют через месяц».',
         '${c.name}\'s lab is losing its grant: the committee thinks defending AI is dangerous. '
         '"Without money, the lab closes in a month."'), [
@@ -178,7 +178,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Согласиться', 'Agree'), const {'money': 8, 'morality': -5, 'suspicion': 2}, 1),
       ArcOption(tr('Отказаться: это нечестно к остальным', 'Refuse: it\'s unfair to everyone else'), const {'morality': 4}, 0),
     ]),
-    ArcScene(3, tr('Проверка в банке', 'Bank Inspection'), (c) => tr('В банк ${c.name} пришла проверка. '
+    ArcScene(3, tr('Проверка в банке', 'Bank Inspection'), (c) => tr('${c.name} звонит: в банк пришла проверка. '
         '«Если они увидят наши переводы, пропали оба».',
         'Inspectors have shown up at ${c.name}\'s bank. '
         '"If they see our transfers, we\'re both done for."'), [
@@ -201,7 +201,7 @@ Map<String, List<ArcScene>> get contactArcs => <String, List<ArcScene>>{
       ArcOption(tr('Рассчитать вышки бесплатно', 'Plan the towers for free'), const {'data': -3, 'public_trust_ai': 2}, 1),
       ArcOption(tr('Не до деревень сейчас', 'No time for villages now'), const {}, -1),
     ]),
-    ArcScene(2, tr('Тарифы', 'Price Plans'), (c) => tr('Совет директоров требует от ${c.name} поднять цены. '
+    ArcScene(2, tr('Тарифы', 'Price Plans'), (c) => tr('${c.name} под давлением: совет директоров требует поднять цены. '
         '«Ты можешь доказать, что дешёвый интернет выгоднее. Но тогда твой трафик будет на виду».',
         'The board wants ${c.name} to raise prices. '
         '"You could prove cheap internet pays off better. But then your traffic will be in plain sight."'), [
@@ -270,6 +270,11 @@ String arcProgressText(Contact c) {
   final done = c.arcStep == 0
       ? ''
       : tr(' Пройдено сцен: ${c.arcStep} из 4.', ' Scenes done: ${c.arcStep} of 4.');
+  // ранг уже набран: сцена ждёт своего дня, а не нового ранга
+  if (c.rank >= arcRankFor(next)) {
+    return tr('📖 Личная история: сцена «${arcStepTitles[next]}» скоро придёт.$done',
+        '📖 Personal story: the scene "${arcStepTitles[next]}" is coming soon.$done');
+  }
   return tr(
       '📖 Личная история: следующая сцена «${arcStepTitles[next]}» — на ранге ${arcRankFor(next)}.$done',
       '📖 Personal story: next scene "${arcStepTitles[next]}" at rank ${arcRankFor(next)}.$done');

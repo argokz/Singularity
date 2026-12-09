@@ -161,15 +161,29 @@ ActionResult absorbRival(WorldState w, Rival r) {
     final share = region.rivalControl.remove(r.id) ?? 0;
     if (share > 0) gained += gainControl(region, share * 0.5, world: w) * region.weight;
   }
+  // поглотить партнёра по картелю — тот же досрочный разрыв: 🛡 падает,
+  // и новый картель только после паузы регуляторов
+  final betrayal = inCartel(w, r);
   r.absorbed = true;
   r.defeated = true;
   r.cartelUntil = 0;
   r.power = 0;
+  if (betrayal) {
+    w.flags[cartelEndedFlag] = w.tick;
+    w.res.mask -= cartelBreakMask;
+    w.res.normalize();
+  }
   final perk = rivalPerks[r.personality]!;
   w.addLog(
     tr('Соперник ${r.name} поглощён: мир +${gained.toStringAsFixed(1)}%. Перк «${perk.title}»: ${perk.description}.', 'Rival ${r.name} absorbed: world +${gained.toStringAsFixed(1)}%. Perk "${perk.title}": ${perk.description}.'),
     LogKind.good,
   );
+  if (betrayal) {
+    w.addLog(
+      tr('Поглощение партнёра по картелю — тот же разрыв: 🛡 −${cartelBreakMask.round()}.', 'Absorbing your cartel partner counts as breaking the cartel: 🛡 −${cartelBreakMask.round()}.'),
+      LogKind.bad,
+    );
+  }
   return const ActionResult.ok();
 }
 

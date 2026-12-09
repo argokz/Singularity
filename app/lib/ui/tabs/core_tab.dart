@@ -50,9 +50,13 @@ class CoreTab extends StatelessWidget {
           tr('МИНИ-ИГРЫ', 'MINI-GAMES'),
           icon: Icons.sports_esports,
           expand: true,
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const TrainingScreen()),
-          ),
+          onPressed: () async {
+            final resume = game.pauseForMenu();
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const TrainingScreen()),
+            );
+            resume();
+          },
         ),
         if (automationOpen(w)) ...[
           const SizedBox(height: 12),
@@ -791,7 +795,10 @@ class _AutomationPanel extends StatelessWidget {
             (v) => game.setAutomation(sort: v),
           ),
           Text(
-            tr('Автоматика не трогает последние 📊 $reserve. Вручную выходит лучше.', 'Automation keeps the last 📊 $reserve. Doing it by hand works better.'),
+            // без цифр (Сингулярность) словесная оценка в числовой слот не встаёт
+            w.params.numbers == NumberVisibility.hidden
+                ? tr('Автоматика оставляет неприкосновенный запас 📊. Вручную выходит лучше.', 'Automation leaves an untouchable 📊 reserve. Doing it by hand works better.')
+                : tr('Автоматика не трогает последние 📊 $reserve. Вручную выходит лучше.', 'Automation keeps the last 📊 $reserve. Doing it by hand works better.'),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
         ],

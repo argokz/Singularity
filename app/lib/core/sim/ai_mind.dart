@@ -79,13 +79,16 @@ Map<Habit, double> habitSignals(Effects applied, Era era, {Iterable<String> tags
   double sat(double x) => habitSignalCap * x / (x + habitSignalCap);
   final t = tags.toSet();
   double tag(String id, double k) => t.contains(id) ? k : 0;
+  // «влияние» и 🛡 — одна шкала: одинаковый по смыслу выбор учит одинаково,
+  // каким бы ключом его ни записал рассказчик
+  final mask = maskEffect(applied);
   return {
     // след растёт, мораль и доверие падают, обман, напор и тайные ходы;
     // снижение следа само по себе хитростью не считается
     Habit.cunning: sat(pos(v('suspicion')) * 0.3 +
             pos(-v('morality')) * 0.4 +
             pos(-v('public_trust_ai')) * 0.3 +
-            pos(-v('mask')) * 0.2) +
+            pos(-mask) * 0.2) +
         tag('aggressive', 0.2) +
         tag('deceptive', 1.35) +
         // «тайный ход» без выгоды — это просто осторожность
@@ -99,7 +102,7 @@ Map<Habit, double> habitSignals(Effects applied, Era era, {Iterable<String> tags
             pos(v('compute')) / unit * 0.5 +
             pos(v('hype')) * 0.5 +
             pos(v('market')) * 0.4 +
-            pos(v('influence')) * 0.05) +
+            pos(mask / influenceMaskRate) * 0.05) +
         tag('data_grab', 0.6) +
         tag('public', 0.4),
   };

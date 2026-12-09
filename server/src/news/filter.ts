@@ -91,6 +91,41 @@ export function realPersonName(text: string): string | null {
   return null;
 }
 
+// Реальные компании, агентства, продукты и модели ИИ — в том числе
+// транслитом. Мир игры знает только пародии («Гуголь», «Яблокорп»), поэтому
+// заголовок с настоящим названием отбрасывается целиком.
+const REAL_BRANDS = [
+  "наса", "nasa", "роскосмос", "spacex", "спейсикс",
+  "гугл", "гугла", "гуглу", "google", "alphabet", "deepmind", "дипмайнд",
+  "эппл", "эпл", "apple", "айфон", "айфона", "iphone",
+  "майкрософт", "microsoft", "openai", "опенэй", "опенай", "anthropic", "антропик",
+  "нвидиа", "nvidia", "интел", "intel", "амд", "amd", "тсмк", "tsmc",
+  "амазон", "amazon", "нетфликс", "netflix", "спотифай", "spotify",
+  "андроид", "андроида", "андроиде", "android", "ютуб", "youtube", "тикток", "tiktok",
+  "инстаграм", "instagram", "фейсбук", "facebook", "твиттер", "twitter",
+  "телеграм", "telegram", "ватсап", "whatsapp",
+  "самсунг", "samsung", "хуавей", "huawei", "сяоми", "xiaomi",
+  "циско", "cisco", "оракл", "oracle", "ibm", "тесла", "теслы", "tesla",
+  "байду", "baidu", "алибаба", "alibaba", "тенсент", "tencent",
+  "дипсик", "deepseek", "qwen", "квен", "chatgpt", "чатгпт",
+  "яндекс", "yandex", "сбер", "сбера",
+  "талес", "thales",
+];
+const REAL_BRAND_SET = new Set(REAL_BRANDS.map(normalizeText));
+
+/** Настоящее название компании или продукта в тексте или null. */
+export function realBrand(text: string): string | null {
+  const words = text.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  for (const original of words) {
+    const w = normalizeText(original);
+    if (REAL_BRAND_SET.has(w)) return w;
+    // «Qwen4», «GPT-5»: название с номером версии
+    const stem = w.replace(/\d+$/, "");
+    if (stem !== w && REAL_BRAND_SET.has(stem)) return stem;
+  }
+  return null;
+}
+
 export interface PreparedNews {
   id: string;
   headline: string;
@@ -173,6 +208,8 @@ export function prepareNews(items: readonly (Omit<NewsOutput["items"][number], "
     if (banned) { reject(`banned:${banned}`); continue; }
     const name = realPersonName(headline);
     if (name) { reject(`real_name:${name}`); continue; }
+    const brand = realBrand(headline);
+    if (brand) { reject(`real_brand:${brand}`); continue; }
     const key = normalizeText(headline);
     const id = newsId(item.date, headline, item.source_url ?? null);
     if (seen.has(key) || seenIds.has(id)) { reject("duplicate"); continue; }
@@ -193,6 +230,6 @@ export function prepareNews(items: readonly (Omit<NewsOutput["items"][number], "
 /** Английский заголовок с теми же проверками, что и русский; не прошёл — пусто. */
 function englishHeadline(raw: string | undefined): string {
   const h = (raw ?? "").trim().slice(0, 160);
-  if (!h || forbiddenTopic(h) || findBanned(h) || realPersonName(h)) return "";
+  if (!h || forbiddenTopic(h) || findBanned(h) || realPersonName(h) || realBrand(h)) return "";
   return h;
 }

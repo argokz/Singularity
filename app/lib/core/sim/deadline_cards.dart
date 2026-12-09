@@ -267,7 +267,7 @@ StoryEvent _promiseCard(WorldState w, DeadlineRisk risk) {
     speaker: partner.full.nom,
     artKey: _scene(era),
     text: tr(
-        'До отчёта ${partner.name.gen} ${ruDays(risk.left)}. $status\n\n'
+        'До отчёта ${partner.name.dat} — ${ruDays(risk.left)}. $status\n\n'
         '$wants Что ${she ? 'ей' : 'ему'} ответить?',
         'Your report to ${partner.name.nom} is due in ${_days(risk.left)}. $status\n\n'
         '$wants What will you tell ${she ? 'her' : 'him'}?'),

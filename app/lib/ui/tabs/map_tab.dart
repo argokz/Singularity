@@ -359,9 +359,10 @@ class _RegionPin extends StatelessWidget {
     final ownerText = switch (owner) {
       '' => tr('свободно', 'free'),
       'you' => tr('ваш', 'yours'),
-      final id =>
-        tr('у ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'соперника'}',
-            'held by ${world.rivals.where((r) => r.id == id).firstOrNull?.name ?? 'a rival'}'),
+      final id => switch (world.rivals.where((r) => r.id == id).firstOrNull?.name) {
+          final String name => tr('у соперника «$name»', 'held by $name'),
+          null => tr('у соперника', 'held by a rival'),
+        },
     };
     final marks = [
       if (isHome) tr('штаб', 'HQ'),

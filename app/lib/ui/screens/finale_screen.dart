@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/content/daily.dart';
 import '../../core/content/easter_eggs.dart';
 import '../../core/content/endings.dart';
+import '../../core/content/protocols.dart' show runLevelTitle;
 import '../../core/models.dart';
 import '../../core/sim/core_memory.dart';
 import '../../main.dart';
@@ -157,7 +158,7 @@ class FinaleScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 16),
                   Text(
-                    tr('${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} дн.', '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${w.tick} d'),
+                    tr('${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${runLevelTitle(w.difficulty, w.protocol)} · ${w.tick} дн.', '${w.core.name} · ${w.startCity} · ${eraTitles[w.era]} · ${runLevelTitle(w.difficulty, w.protocol)} · ${w.tick} d'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Manga.muted),
                   ),

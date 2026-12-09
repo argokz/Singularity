@@ -220,7 +220,7 @@ void main() {
   });
 
   group('срок обещания', () {
-    test('«До отчёта Динары 4 дня. Агент вернётся через 6 дней»', () {
+    test('«До отчёта Динаре — 4 дня. Агент вернётся через 6 дней»', () {
       final w = _promiseWorld();
       final a = _onMission(w, back: 0);
       w.tick = 10; // отчёт в день 14
@@ -238,7 +238,7 @@ void main() {
       expect(e.title, 'Скоро отчёт ${w.cast.guide.name.dat}');
       expect(
         e.text,
-        startsWith('До отчёта ${w.cast.guide.name.gen} 4 дня. ${a.name} вернётся через 6 дней.'),
+        startsWith('До отчёта ${w.cast.guide.name.dat} — 4 дня. ${a.name} вернётся через 6 дней.'),
       );
       expect(e.text, isNot(contains('Ирин')), reason: 'имена — из страны партии');
     });
@@ -342,7 +342,7 @@ void main() {
         w.tick = 27; // отчёт в день 32
         expect(deliverDeadlineCard(w), isTrue);
         final card = _card(w).event;
-        expect(card.text, contains('До отчёта ${w.cast.investor.name.gen} 5 дней.'));
+        expect(card.text, contains('До отчёта ${w.cast.investor.name.dat} — 5 дней.'));
         resolveDecision(w, card.id, admit ? 2 : 1);
         w.flags.remove(campaignPartialFlag(Era.startup));
         w.tick = 32;

@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { NewsStore } from "../src/db.js";
-import { forbiddenTopic, newsId, prepareNews, realPersonName } from "../src/news/filter.js";
+import { forbiddenTopic, newsId, prepareNews, realBrand, realPersonName } from "../src/news/filter.js";
 import { refreshNews, startNewsScheduler } from "../src/news/refresh.js";
 import { TASK_NEWS_PARODY, TASK_NEWS_RESEARCH } from "../src/prompts.js";
 import { fakeClaude, json, message } from "./helpers.js";
@@ -56,6 +56,14 @@ describe("отсев запрещённых тем", () => {
     expect(realPersonName("Элон Маскер запустил ракету")).toBeNull();
     expect(realPersonName("Хакер в маске взломал холодильник")).toBeNull();
     expect(realPersonName("Сэм Альтмэн показал новую модель")).toBeNull();
+  });
+
+  it("ловит настоящие бренды, в том числе транслитом и с номером версии", () => {
+    expect(realBrand("НАСА показало новый телескоп")).toBe("наса");
+    expect(realBrand("Спотифай подвёл итоги года")).toBe("спотифай");
+    expect(realBrand("Вышла модель Qwen4")).toBe("qwen");
+    expect(realBrand("Корпорация Гуголь выпустила очки")).toBeNull();
+    expect(realBrand("Космоагентство запустило зонд")).toBeNull();
   });
 });
 

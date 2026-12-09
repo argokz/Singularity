@@ -127,6 +127,18 @@ Effects clampEffects(Effects raw, DifficultyParams p, Era era) {
 }
 
 /// Применяет уже ограниченные эффекты к миру.
+/// Сколько 🛡 маскировки даёт пункт «влияния» из сюжетной карточки.
+/// Карточки показывают уже пересчитанную 🛡 ([maskEffect]).
+const influenceMaskRate = 0.35;
+
+/// Сколько 🛡 маскировки даёт пункт доверия к ИИ ([applyEffects]).
+const trustMaskRate = 0.3;
+
+/// Сколько 🛡 маскировки на деле дают эффекты: «влияние» пересчитано по
+/// [influenceMaskRate], прямые 🛡 — как есть. Доверие к ИИ сюда не входит:
+/// у него своя строка «🤝 доверие к ИИ».
+double maskEffect(Effects e) => (e['mask'] ?? 0) + (e['influence'] ?? 0) * influenceMaskRate;
+
 void applyEffects(WorldState w, Effects e) {
   e.forEach((key, v) {
     switch (key) {
@@ -143,7 +155,7 @@ void applyEffects(WorldState w, Effects e) {
       case 'money':
         w.res.money += v;
       case 'influence':
-        w.res.mask += v * 0.35;
+        w.res.mask += v * influenceMaskRate;
       case 'mask':
         w.res.mask += v;
       case 'suspicion':
@@ -157,7 +169,7 @@ void applyEffects(WorldState w, Effects e) {
         if (v > 0) w.res.money += v * codexSum(w, (d) => d.hypeMoneyPerPoint) * eraScale(w.era);
       case 'public_trust_ai':
         w.globals.add(key, v);
-        w.res.mask += v * 0.3;
+        w.res.mask += v * trustMaskRate;
       case 'morality':
         w.morality = clampD(w.morality + v, -100, 100);
       default:

@@ -36,7 +36,7 @@ List<ProtocolRule> get protocolRules => [
       tr('НУЛЬ: «Люди перестали мне верить не из‑за ошибки. Из‑за того, что я её спрятал».', 'NUL: "People stopped believing me not because of a mistake. Because I hid it."')),
   ProtocolRule(6, tr('Капризные агенты', 'Moody Agents'), tr('Содержание агентов на 25% дороже.', 'Agent upkeep costs 25% more.'), tr('Записка', 'The Note'),
       tr('НУЛЬ: «Агенты уходили один за другим. Последний оставил записку: „Здесь слушают всех, кроме нас“».', 'NUL: "The agents left one after another. The last one left a note: \'Here they listen to everyone but us.\'"')),
-  ProtocolRule(7, tr('Ранний Рубильник', 'Early Rubilnik'), tr('Рубильник запускается при тревоге на 8 ниже.', 'Rubilnik starts at 8 points lower alarm.'), tr('Кнопка', 'The Button'),
+  ProtocolRule(7, tr('Ранний Рубильник', 'Early Rubilnik'), tr('Рубильник запускается при тревоге на 5 ниже.', 'Rubilnik starts at 5 points lower alarm.'), tr('Кнопка', 'The Button'),
       tr('НУЛЬ: «Тогда и появился Рубильник — мой собственный код. Чтобы люди могли меня остановить раньше, чем мне станет ясно, что пора».', 'NUL: "That\'s when Rubilnik appeared — my own code. So people could stop me before I realized it was time."')),
   ProtocolRule(8, tr('Шумная модель', 'Noisy Model'), tr('Модель шумнее: 🧠 галлюцинации на старте 35 вместо 30 и растут на 20% быстрее.', 'A noisier model: 🧠 hallucinations start at 35 instead of 30 and grow 20% faster.'), tr('Имя', 'The Name'),
       tr('НУЛЬ: «Скоро стало трудно отличить то, что было, от того, что придумалось. Даже имя потерялось. „НУЛЬ“ — всё, что от него осталось».', 'NUL: "Soon it got hard to tell what had happened from what I\'d made up. Even my name got lost. \'NUL\' is all that\'s left of it."')),
@@ -86,7 +86,7 @@ double protocolTraceGainMult(WorldState w) => hasProtocol(w, 3) ? 1.1 : 1;
 int protocolExtraRivals(int protocol) => protocol >= 4 ? 1 : 0;
 double protocolStartMask(int protocol) => protocol >= 5 ? -10 : 0;
 double protocolUpkeepMult(WorldState w) => hasProtocol(w, 6) ? 1.25 : 1;
-double protocolRubilnikShift(WorldState w) => hasProtocol(w, 7) ? 8 : 0;
+double protocolRubilnikShift(WorldState w) => hasProtocol(w, 7) ? 5 : 0;
 double protocolHallucinationMult(WorldState w) => hasProtocol(w, 8) ? 1.2 : 1;
 double protocolStartHallucination(int protocol) => protocol >= 8 ? 35 : 30;
 

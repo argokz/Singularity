@@ -243,15 +243,21 @@ class GameController extends ChangeNotifier {
     if (pauseReason == 'cycle') setSpeed(_resumeSpeed);
   }
 
-  VoidCallback pauseForReplay() {
+  VoidCallback pauseForReplay() => _holdClock('replay');
+
+  /// Каталог мини-игр открыт: часы стоят, пока игрок выбирает, — иначе
+  /// карточка события выскакивает поверх меню. Возвращает «снять паузу».
+  VoidCallback pauseForMenu() => _holdClock('menu');
+
+  VoidCallback _holdClock(String reason) {
     final w = world;
     if (w == null || !w.isAlive || !isSession || !_eventsPause(w) || paused) {
       return () {};
     }
-    _pauseFor('replay');
+    _pauseFor(reason);
     notifyListeners();
     return () {
-      if (_current(w) && pauseReason == 'replay') setSpeed(_resumeSpeed);
+      if (_current(w) && pauseReason == reason) setSpeed(_resumeSpeed);
     };
   }
 
@@ -1769,6 +1775,8 @@ class GameController extends ChangeNotifier {
     await saves.saveProfile(profile);
     notifyListeners();
     if (_dailyPending != null) unawaited(_sendDailyResult());
+    // сезон недели — с нового сервера сразу, без перезапуска
+    unawaited(refreshSeason());
   }
 
   /// Язык интерфейса и рассказчика (сразу для всех экранов).

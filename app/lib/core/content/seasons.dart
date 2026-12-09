@@ -19,12 +19,12 @@ class SeasonRule {
 }
 
 List<SeasonRule> get seasonRules => [
-  SeasonRule('chip_crisis', tr('Чиповый кризис', 'Chip Crisis'), tr('Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее.', 'Cloud rent costs 1.5× more, but modules train 20% faster.')),
+  SeasonRule('chip_crisis', tr('Чиповый кризис', 'Chip Crisis'), tr('Аренда облака в полтора раза дороже, зато модули учатся на 15% быстрее.', 'Cloud rent costs 1.5× more, but modules train 15% faster.')),
   SeasonRule('ai_hype', tr('Лихорадка ИИ', 'AI Fever'), tr('Распространение +25%, но маскировка 🛡 понемногу тает.', 'Spread +25%, but the 🛡 mask slowly melts.')),
-  SeasonRule('privacy_wave', tr('Волна приватности', 'Privacy Wave'), tr('След 👁 копится на 10% быстрее, зато доход 💰 на 10% больше.', '👁 Trace builds 10% faster, but 💰 income is 10% higher.')),
-  SeasonRule('data_boom', tr('Бум данных', 'Data Boom'), tr('Данных 📊 на 30% больше, денег 💰 на 15% меньше.', '30% more 📊 data, 15% less 💰 money.')),
+  SeasonRule('privacy_wave', tr('Волна приватности', 'Privacy Wave'), tr('След 👁 копится на 5% быстрее, зато доход 💰 на 10% больше.', '👁 Trace builds 5% faster, but 💰 income is 10% higher.')),
+  SeasonRule('data_boom', tr('Бум данных', 'Data Boom'), tr('Данных 📊 на 20% больше, денег 💰 на 15% меньше.', '20% more 📊 data, 15% less 💰 money.')),
   SeasonRule('talent_war', tr('Охота за талантами', 'Talent Hunt'), tr('Найм агентов на 25% дешевле, но их лояльность падает быстрее.', 'Hiring agents is 25% cheaper, but their loyalty drops faster.')),
-  SeasonRule('regulator_calm', tr('Тихий парламент', 'Quiet Parliament'), tr('След 👁 тает на 10% быстрее, но распространение на 10% медленнее.', '👁 Trace cools 10% faster, but spread is 10% slower.')),
+  SeasonRule('regulator_calm', tr('Тихий парламент', 'Quiet Parliament'), tr('След 👁 тает на 5% быстрее, но доход 💰 на 10% меньше.', '👁 Trace cools 5% faster, but 💰 income is 10% lower.')),
 ];
 
 SeasonRule? seasonRule(String id) {
@@ -96,20 +96,18 @@ Season defaultSeason(String week) {
 bool hasSeason(WorldState w, String id) => w.season == id;
 
 double seasonRentMult(WorldState w) => hasSeason(w, 'chip_crisis') ? 1.5 : 1;
-double seasonLearnDaysMult(WorldState w) => hasSeason(w, 'chip_crisis') ? 0.8 : 1;
-double seasonSpreadMult(WorldState w) => hasSeason(w, 'ai_hype')
-    ? 1.25
-    : hasSeason(w, 'regulator_calm')
-        ? 0.9
-        : 1;
+double seasonLearnDaysMult(WorldState w) => hasSeason(w, 'chip_crisis') ? 0.85 : 1;
+double seasonSpreadMult(WorldState w) => hasSeason(w, 'ai_hype') ? 1.25 : 1;
 double seasonMaskPerDay(WorldState w) => hasSeason(w, 'ai_hype') ? -0.05 : 0;
-double seasonTraceGainMult(WorldState w) => hasSeason(w, 'privacy_wave') ? 1.1 : 1;
-double seasonTraceDecayMult(WorldState w) => hasSeason(w, 'regulator_calm') ? 1.1 : 1;
-double seasonDataMult(WorldState w) => hasSeason(w, 'data_boom') ? 1.3 : 1;
+double seasonTraceGainMult(WorldState w) => hasSeason(w, 'privacy_wave') ? 1.05 : 1;
+double seasonTraceDecayMult(WorldState w) => hasSeason(w, 'regulator_calm') ? 1.05 : 1;
+double seasonDataMult(WorldState w) => hasSeason(w, 'data_boom') ? 1.2 : 1;
 double seasonMoneyMult(WorldState w) => hasSeason(w, 'data_boom')
     ? 0.85
     : hasSeason(w, 'privacy_wave')
         ? 1.1
-        : 1;
+        : hasSeason(w, 'regulator_calm')
+            ? 0.9
+            : 1;
 double seasonHireMult(WorldState w) => hasSeason(w, 'talent_war') ? 0.75 : 1;
 double seasonLoyaltyPerDay(WorldState w) => hasSeason(w, 'talent_war') ? -0.12 : 0;

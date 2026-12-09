@@ -385,7 +385,11 @@ class _EventCardScreenState extends State<EventCardScreen> {
     final question = isCampaignQuestion(e);
     final line = campaignQuestionLine(e);
     // Reigns: пару вариантов можно выбрать свайпом карточки
-    final swipe = e.choices.length == 2 && !question;
+    // свайп — только для пары без отказа ядра («Скучно. Не буду»): смахнуть
+    // к варианту, который ядро не возьмёт, нельзя. Закрытый Кодексом вариант
+    // свайпом можно — игра спросит, нарушать ли принцип; «идея ядра» остаётся
+    // отдельной кнопкой под парой
+    final swipe = e.choices.length == 2 && !question && bored == null;
     final focus = _lean ?? _pointing;
     final focusChoice = focus != null && focus < e.choices.length
         ? e.choices[focus]
@@ -853,6 +857,25 @@ class _CoreWhy extends StatefulWidget {
 
 class _CoreWhyState extends State<_CoreWhy> {
   bool _open = false;
+  final _panel = GlobalKey();
+
+  /// Раскрыли — блок прокручивается в поле зрения целиком, а не уходит
+  /// под нижний край вместе с кнопками.
+  void _show() {
+    setState(() => _open = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _panel.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.1,
+        duration: MediaQuery.disableAnimationsOf(ctx)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -867,7 +890,7 @@ class _CoreWhyState extends State<_CoreWhy> {
             icon: Icons.help_outline,
             expand: true,
             color: Manga.teal,
-            onPressed: () => setState(() => _open = true),
+            onPressed: _show,
           ),
           const SizedBox(height: 6),
           Text(
@@ -881,7 +904,9 @@ class _CoreWhyState extends State<_CoreWhy> {
         ],
       );
     }
-    return MangaPanel(
+    return KeyedSubtree(
+      key: _panel,
+      child: MangaPanel(
       key: const Key('core-why-panel'),
       shadow: Manga.teal,
       child: Column(
@@ -925,7 +950,20 @@ class _CoreWhyState extends State<_CoreWhy> {
               fontWeight: FontWeight.w700,
             ),
           ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const Key('core-why-close'),
+              onPressed: () => setState(() => _open = false),
+              icon: const Icon(Icons.expand_less, color: Manga.ink),
+              label: Text(
+                tr('СВЕРНУТЬ', 'COLLAPSE'),
+                style: Manga.title(13),
+              ),
+            ),
+          ),
         ],
+      ),
       ),
     );
   }
@@ -1629,15 +1667,22 @@ class _ChoiceForecast extends StatelessWidget {
     final money = applied['money'] ?? 0;
     // маскировку двигают три ключа с разным весом (как в applyEffects)
     final mask =
-        (applied['influence'] ?? 0) * 0.35 +
-        (applied['mask'] ?? 0) +
-        (applied['public_trust_ai'] ?? 0) * 0.3;
+        maskEffect(applied) + (applied['public_trust_ai'] ?? 0) * trustMaskRate;
     final trust = applied['public_trust_ai'] ?? 0;
+    // написанная цена варианта (карточка срока, отчёт): что даёт выбор.
+    // Пояснение внутри цены — через тире: «Отдаёте: власть — …», а не
+    // второе двоеточие подряд
+    String dash(String s) => s.replaceAll(': ', ' — ');
+    final gets = showGets ? dash(choice.gets) : '';
+    final gives = showGets ? dash(choice.gives) : '';
+    // словесный намёк («💰 нужны деньги») повторил бы «Отдаёте: деньги» —
+    // при написанной цене остаются только точные числа
+    final worded = gives.isNotEmpty || gets.isNotEmpty;
     final hint = !showHints
         ? ''
         : params.previewEffects
         ? describeEffects(applied, era: world.era)
-        : params.hints
+        : params.hints && !worded
         ? [
             if ((applied['suspicion'] ?? 0) > 0)
               tr('👁 след растёт', '👁 trace grows'),
@@ -1664,9 +1709,6 @@ class _ChoiceForecast extends StatelessWidget {
     final hasEcho =
         choice.delayedEffects.values.any((v) => v != 0) ||
         choice.hiddenConsequence.isNotEmpty;
-    // написанная цена варианта (карточка срока, отчёт): что даёт выбор
-    final gets = showGets ? choice.gets : '';
-    final gives = showGets ? choice.gives : '';
     if (hint.isEmpty &&
         gives.isEmpty &&
         !canBeShutDown &&

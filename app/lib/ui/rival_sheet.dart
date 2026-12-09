@@ -73,6 +73,9 @@ Future<void> showRivalSheet(BuildContext context, String rivalId) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // лист не заезжает под строку состояния: светлые значки системы
+      // остаются на тёмном фоне, а не тонут в кремовой бумаге
+      useSafeArea: true,
       showDragHandle: true,
       backgroundColor: Manga.paper,
       builder: (_) => _RivalSheet(rivalId),
@@ -130,7 +133,10 @@ class _RivalSheet extends StatelessWidget {
                 children: [
                   if (regions.isEmpty)
                     _Blocker(tr('У соперника нет долей, которые можно выкупить', 'The rival has no shares you can buy out'))
-                  else
+                  else ...[
+                    // запрет картеля общий для всех регионов — одна строка, а не под каждым
+                    if (cartelOn && general == null)
+                      _Blocker(tr('Пока действует картель, доли не продаются', 'No share sales while the cartel is active')),
                     for (final region in regions)
                       _BuyoutRow(
                         world: w,
@@ -138,6 +144,7 @@ class _RivalSheet extends StatelessWidget {
                         region: region,
                         onBuy: () => deal(RivalDeal.buyout, regionId: region.id),
                       ),
+                  ],
                 ],
               ),
               _Section(
@@ -169,8 +176,12 @@ class _RivalSheet extends StatelessWidget {
                 text: tr('Только ослабленного (сила ≤ ${absorbPowerLimit.round()}). Соперник выбывает, половина его долей переходит к вам. Перк навсегда: «${perk.title}» — ${perk.description}.', 'Only a weakened one (power ≤ ${absorbPowerLimit.round()}). The rival drops out, half its shares pass to you. Permanent perk: "${perk.title}" — ${perk.description}.'),
                 children: [
                   if (absorbNo != null && general == null) _Blocker(absorbNo),
+                  if (absorbNo == null && cartelOn)
+                    _Blocker(tr('Он ваш партнёр по картелю: поглощение разорвёт картель, 🛡 −${cartelBreakMask.round()}.', 'It is your cartel partner: absorbing breaks the cartel, 🛡 −${cartelBreakMask.round()}.')),
                   MangaButton(
-                    tr('ПОГЛОТИТЬ · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}', 'ABSORB · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}'),
+                    cartelOn
+                        ? tr('ПОГЛОТИТЬ · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)} · 🛡 −${cartelBreakMask.round()}', 'ABSORB · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)} · 🛡 −${cartelBreakMask.round()}')
+                        : tr('ПОГЛОТИТЬ · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}', 'ABSORB · 💰 ${compact(absorb.money)} · 📊 ${compact(absorb.data)}'),
                     expand: true,
                     onPressed: absorbNo == null ? () => deal(RivalDeal.absorb) : null,
                   ),
@@ -230,7 +241,7 @@ class _BuyoutRow extends StatelessWidget {
                   tr('Его доля ${(region.rivalControl[rival.id] ?? 0).round()}% · ваша ${region.control.round()}%', 'Rival\'s share ${(region.rivalControl[rival.id] ?? 0).round()}% · yours ${region.control.round()}%'),
                   style: const TextStyle(fontSize: 12),
                 ),
-                if (blocker != null && dealsBlocker(world, rival) == null)
+                if (blocker != null && dealsBlocker(world, rival) == null && !inCartel(world, rival))
                   Text(blocker,
                       style: const TextStyle(fontSize: 12, color: Manga.danger, fontWeight: FontWeight.w700)),
               ],

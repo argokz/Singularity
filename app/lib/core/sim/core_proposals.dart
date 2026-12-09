@@ -331,9 +331,9 @@ _Texts _texts(WorldState w, CoreProposalKind k, CoreProposal p) {
         why:
             tr('Поэтому я думаю, что рейс нужен, даже если он убыточный: без него вечером людям не добраться домой.', 'That\'s why I think the bus is needed, even if it loses money: without it, people can\'t get home in the evening.'),
         confirmed:
-            tr('$m приносит ведомость: водители неделю считали вечерние посадки. На остановке «$stop» каждый вечер садятся $riders человек. Данные ядра верны.', '$m brings the log sheet: the drivers counted evening boardings for a week. At the "$stop" stop, $riders people get on every evening. The core\'s data is right.'),
+            tr('$m приносит ведомость: водители свели записи последних вечеров. На остановке «$stop» каждый вечер садятся $riders человек. Данные ядра верны.', '$m brings the log sheet: the drivers pulled together the records from the last few evenings. At the "$stop" stop, $riders people get on every evening. The core\'s data is right.'),
         refuted:
-            tr('$m приносит ведомость: водители неделю считали вечерние посадки. На остановке «$stop» теперь садятся двое-трое — рядом пустили новую линию. Данные ядра устарели.', '$m brings the log sheet: the drivers counted evening boardings for a week. At the "$stop" stop, only two or three get on now: a new line opened nearby. The core\'s data is out of date.'),
+            tr('$m приносит ведомость: водители свели записи последних вечеров. На остановке «$stop» теперь садятся двое-трое — рядом пустили новую линию. Данные ядра устарели.', '$m brings the log sheet: the drivers pulled together the records from the last few evenings. At the "$stop" stop, only two or three get on now: a new line opened nearby. The core\'s data is out of date.'),
         keepAfterCheck: tr('Оставить рейс, как просит ядро', 'Keep the bus, as the core asks'),
         dropAfterCheck: tr('Закрыть рейс: ведомость его не подтвердила', 'Close the bus: the log sheet didn\'t back it up'),
         acceptedMemory:
