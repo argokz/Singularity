@@ -22,8 +22,12 @@ class DataSortScreen extends StatefulWidget {
 
 class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<DataSortScreen> {
   static const _seconds = 25;
+  late final bool _tricky = (GameScope.read(context).world?.era.index ?? 0) >= trickySortEra.index;
   late final List<DataCard> _deck =
-      dealDataCards(Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff), 24);
+      dealDataCards(Rng(DateTime.now().microsecondsSinceEpoch & 0x7fffffff), 24, tricky: _tricky);
+
+  /// Первая ошибка раунда — коротко разобрать её в итоге.
+  DataCard? _firstMistake;
   int _index = 0;
   int _correct = 0;
   int _wrong = 0;
@@ -105,6 +109,7 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
     final card = _deck[_index];
     final right = card.useful == keep;
     GameScope.read(context).audio.play(right ? GameCue.hit : GameCue.miss);
+    if (!right) _firstMistake ??= card;
     setState(() {
       right ? _correct++ : _wrong++;
       _flash = right ? '✔' : '✘';
@@ -160,13 +165,18 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
                           : _wrong <= 2
                               ? tr('ЧИСТО!', 'CLEAN!')
                               : tr('ГРЯЗНО…', 'DIRTY…'),
-                      subtitle: tr('Верно: $_correct · ошибок: $_wrong', 'Correct: $_correct · mistakes: $_wrong'),
+                      subtitle: tr('Верно: $_correct · ошибок: $_wrong', 'Correct: $_correct · mistakes: $_wrong') +
+                          switch (_firstMistake) {
+                            final c? => tr('\n\nПервая ошибка: «${c.text}» — ${c.mistake}.',
+                                '\n\nFirst mistake: "${c.text}": ${c.mistake}.'),
+                            null => '',
+                          },
                       effects: _result!,
                       good: _wrong <= 2 && _correct + _wrong >= 6,
                     ),
                   )
                 : !_started
-                    ? _Rules(onStart: _start)
+                    ? _Rules(onStart: _start, tricky: _tricky)
                     : withPauseOverlay(Column(children: [
                     HitMissBar(hits: _correct, misses: _wrong, secondsLeft: _left / 10),
                     const SizedBox(height: 8),
@@ -246,7 +256,8 @@ class _DataSortScreenState extends State<DataSortScreen> with PauseInBackground<
 
 class _Rules extends StatelessWidget {
   final VoidCallback onStart;
-  const _Rules({required this.onStart});
+  final bool tricky;
+  const _Rules({required this.onStart, this.tricky = false});
 
   @override
   Widget build(BuildContext context) => FillScroll(children: [
@@ -258,6 +269,16 @@ class _Rules extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(color: Manga.paper, fontSize: 16, height: 1.4),
         ),
+        if (tricky) ...[
+          const SizedBox(height: 14),
+          Text(
+            tr('Теперь в колоде есть похожие карточки. Смотрите на источник, дату и метод.',
+                'Now the deck has look-alike cards. Check the source, the date and the method.'),
+            key: const Key('sort-tricky-hint'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Manga.acid, fontSize: 15, height: 1.4),
+          ),
+        ],
         const Spacer(),
         MangaButton(tr('СТАРТ', 'START'), expand: true, fontSize: 22, onPressed: onStart),
       ]);

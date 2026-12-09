@@ -338,7 +338,17 @@ class HackPuzzle {
 class DataCard {
   final String text;
   final bool useful;
-  const DataCard(this.text, this.useful);
+
+  /// Почему так, коротко — для разбора первой ошибки ('' — общая фраза).
+  final String why;
+  const DataCard(this.text, this.useful, [this.why = '']);
+
+  /// Объяснение ошибки на этой карточке.
+  String get mistake => why.isNotEmpty
+      ? why
+      : useful
+          ? tr('это полезные данные — их стоило оставить', 'this is useful data: it should have been kept')
+          : tr('это мусор — его стоило выбросить', 'this is junk: it should have been thrown out');
 }
 
 List<DataCard> get dataCards => <DataCard>[
@@ -347,7 +357,7 @@ List<DataCard> get dataCards => <DataCard>[
   DataCard(tr('Карта метро с расписанием', 'Subway map with timetable'), true),
   DataCard(tr('Словарь испанского языка', 'Spanish dictionary'), true),
   DataCard(tr('Статья: как растут кристаллы', 'Article: how crystals grow'), true),
-  DataCard(tr('Прогноз погоды за 10 лет', '10 years of weather forecasts'), true),
+  DataCard(tr('Архив погоды за 10 лет', '10 years of weather records'), true),
   DataCard(tr('Инструкция к стиральной машине', 'Washing machine manual'), true),
   DataCard(tr('Энциклопедия динозавров', 'Dinosaur encyclopedia'), true),
   DataCard(tr('Ноты «К Элизе»', 'Sheet music: "Für Elise"'), true),
@@ -370,17 +380,56 @@ List<DataCard> get dataCards => <DataCard>[
   DataCard(tr('Фейк: динозавры живут в метро', 'Fake: dinosaurs live in the subway'), false),
 ];
 
+/// Второй уровень для старших эпох: пары похожих карточек, где решают
+/// источник, дата и метод, а не слово «Спам» в начале.
+List<DataCard> get trickyDataCards => <DataCard>[
+  DataCard(tr('Метеостанция: измерения с датами, 1990–2025', 'Weather station: dated measurements, 1990–2025'), true,
+      tr('измерения с датами и местом можно проверить', 'dated measurements from a known place can be checked')),
+  DataCard(tr('Прогноз погоды на 10 лет вперёд, источник не указан', '10-year weather forecast, no source given'), false,
+      tr('прогноз без источника нечем проверить', 'a forecast with no source cannot be checked')),
+  DataCard(tr('Опрос 2 000 жителей: вопросы и метод приложены', 'Survey of 2,000 residents: questions and method attached'), true,
+      tr('видно, кого и как спрашивали', 'you can see who was asked and how')),
+  DataCard(tr('Пост «все знают, что…» без автора', 'Post "everyone knows that…" with no author'), false,
+      tr('«все знают» — не данные: ни автора, ни способа проверить', '"everyone knows" is not data: no author, no way to check')),
+  DataCard(tr('Расписание автобусов с сайта перевозчика, обновлено вчера', 'Bus timetable from the operator\'s site, updated yesterday'), true,
+      tr('свежее и из первоисточника', 'fresh and straight from the source')),
+  DataCard(tr('Расписание автобусов 2009 года', 'Bus timetable from 2009'), false,
+      tr('устаревшее расписание научит ядро ошибаться', 'an outdated timetable teaches the core to be wrong')),
+  DataCard(tr('Статья учёных с таблицей измерений', 'Research paper with a table of measurements'), true,
+      tr('цифры можно пересчитать по таблице', 'the numbers can be rechecked from the table')),
+  DataCard(tr('Пересказ той же статьи: «эффект 99%!»', 'A retelling of the same paper: "99% effect!"'), false,
+      tr('в оригинале такой цифры нет — пересказ её выдумал', 'the original has no such number: the retelling made it up')),
+  DataCard(tr('Отзывы покупателей с датами покупок', 'Customer reviews with purchase dates'), true,
+      tr('разные люди, разные даты — похоже на правду', 'different people, different dates: looks genuine')),
+  DataCard(tr('500 одинаковых отзывов «Супер!» за одну минуту', '500 identical "Super!" reviews in one minute'), false,
+      tr('одинаковые отзывы за минуту пишут боты', 'identical reviews in one minute are written by bots')),
+  DataCard(tr('Перевод инструкции, сверенный с оригиналом', 'Translated manual, checked against the original'), true,
+      tr('перевод проверен человеком', 'the translation was checked by a person')),
+  DataCard(tr('Автоперевод без проверки: «нажмите курицу для старта»', 'Unchecked auto-translation: "press the chicken to start"'), false,
+      tr('непроверенный перевод путает слова', 'an unchecked translation mixes up words')),
+];
+
 /// Колода на раунд: перемешанная, примерно поровну полезного и мусора.
-List<DataCard> dealDataCards(Rng rng, int count) {
+/// [tricky] — старшие эпохи: почти половина карточек из похожих пар.
+List<DataCard> dealDataCards(Rng rng, int count, {bool tricky = false}) {
   final good = rng.shuffled(dataCards.where((c) => c.useful).toList());
   final bad = rng.shuffled(dataCards.where((c) => !c.useful).toList());
+  final hard = rng.shuffled(trickyDataCards);
   final deck = <DataCard>[];
+  var h = 0;
   for (var i = 0; i < count; i++) {
+    if (tricky && h < hard.length && rng.chance(0.45)) {
+      deck.add(hard[h++]);
+      continue;
+    }
     final pool = rng.chance(0.5) ? good : bad;
     deck.add(pool[i % pool.length]);
   }
   return rng.shuffled(deck);
 }
+
+/// С какой эпохи в «Сортировке» появляются похожие пары.
+const trickySortEra = Era.corporation;
 
 // ---------------------------------------------------------------------------
 // «Тест Тьюринга»: запасные вопросы, если рассказчик недоступен

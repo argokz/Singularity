@@ -818,6 +818,11 @@ Map<String, String> get _worldWords => {
 /// переносом строки («☯ доброта +4», а не «+4» на отдельной строке).
 const _nb = '\u00A0';
 
+/// Невидимая связка: знак «+» не отрывается от цифр при вынужденном переносе.
+const _wj = '\u2060';
+final _spaceBeforeSign = RegExp('[ \u00A0]([+−])(?=[0-9!])');
+final _signThenDigit = RegExp('([+−])(?=[0-9!])');
+
 /// Значок не отрывается от слова после него: «🛡️ маскировка» не уходит
 /// на две строки («🛡️» в конце одной, «маскировка» — в начале другой).
 String keepIconsWithWords(String text) => text.replaceAllMapped(
@@ -833,8 +838,17 @@ final _iconThenSpace = RegExp(
 
 String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact, Era? era}) {
   final parts = <String>[];
-  // между эффектами перенос возможен, внутри одного — нет
-  void add(String token) => parts.add(token.replaceAll(' ', _nb));
+  // между эффектами перенос возможен, внутри короткого эффекта — нет.
+  // Длинный («🤝 доверие к ИИ +4») при крупном шрифте может не влезть
+  // в строку целиком: тогда переносится между словами, а значок остаётся
+  // со словом, число — с предыдущим словом, знак — с цифрами.
+  void add(String token, {bool long = false}) {
+    final glued = long
+        ? keepIconsWithWords(token).replaceAllMapped(_spaceBeforeSign, (m) => '$_nb${m[1]}')
+        : token.replaceAll(' ', _nb);
+    parts.add(glued.replaceAllMapped(_signThenDigit, (m) => '${m[1]}$_wj'));
+  }
+
   e.forEach((k, v) {
     if (v.abs() < 0.5 || !resourceIcons.containsKey(k)) return;
     final sign = v > 0 ? '+' : '−';
@@ -855,7 +869,11 @@ String describeEffects(Effects e, {NumberVisibility vis = NumberVisibility.exact
       return;
     }
     final word = _worldWords[k];
-    add(word == null ? '${resourceIcons[k]} $sign$mag' : '${resourceIcons[k]} $word $sign$mag');
+    if (word == null) {
+      add('${resourceIcons[k]} $sign$mag');
+    } else {
+      add('${resourceIcons[k]} $word $sign$mag', long: word.contains(' '));
+    }
   });
   return parts.join('   ');
 }

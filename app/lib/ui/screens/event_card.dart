@@ -703,55 +703,56 @@ class _ScrollCueState extends State<_ScrollCue> {
           WidgetsBinding.instance.addPostFrameCallback((_) => _check());
           return false;
         },
-        child: Stack(
+        // подсказка — своей полосой под списком, а не поверх него: при
+        // крупном шрифте затемнение ложилось на кнопку «Выбрать этот ответ»
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false),
-              child: RawScrollbar(
-                controller: _scroll,
-                thumbVisibility: true,
-                thumbColor: Manga.acid.withValues(alpha: 0.8),
-                thickness: 5,
-                child: widget.builder(_scroll),
+            Flexible(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(scrollbars: false),
+                child: RawScrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  thumbColor: Manga.acid.withValues(alpha: 0.8),
+                  thickness: 5,
+                  child: widget.builder(_scroll),
+                ),
               ),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: AnimatedOpacity(
-                    key: const Key('scroll-cue'),
-                    opacity: _more ? 1 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: Container(
-                      height: 64,
-                      alignment: Alignment.bottomCenter,
-                      padding: const EdgeInsets.only(bottom: 6),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Manga.ink.withValues(alpha: 0), Manga.ink],
+            IgnorePointer(
+              child: ExcludeSemantics(
+                child: AnimatedOpacity(
+                  key: const Key('scroll-cue'),
+                  opacity: _more ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    height: 28,
+                    width: double.infinity,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: Manga.acid, width: 1.5)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.keyboard_double_arrow_down,
+                          color: Manga.acid,
+                          size: 18,
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.keyboard_double_arrow_down,
-                            color: Manga.acid,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
                             tr('Ещё ниже', 'More below'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
                             style: Manga.title(13, color: Manga.acid),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

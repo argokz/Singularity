@@ -236,6 +236,13 @@ void main() {
         // «ПОЛУЧАЕТЕ» уже в цене ответа — второй строки «Получаете:» нет
         expect(_in(sheet, find.textContaining('ПОЛУЧАЕТЕ', findRichText: true)), findsWidgets);
         expect(_in(sheet, find.textContaining('Получаете:')), findsNothing);
+        // раскрытый ответ докручен к кнопке, и «Ещё ниже» её не закрывает
+        final confirm = find.byKey(const Key('answer-confirm'));
+        expect(confirm.hitTestable(), findsOneWidget);
+        expect(
+          t.getRect(confirm).overlaps(t.getRect(_in(sheet, find.byKey(const Key('scroll-cue'))))),
+          isFalse,
+        );
         for (final c in e.choices) {
           await t.scrollUntilVisible(
             find.text(c.label),

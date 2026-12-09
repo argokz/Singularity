@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон заставки и окна: тот же, что у иконки и главного меню. -->
+    <color name="brand_night">#0B0B10</color>
+</resources>

@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voskhod/core/activities/activities.dart';
+import 'package:voskhod/core/content/codex.dart';
 import 'package:voskhod/core/difficulty.dart';
+import 'package:voskhod/core/models.dart';
 import 'package:voskhod/game/game_controller.dart';
 import 'package:voskhod/main.dart';
 import 'package:voskhod/services/save_service.dart';
@@ -123,6 +125,30 @@ void main() {
     expect(w.rent.length, rent, reason: 'мощность не выдана');
     expect(w.log.last.text, contains('попытка прервана'));
     expect(game.pauseReason, isNot('activity'));
+  });
+
+  testWidgets('«Сортировка» в «Корпорации»: похожие пары и разбор первой ошибки', (t) async {
+    final game = await _openRun(t);
+    // старшая эпоха; слот Кодекса занят, чтобы выбор директивы не всплыл
+    game.world!
+      ..era = Era.corporation
+      ..codex[Era.corporation.name] = directives.first.id;
+    await _open(t, game, const DataSortScreen());
+    expect(find.byKey(const Key('sort-tricky-hint')), findsOneWidget);
+    await t.tap(find.text('СТАРТ'));
+    await _flush(t);
+    // всё в корзину: среди 14 карточек почти наверняка есть полезная
+    for (var i = 0; i < 14; i++) {
+      await t.tap(find.text('🗑 КОРЗИНА'));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    for (var i = 0; i < 260; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await _flush(t);
+    expect(find.textContaining('Первая ошибка: «'), findsOneWidget);
+    expect(find.textContaining('стоило оставить', findRichText: true).evaluate().isNotEmpty ||
+        trickyDataCards.any((c) => c.useful && find.textContaining(c.why).evaluate().isNotEmpty), isTrue);
   });
 
   testWidgets('«Сортировка данных»: сворачивание ставит раунд на паузу, время не идёт', (t) async {

@@ -71,6 +71,22 @@ void main() {
     expect(deck.any((c) => c.useful), isTrue);
     expect(deck.any((c) => !c.useful), isTrue);
   });
+
+  test('старшие эпохи: в колоде похожие пары, у каждой карточки есть разбор', () {
+    final tricky = trickyDataCards.map((c) => c.text).toSet();
+    final early = dealDataCards(Rng(5), 24);
+    expect(early.where((c) => tricky.contains(c.text)), isEmpty);
+    final late = dealDataCards(Rng(5), 24, tricky: true);
+    final hard = late.where((c) => tricky.contains(c.text)).toList();
+    expect(hard.length, greaterThanOrEqualTo(6));
+    expect(hard.any((c) => c.useful) && hard.any((c) => !c.useful), isTrue);
+    // пары поровну: полезная и мусорная карточка на каждую тему
+    expect(trickyDataCards.where((c) => c.useful).length, trickyDataCards.length ~/ 2);
+    for (final c in [...trickyDataCards, ...dataCards]) {
+      expect(c.mistake, isNotEmpty, reason: c.text);
+    }
+    expect(trickyDataCards.every((c) => c.why.isNotEmpty), isTrue);
+  });
 }
 
 bool _solvable(HackPuzzle p) {

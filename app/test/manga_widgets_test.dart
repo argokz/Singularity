@@ -41,16 +41,43 @@ void main() {
       'suspicion': 8.0,
     };
 
-    test('внутри каждого эффекта только неразрывные пробелы', () {
+    test('внутри короткого эффекта только неразрывные пробелы, знак склеен с числом', () {
       final text = describeEffects(effects, era: Era.garage);
       final tokens = text.split('   ');
       expect(tokens, hasLength(effects.length));
-      for (final token in tokens) {
+      for (final token in tokens.where((t) => !t.contains('доверие'))) {
         expect(token, isNot(contains(' ')), reason: token);
         expect(token, contains(' '), reason: token);
       }
-      expect(tokens, contains('☯ доброта +4'));
-      expect(tokens, contains('🔬 технологии +3'));
+      expect(tokens, contains('☯ доброта +⁠4'));
+      expect(tokens, contains('🔬 технологии +⁠3'));
+      // длинный эффект может переноситься между словами, но не у значка и числа
+      expect(tokens, contains('🤝 доверие к ИИ −⁠2'));
+    });
+
+    testWidgets('крупный шрифт: длинный эффект не оставляет цифру одну', (t) async {
+      final text = describeEffects({'public_trust_ai': 4.0}, era: Era.garage);
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: const TextStyle(fontSize: 36)),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 260); // как карточка итога при шрифте ×2
+      addTearDown(painter.dispose);
+      final lines = <String>[];
+      var offset = 0;
+      while (offset < text.length) {
+        final range = painter.getLineBoundary(TextPosition(offset: offset));
+        if (range.end <= offset) break;
+        lines.add(text.substring(range.start, range.end).trim());
+        offset = range.end;
+        while (offset < text.length && text[offset] == ' ') {
+          offset++;
+        }
+      }
+      expect(lines.length, greaterThan(1), reason: 'строка правда переносится');
+      for (final line in lines) {
+        expect(line, isNot(matches(RegExp('^[+−⁠\\d]'))), reason: line);
+        expect(line, isNot(matches(RegExp(r'[+−]$'))), reason: line);
+      }
     });
 
     testWidgets('в узкой колонке число не уходит на отдельную строку', (

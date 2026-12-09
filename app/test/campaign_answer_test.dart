@@ -373,7 +373,7 @@ void main() {
         final bottom = t.getBottomLeft(answer).dy;
         expect(bottom, greaterThan(800 - 120), reason: 'внизу экрана');
         // задание и кат-сцена остаются доступны до ответа
-        expect(find.text('СОБРАТЬ НОЧНОЙ МАРШРУТ'), findsOneWidget);
+        expect(find.text('СОБРАТЬ НОЧНОЙ МАРШРУТ', skipOffstage: false), findsOneWidget);
         // варианты — только в шторке
         final first = w.pending.single.event.choices.first.label;
         expect(find.text(first), findsNothing);
@@ -404,12 +404,17 @@ void main() {
         // нажатие на вариант ещё не решение
         final before = GameScope.read(t.element(find.byType(EventCardScreen)));
         expect(before.world!.pending, hasLength(1));
-        // другой вариант раскрывается вместо первого
+        // другой вариант раскрывается вместо первого (под раскрытым —
+        // докрутить: подсказка «Ещё ниже» занимает свою полосу)
+        await t.ensureVisible(find.text(choices[1].label));
+        await _settle(t);
         await t.tap(find.text(choices[1].label));
         await _settle(t);
         expect(find.byKey(const Key('answer-short-0')), findsOneWidget);
         expect(find.byKey(const Key('answer-short-1')), findsNothing);
         expect(find.textContaining('ОТДАЁТЕ'), findsOneWidget);
+        await t.ensureVisible(find.text(first));
+        await _settle(t);
         await t.tap(find.text(first));
         await _settle(t);
 
