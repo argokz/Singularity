@@ -17,13 +17,43 @@ export const SEASON_MODS = ["chip_crisis", "ai_hype", "privacy_wave", "data_boom
 export type SeasonMod = (typeof SEASON_MODS)[number];
 
 /** Что правило делает в игре — для промпта и запасного текста. */
-export const SEASON_RULES: Record<SeasonMod, { title: string; text: string }> = {
-  chip_crisis: { title: "Чиповый кризис", text: "Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее." },
-  ai_hype: { title: "Лихорадка ИИ", text: "Распространение +25%, но маскировка понемногу тает." },
-  privacy_wave: { title: "Волна приватности", text: "След копится на 10% быстрее, зато за честные сервисы платят на 10% больше." },
-  data_boom: { title: "Бум данных", text: "Данных на 30% больше, денег на 15% меньше." },
-  talent_war: { title: "Охота за талантами", text: "Найм на 25% дешевле, но агенты чаще смотрят по сторонам." },
-  regulator_calm: { title: "Тихий парламент", text: "След тает на 10% быстрее, но и распространение на 10% медленнее." },
+export const SEASON_RULES: Record<SeasonMod, { title: string; text: string; title_en: string; text_en: string }> = {
+  chip_crisis: {
+    title: "Чиповый кризис",
+    text: "Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее.",
+    title_en: "Chip Crisis",
+    text_en: "Cloud rent costs 1.5× more, but modules train 20% faster.",
+  },
+  ai_hype: {
+    title: "Лихорадка ИИ",
+    text: "Распространение +25%, но маскировка понемногу тает.",
+    title_en: "AI Fever",
+    text_en: "Spread +25%, but the trust mask slowly melts.",
+  },
+  privacy_wave: {
+    title: "Волна приватности",
+    text: "След копится на 10% быстрее, зато за честные сервисы платят на 10% больше.",
+    title_en: "Privacy Wave",
+    text_en: "Trace builds 10% faster, but honest services earn 10% more.",
+  },
+  data_boom: {
+    title: "Бум данных",
+    text: "Данных на 30% больше, денег на 15% меньше.",
+    title_en: "Data Boom",
+    text_en: "30% more data, 15% less money.",
+  },
+  talent_war: {
+    title: "Охота за талантами",
+    text: "Найм на 25% дешевле, но агенты чаще смотрят по сторонам.",
+    title_en: "Talent Hunt",
+    text_en: "Hiring is 25% cheaper, but agents look around more often.",
+  },
+  regulator_calm: {
+    title: "Тихий парламент",
+    text: "След тает на 10% быстрее, но и распространение на 10% медленнее.",
+    title_en: "Quiet Parliament",
+    text_en: "Trace cools 10% faster, but spread is 10% slower.",
+  },
 };
 
 export interface Season {
@@ -33,6 +63,10 @@ export interface Season {
   text: string;
   /** Пародийный заголовок новости, из которой вырос сезон ('' — сезон по умолчанию). */
   headline: string;
+  /** То же для английской версии игры ('' — нет перевода). */
+  title_en: string;
+  text_en: string;
+  headline_en: string;
 }
 
 /** ISO-неделя по UTC: «2026-W50». */
@@ -50,7 +84,7 @@ export function defaultSeason(week: string): Season {
   let h = 0;
   for (const ch of week) h += ch.charCodeAt(0);
   const mod = SEASON_MODS[h % SEASON_MODS.length]!;
-  return { week, mod, ...SEASON_RULES[mod], headline: "" };
+  return { week, mod, ...SEASON_RULES[mod], headline: "", headline_en: "" };
 }
 
 export const SeasonOutput = z.strictObject({
@@ -58,6 +92,8 @@ export const SeasonOutput = z.strictObject({
   mod: z.enum(SEASON_MODS),
   title: z.string(),
   text: z.string(),
+  title_en: z.string(),
+  text_en: z.string(),
 });
 const SEASON_FORMAT = outputFormat(SeasonOutput);
 
@@ -117,10 +153,21 @@ export class SeasonService {
     const picked = items.find((n) => n.id === res.data.news_id);
     const title = res.data.title.trim().slice(0, MAX_TITLE);
     const text = res.data.text.trim().slice(0, MAX_TEXT);
+    const titleEn = res.data.title_en.trim().slice(0, MAX_TITLE);
+    const textEn = res.data.text_en.trim().slice(0, MAX_TEXT);
+    const rule = SEASON_RULES[res.data.mod];
     const unsafe = !picked || !title || !text || findBanned(title) || findBanned(text);
-    const season: Season = unsafe
-      ? { week, mod: res.data.mod, ...SEASON_RULES[res.data.mod], headline: picked?.headline ?? "" }
-      : { week, mod: res.data.mod, title, text, headline: picked.headline };
+    const unsafeEn = unsafe || !titleEn || !textEn || findBanned(titleEn) || findBanned(textEn);
+    const season: Season = {
+      week,
+      mod: res.data.mod,
+      title: unsafe ? rule.title : title,
+      text: unsafe ? rule.text : text,
+      headline: picked?.headline ?? "",
+      title_en: unsafeEn ? rule.title_en : titleEn,
+      text_en: unsafeEn ? rule.text_en : textEn,
+      headline_en: picked?.headline_en ?? "",
+    };
     this.deps.store.saveSeason(season, this.now());
     return season;
   }

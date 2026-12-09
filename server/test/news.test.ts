@@ -10,6 +10,7 @@ const NOW = new Date("2026-12-03T12:00:00Z");
 const fx = { public_trust_ai: 0, regulation: 0, market: 0, tech_level: 0, hype: 0 };
 const item = (headline: string, extra: Record<string, unknown> = {}) => ({
   headline,
+  headline_en: `EN: ${headline.length}`,
   source: "нейтральный пересказ",
   date: "2026-12-02",
   category: "tech" as const,

@@ -64,7 +64,7 @@ describe("схемы ответов Claude", () => {
   });
 
   it("новости: категории только из списка", () => {
-    const item = { headline: "h", source: "s", date: "2026-12-01", category: "ai", effects: { public_trust_ai: 1, regulation: 0, market: 0, tech_level: 2, hype: 3 } };
+    const item = { headline: "h", headline_en: "h", source: "s", date: "2026-12-01", category: "ai", effects: { public_trust_ai: 1, regulation: 0, market: 0, tech_level: 2, hype: 3 } };
     expect(NewsOutput.safeParse({ items: [item] }).success).toBe(true);
     expect(NewsOutput.safeParse({ items: [{ ...item, category: "war" }] }).success).toBe(false);
   });

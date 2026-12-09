@@ -166,9 +166,13 @@ class NewsItem {
   Map<String, dynamic> toJson() =>
       {'id': id, 'headline': headline, 'date': date, 'category': category, 'effects': effects};
 
+  // от сервера приходит и английский заголовок; в сохранении — уже выбранный
   factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
         id: j['id'] as String? ?? '',
-        headline: j['headline'] as String? ?? '',
+        headline: switch (j['headline_en']) {
+          final String en when L.en && en.trim().isNotEmpty => en,
+          _ => j['headline'] as String? ?? '',
+        },
         date: j['date'] as String? ?? '',
         category: j['category'] as String? ?? '',
         effects: ((j['effects'] as Map?) ?? {}).map(

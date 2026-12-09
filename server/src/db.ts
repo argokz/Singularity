@@ -6,11 +6,13 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { SEASON_MODS, type Season, type SeasonMod } from "./season.js";
+import { SEASON_MODS, SEASON_RULES, type Season, type SeasonMod } from "./season.js";
 
 export interface StoredNews {
   id: string;
   headline: string;
+  /** Английский заголовок ('' — нет перевода, старые выпуски). */
+  headline_en?: string;
   date: string;
   category: string;
   effects: Record<string, number>;
@@ -108,6 +110,11 @@ export class NewsStore {
         created_at TEXT NOT NULL
       );
     `);
+    // колонки английской версии для баз, созданных раньше
+    this.addColumn("news_items", "headline_en");
+    this.addColumn("seasons", "title_en");
+    this.addColumn("seasons", "text_en");
+    this.addColumn("seasons", "headline_en");
   }
 
   // --- Облачное сохранение ---------------------------------------------------
@@ -212,17 +219,24 @@ export class NewsStore {
   }
 
   /** Сохраняет новую ленту целиком; старые выпуски сверх KEEP_BATCHES удаляются. */
+  private addColumn(table: string, column: string): void {
+    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+    }
+  }
+
   saveBatch(items: (StoredNews & { source: string })[], model: string, fetchedAt = new Date()): number {
     const insertBatch = this.db.prepare("INSERT INTO news_batches (fetched_at, model) VALUES (?, ?)");
     const insertItem = this.db.prepare(
-      "INSERT OR IGNORE INTO news_items (batch_id, id, position, headline, source, date, category, effects) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO news_items (batch_id, id, position, headline, headline_en, source, date, category, effects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     this.db.exec("BEGIN");
     try {
       const { lastInsertRowid } = insertBatch.run(fetchedAt.toISOString(), model);
       const batchId = Number(lastInsertRowid);
       items.forEach((n, i) =>
-        insertItem.run(batchId, n.id, i, n.headline, n.source, n.date, n.category, JSON.stringify(n.effects)),
+        insertItem.run(batchId, n.id, i, n.headline, n.headline_en ?? "", n.source, n.date, n.category, JSON.stringify(n.effects)),
       );
       this.db
         .prepare("DELETE FROM news_items WHERE batch_id NOT IN (SELECT id FROM news_batches ORDER BY id DESC LIMIT ?)")
@@ -243,13 +257,14 @@ export class NewsStore {
       | undefined;
     if (!batch) return { updated_at: null, items: [] };
     const rows = this.db
-      .prepare("SELECT id, headline, date, category, effects FROM news_items WHERE batch_id = ? ORDER BY position")
-      .all(batch.id) as { id: string; headline: string; date: string; category: string; effects: string }[];
+      .prepare("SELECT id, headline, headline_en, date, category, effects FROM news_items WHERE batch_id = ? ORDER BY position")
+      .all(batch.id) as { id: string; headline: string; headline_en: string; date: string; category: string; effects: string }[];
     return {
       updated_at: batch.fetched_at,
       items: rows.map((r) => ({
         id: r.id,
         headline: r.headline,
+        headline_en: r.headline_en,
         date: r.date,
         category: r.category,
         effects: JSON.parse(r.effects) as Record<string, number>,
@@ -325,17 +340,28 @@ export class NewsStore {
 
   /** Сезон недели (см. season.ts) или null, если его ещё не собирали. */
   season(week: string): Season | null {
-    const row = this.db.prepare("SELECT week, mod, title, text, headline FROM seasons WHERE week = ?").get(week) as
-      | { week: string; mod: string; title: string; text: string; headline: string }
+    const row = this.db
+      .prepare("SELECT week, mod, title, text, headline, title_en, text_en, headline_en FROM seasons WHERE week = ?")
+      .get(week) as
+      | { week: string; mod: string; title: string; text: string; headline: string; title_en: string; text_en: string; headline_en: string }
       | undefined;
     if (!row || !(SEASON_MODS as readonly string[]).includes(row.mod)) return null;
-    return { ...row, mod: row.mod as SeasonMod };
+    const rule = SEASON_RULES[row.mod as SeasonMod];
+    // сезон из старой базы без перевода — английский текст правила
+    return {
+      ...row,
+      mod: row.mod as SeasonMod,
+      title_en: row.title_en || rule.title_en,
+      text_en: row.text_en || rule.text_en,
+    };
   }
 
   saveSeason(s: Season, now = new Date()): void {
     this.db
-      .prepare("INSERT OR REPLACE INTO seasons (week, mod, title, text, headline, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(s.week, s.mod, s.title, s.text, s.headline, now.toISOString());
+      .prepare(
+        "INSERT OR REPLACE INTO seasons (week, mod, title, text, headline, title_en, text_en, headline_en, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(s.week, s.mod, s.title, s.text, s.headline, s.title_en, s.text_en, s.headline_en, now.toISOString());
   }
 
   close(): void {

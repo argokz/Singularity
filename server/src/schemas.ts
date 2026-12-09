@@ -461,6 +461,7 @@ export const NewsOutput = z.strictObject({
   items: z.array(
     z.strictObject({
       headline: z.string(),
+      headline_en: z.string(),
       source: z.string(),
       source_url: z.string().max(500).nullable().default(null),
       date: z.string(),

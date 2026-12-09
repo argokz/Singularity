@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voskhod/core/content/endings.dart';
+import 'package:voskhod/core/content/seasons.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/l10n.dart';
+import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/bot.dart';
 
 /// Бот играет партии на английском: в сохранении и концовке не должно
@@ -54,5 +56,24 @@ void main() {
           [for (final c in a['choices'] as List) (c as Map)['effects']]);
       expect(RegExp('[А-Яа-яЁё]').hasMatch(jsonEncode(b)), isFalse, reason: '${b['id']}');
     }
+  });
+
+  test('новости и сезон с сервера: английские поля в английской версии', () {
+    final raw = {'id': 'n1', 'headline': 'Гуголь научил чайник петь', 'headline_en': 'Googol taught a kettle to sing',
+        'date': '2026-12-02', 'effects': {'hype': 4}};
+    final season = {'week': '2026-W50', 'mod': 'data_boom', 'title': 'Бум', 'text': 'Текст',
+        'headline': 'Новость', 'title_en': 'Boom', 'text_en': 'Text', 'headline_en': 'News'};
+    expect(NewsItem.fromJson(raw).headline, 'Гуголь научил чайник петь');
+    expect(Season.fromJson(season)!.title, 'Бум');
+    L.lang = Lang.en;
+    expect(NewsItem.fromJson(raw).headline, 'Googol taught a kettle to sing');
+    // старый выпуск без перевода — русский заголовок лучше пустого
+    expect(NewsItem.fromJson({...raw, 'headline_en': ''}).headline, 'Гуголь научил чайник петь');
+    final s = Season.fromJson(season)!;
+    expect((s.title, s.text, s.headline), ('Boom', 'Text', 'News'));
+    // сервер без перевода — английское правило, без русского заголовка
+    final plain = Season.fromJson({'week': 'w', 'mod': 'data_boom', 'title': 'Бум', 'text': 'Текст', 'headline': 'Н'})!;
+    expect((plain.title, plain.headline), ('Data Boom', ''));
+    expect(Season.fromJson(s.toJson())!.title, 'Boom');
   });
 }

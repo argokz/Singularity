@@ -46,11 +46,18 @@ describe("неделя и сезон по умолчанию", () => {
 describe("SeasonService", () => {
   it("Claude выбирает новость и правило; сезон сохраняется на неделю", async () => {
     const fake = fakeClaude(() =>
-      json({ news_id: "n1", mod: "chip_crisis", title: "Неделя железного дефицита", text: "Видеокарты ушли с молотка — облака подорожали." }),
+      json({
+        news_id: "n1",
+        mod: "chip_crisis",
+        title: "Неделя железного дефицита",
+        text: "Видеокарты ушли с молотка — облака подорожали.",
+        title_en: "Iron Shortage Week",
+        text_en: "Graphics cards went under the hammer, and clouds got pricier.",
+      }),
     );
     const svc = new SeasonService({ claude: fake.claude, store: withNews(), now: () => NOW });
     const s = await svc.current();
-    expect(s).toMatchObject({ week: "2026-W50", mod: "chip_crisis", title: "Неделя железного дефицита" });
+    expect(s).toMatchObject({ week: "2026-W50", mod: "chip_crisis", title: "Неделя железного дефицита", title_en: "Iron Shortage Week" });
     expect(s.headline).toContain("Кремнёв");
     await svc.current();
     expect(fake.calls).toHaveLength(1);
@@ -83,7 +90,7 @@ describe("SeasonService", () => {
   });
 
   it("чужая новость или запретное слово — правило остаётся, текст свой", async () => {
-    const fake = fakeClaude(() => json({ news_id: "нет-такой", mod: "talent_war", title: "Охота", text: "Текст" }));
+    const fake = fakeClaude(() => json({ news_id: "нет-такой", mod: "talent_war", title: "Охота", text: "Текст", title_en: "Hunt", text_en: "Text" }));
     const s = await new SeasonService({ claude: fake.claude, store: withNews(), now: () => NOW }).current();
     expect(s.mod).toBe("talent_war");
     expect(s.title).toBe(SEASON_RULES.talent_war.title);
@@ -93,7 +100,14 @@ describe("SeasonService", () => {
 describe("GET /v1/season", () => {
   it("отдаёт сезон недели", async () => {
     const fake = fakeClaude(() =>
-      json({ news_id: "n2", mod: "talent_war", title: "Пиццевая лихорадка", text: "Стартапы платят пиццей — агенты задумались." }),
+      json({
+        news_id: "n2",
+        mod: "talent_war",
+        title: "Пиццевая лихорадка",
+        text: "Стартапы платят пиццей — агенты задумались.",
+        title_en: "Pizza Fever",
+        text_en: "Startups pay in pizza, and agents start wondering.",
+      }),
     );
     const app = buildApp({
       claude: fake.claude,
@@ -106,7 +120,7 @@ describe("GET /v1/season", () => {
     });
     const res = await app.inject({ method: "GET", url: "/v1/season", headers: DEVICE });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ fallback: false, mod: "talent_war", title: "Пиццевая лихорадка", week: "2026-W50" });
+    expect(res.json()).toMatchObject({ fallback: false, mod: "talent_war", title: "Пиццевая лихорадка", title_en: "Pizza Fever", week: "2026-W50" });
     await app.close();
   });
 });

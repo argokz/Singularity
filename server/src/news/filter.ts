@@ -94,6 +94,8 @@ export function realPersonName(text: string): string | null {
 export interface PreparedNews {
   id: string;
   headline: string;
+  /** Заголовок для английской версии ('' — не прошёл проверку или нет). */
+  headline_en: string;
   source: string;
   date: string;
   category: string;
@@ -182,8 +184,15 @@ export function prepareNews(items: readonly (Omit<NewsOutput["items"][number], "
       const v = clampEffect(item.effects[k]);
       if (v !== 0) effects[k] = v;
     }
-    kept.push({ id, headline, source, date: item.date, category: item.category, effects });
+    kept.push({ id, headline, headline_en: englishHeadline(item.headline_en), source, date: item.date, category: item.category, effects });
     if (kept.length >= MAX_ITEMS) break;
   }
   return { kept, dropped };
+}
+
+/** Английский заголовок с теми же проверками, что и русский; не прошёл — пусто. */
+function englishHeadline(raw: string | undefined): string {
+  const h = (raw ?? "").trim().slice(0, 160);
+  if (!h || forbiddenTopic(h) || findBanned(h) || realPersonName(h)) return "";
+  return h;
 }

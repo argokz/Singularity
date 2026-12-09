@@ -345,11 +345,11 @@ describe("GET /v1/news", () => {
   it("пустая лента и лента из SQLite", async () => {
     const { app, store } = makeApp(() => json({}));
     expect((await app.inject({ url: "/v1/news", headers: DEVICE })).json()).toEqual({ updated_at: null, items: [] });
-    store.saveBatch([{ id: "news-1", headline: "Гуголь научил чайник петь", source: "src", date: "2026-12-02", category: "ai", effects: { hype: 4 } }], "m", new Date("2026-12-03T00:00:00Z"));
+    store.saveBatch([{ id: "news-1", headline: "Гуголь научил чайник петь", headline_en: "Googol taught a kettle to sing", source: "src", date: "2026-12-02", category: "ai", effects: { hype: 4 } }], "m", new Date("2026-12-03T00:00:00Z"));
     const res = await app.inject({ url: "/v1/news", headers: DEVICE });
     expect(res.json()).toEqual({
       updated_at: "2026-12-03T00:00:00.000Z",
-      items: [{ id: "news-1", headline: "Гуголь научил чайник петь", date: "2026-12-02", category: "ai", effects: { hype: 4 } }],
+      items: [{ id: "news-1", headline: "Гуголь научил чайник петь", headline_en: "Googol taught a kettle to sing", date: "2026-12-02", category: "ai", effects: { hype: 4 } }],
     });
   });
 });
