@@ -1,3 +1,6 @@
+import '../../core/content/run_chapter.dart';
+import '../../core/l10n.dart';
+import 'run_chapter_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/daily.dart';
@@ -160,6 +163,33 @@ class FinaleScreen extends StatelessWidget {
                   ),
                   if (!game.loadingFinale) ...[
                     const SizedBox(height: 16),
+                    // живая глава манги о партии: ключевые моменты, пассажир 22:10, концовка
+                    MangaButton(
+                      tr('ГЛАВА МАНГИ О ПАРТИИ', 'YOUR RUN AS A MANGA CHAPTER'),
+                      key: const Key('run-chapter'),
+                      icon: Icons.auto_stories,
+                      expand: true,
+                      color: Manga.teal,
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => RunChapterScreen(
+                          title: tr('ГЛАВА: ${w.core.name}', 'CHAPTER: ${w.core.name}'),
+                          panels: buildRunChapter(
+                            w,
+                            turning: [
+                              for (final t in game.chronicle?.turningPoints ?? const <({int tick, String decision, String whyFatal})>[])
+                                (tick: t.tick, decision: t.decision),
+                            ],
+                            endingTitle: end?.title ?? game.ending?.title ?? '',
+                            endingLine: game.ending?.epilogue.firstOrNull ??
+                                end?.epilogue.firstOrNull ??
+                                game.chronicle?.epitaph ??
+                                '',
+                            endingArt: end?.artKey ?? '',
+                          ),
+                        ),
+                      )),
+                    ),
+                    const SizedBox(height: 12),
                     MangaPageButton(
                         data: () => mangaPageFromFinale(w,
                             chronicle: game.chronicle, ending: game.ending, runEnding: game.runEnding)),
