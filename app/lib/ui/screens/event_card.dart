@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/activities/city_pilots.dart';
@@ -469,7 +470,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
       ),
     );
 
-    return Scaffold(
+    final card = Scaffold(
       backgroundColor: Manga.ink,
       body: MangaImpactFrame(
         impact: _twist,
@@ -716,6 +717,24 @@ class _EventCardScreenState extends State<EventCardScreen> {
         ),
       ),
     );
+    // клавиатура (ПК, планшет): цифра — вариант, как касание его кнопки;
+    // у вопроса эпохи ответ — в шторке, там свои кнопки, цифр нет
+    return CallbackShortcuts(
+      bindings: {
+        // Esc — как крестик: решение ждёт в ленте
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+        if (!question)
+        for (var i = 0; i < e.choices.length && i < 9; i++)
+          SingleActivator(_digitKeys[i]): () {
+            if (!_busy) _choose(p, i);
+          },
+        if (!question && ownIdea && e.choices.length < 9)
+          SingleActivator(_digitKeys[e.choices.length]): () {
+            if (!_busy) _choose(p, aiOwnChoiceIndex(e));
+          },
+      },
+      child: Focus(autofocus: true, child: card),
+    );
   }
 }
 
@@ -847,6 +866,19 @@ class _Pointing extends StatelessWidget {
 
 /// «Почему?» у предложения ядра: по нажатию ядро показывает факты из своей
 /// памяти — с днём, буква в букву, как они записаны.
+/// Цифры 1–9 верхнего ряда: выбор варианта карточки с клавиатуры.
+const _digitKeys = [
+  LogicalKeyboardKey.digit1,
+  LogicalKeyboardKey.digit2,
+  LogicalKeyboardKey.digit3,
+  LogicalKeyboardKey.digit4,
+  LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
+  LogicalKeyboardKey.digit7,
+  LogicalKeyboardKey.digit8,
+  LogicalKeyboardKey.digit9,
+];
+
 class _CoreWhy extends StatefulWidget {
   final CoreWhy why;
   const _CoreWhy({required this.why});

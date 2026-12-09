@@ -7,6 +7,7 @@ import 'package:voskhod/core/content/tips.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
+import 'package:voskhod/game/game_controller.dart';
 import 'package:voskhod/main.dart';
 import 'package:voskhod/services/save_service.dart';
 import 'package:voskhod/ui/screens/run_screen.dart';
@@ -21,6 +22,13 @@ WorldState fresh() {
 }
 
 void main() {
+  // запасные события грузятся один раз вне виджет-теста: иначе второй
+  // запуск приложения в этом файле ждёт кэш ассета из первого
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    (await GameController.create(enableAudio: false)).dispose();
+  });
+
   group('подсказки первой главы', () {
     test('на старте сессии — про время; увиденная больше не приходит', () {
       final w = fresh();

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/content/tips.dart' show Tip;
@@ -145,6 +146,9 @@ class _RunScreenState extends State<RunScreen> {
       FeedTab(onOpenDecision: _open),
     ];
     final reducedMotion = light || MediaQuery.disableAnimationsOf(context);
+    // планшет и ПК: вкладки — колонкой слева, контент не во всю ширину
+    final wide = MediaQuery.sizeOf(context).width >= wideLayoutFrom;
+    void goTab(int i) => setState(() => _tab = i);
     // системная «Назад»: сначала на вкладку ядра, оттуда — в главное меню
     // (партия сохраняется и ждёт), а не сразу из игры на рабочий стол
     return PopScope(
@@ -157,7 +161,17 @@ class _RunScreenState extends State<RunScreen> {
           game.leaveToMenu();
         }
       },
-      child: Scaffold(
+      // клавиатура (ПК, планшет): пробел — пауза, 1–3 — скорость,
+      // ←/→ — вкладки, Enter — ждущее решение
+      child: CallbackShortcuts(
+        bindings: runShortcuts(
+          game: game,
+          onStep: (d) => setState(() => _tab = (_tab + d + tabs.length) % tabs.length),
+          onOpenPending: w.pending.isEmpty ? null : () => _open(w.pending.first.event.id),
+        ),
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
       // манга-удар: зачистка или Рубильник за 80% встряхивают экран
       body: ValueListenableBuilder(
         valueListenable: game.impact,
@@ -166,7 +180,11 @@ class _RunScreenState extends State<RunScreen> {
           reduced: reducedMotion,
           child: child!,
         ),
-        child: SafeArea(
+        child: _WithRail(
+          rail: wide
+              ? _SideRail(index: _tab, badge: w.pending.length, onTap: goTab)
+              : null,
+          child: SafeArea(
           top: false,
           bottom: false,
           child: Column(
@@ -244,26 +262,144 @@ class _RunScreenState extends State<RunScreen> {
               ),
               // вкладки живут в стеке: не теряют прокрутку и не пересоздают карту
               Expanded(
-                child: IndexedStack(
-                  index: _tab,
-                  children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      TickerMode(enabled: i == _tab, child: tabs[i]),
-                  ],
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? wideContentWidth : double.infinity),
+                    child: IndexedStack(
+                      index: _tab,
+                      children: [
+                        for (var i = 0; i < tabs.length; i++)
+                          TickerMode(enabled: i == _tab, child: tabs[i]),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ),
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : DenseText(
+              child: _BottomBar(
+                index: _tab,
+                badge: w.pending.length,
+                onTap: goTab,
+              ),
+            ),
+    ),
+        ),
+      ),
+    );
+  }
+}
+
+/// С какой ширины экрана партия раскладывается «по-планшетному».
+const wideLayoutFrom = 900.0;
+
+/// Ширина колонки вкладок на широком экране.
+const wideContentWidth = 820.0;
+
+/// Горячие клавиши экрана партии. Время слушается только в «Сессии».
+Map<ShortcutActivator, VoidCallback> runShortcuts({
+  required GameController game,
+  required ValueChanged<int> onStep,
+  VoidCallback? onOpenPending,
+}) {
+  final session = game.isSession;
+  return {
+    if (session) const SingleActivator(LogicalKeyboardKey.space): game.togglePause,
+    if (session) const SingleActivator(LogicalKeyboardKey.digit1): () => game.setSpeed(1),
+    if (session) const SingleActivator(LogicalKeyboardKey.digit2): () => game.setSpeed(2),
+    if (session) const SingleActivator(LogicalKeyboardKey.digit3): () => game.setSpeed(3),
+    // шаг от текущей вкладки в момент нажатия: два быстрых нажатия — два шага
+    const SingleActivator(LogicalKeyboardKey.arrowLeft): () => onStep(-1),
+    const SingleActivator(LogicalKeyboardKey.arrowRight): () => onStep(1),
+    const SingleActivator(LogicalKeyboardKey.enter): ?onOpenPending,
+  };
+}
+
+/// Широкий экран: колонка вкладок слева от партии; узкий — партия как есть.
+class _WithRail extends StatelessWidget {
+  final Widget? rail;
+  final Widget child;
+  const _WithRail({required this.rail, required this.child});
+
+  @override
+  Widget build(BuildContext context) => rail == null
+      ? child
+      : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [rail!, Expanded(child: child)]);
+}
+
+/// Вкладки колонкой (планшет, ПК): те же, что в нижней панели, с подсказкой клавиш.
+class _SideRail extends StatelessWidget {
+  final int index;
+  final int badge;
+  final ValueChanged<int> onTap;
+  const _SideRail({required this.index, required this.badge, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _BottomBar._items;
+    return Container(
+      key: const Key('side-rail'),
+      width: 128,
+      decoration: const BoxDecoration(
+        color: Manga.ink,
+        border: Border(right: BorderSide(color: Manga.pulse, width: 3)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: DenseText(
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Semantics(
+                  button: true,
+                  selected: index == i,
+                  label: i == 3 && badge > 0
+                      ? tr('${items[i].$2}, решений ждёт: $badge', '${items[i].$2}, decisions waiting: $badge')
+                      : items[i].$2,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onTap(i),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      color: index == i ? Manga.acid : Colors.transparent,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Badge(
+                            isLabelVisible: i == 3 && badge > 0,
+                            backgroundColor: Manga.danger,
+                            textColor: Manga.ink,
+                            label: Text('$badge'),
+                            child: Icon(items[i].$1, size: 26, color: index == i ? Manga.ink : Manga.paper),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(items[i].$2, style: Manga.title(13, color: index == i ? Manga.ink : Manga.paper)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: Text(
+                  tr('Пробел — пауза\n1–3 — скорость\n← → — вкладки\nEnter — решение\n\nВ карточке:\nцифры — варианты\nEsc — закрыть', 'Space — pause\n1–3 — speed\n← → — tabs\nEnter — decision\n\nIn a card:\ndigits — options\nEsc — close'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Manga.muted, fontSize: 11, height: 1.4),
                 ),
               ),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: DenseText(
-        child: _BottomBar(
-          index: _tab,
-          badge: w.pending.length,
-          onTap: (i) => setState(() => _tab = i),
-        ),
-      ),
-    ),
     );
   }
 }
