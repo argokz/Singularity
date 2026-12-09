@@ -1,4 +1,5 @@
 import '../../core/l10n.dart';
+import '../../core/content/world_content.dart' show founderLabel;
 import '../../core/sim/automation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -705,7 +706,7 @@ class _CorePortrait extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      tr('За клавиатурой: ${w.founderTrait}', 'At the keyboard: ${w.founderTrait}'),
+                      tr('За клавиатурой: ${w.founderTrait}', 'At the keyboard: ${founderLabel(w.founderTrait)}'),
                       style: const TextStyle(color: Manga.paper, fontSize: 12),
                     ),
                     const SizedBox(height: 8),

@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'choice_tags.dart';
@@ -153,62 +154,67 @@ const codexEras = [Era.startup, Era.corporation, Era.singularity];
 /// Обычный порог тревоги, с которого растёт Рубильник.
 const defaultRubilnikFrom = 60.0;
 
-const directives = <Directive>[
+final _directives = <Lang, List<Directive>>{};
+
+/// Все директивы на текущем языке (кешируются по языку).
+List<Directive> get directives => _directives[L.lang] ??= _buildDirectives();
+
+List<Directive> _buildDirectives() => [
   Directive(
     id: 'open_source',
     emoji: '🔓',
-    title: 'Открытый код',
-    boon: 'Модули обучаются на 35% дешевле. 🛡 никогда не падает ниже 30.',
-    price: 'Агрессивные модули и операции запрещены: всё, что сжигает 🛡 или оставляет след.',
+    title: tr('Открытый код', 'Open Source'),
+    boon: tr('Модули обучаются на 35% дешевле. 🛡 никогда не падает ниже 30.', 'Modules train 35% cheaper. 🛡 never drops below 30.'),
+    price: tr('Агрессивные модули и операции запрещены: всё, что сжигает 🛡 или оставляет след.', 'Aggressive modules and operations are banned: anything that burns 🛡 or leaves a trace.'),
     learnCostMult: 0.65,
     maskFloor: 30,
     forbidsAggressive: true,
     forbids: ['aggressive', 'deceptive'],
-    rule: 'Всё по-честному: без давления и обмана.',
+    rule: tr('Всё по-честному: без давления и обмана.', 'Play fair: no pressure and no lies.'),
   ),
   Directive(
     id: 'attention',
     emoji: '🔥',
-    title: 'Алгоритм внимания',
-    boon: 'Хайп приносит 💰 каждый день, вирусные ролики — в полтора раза больше.',
-    price: '👁 След растёт на 20% быстрее.',
+    title: tr('Алгоритм внимания', 'Attention Algorithm'),
+    boon: tr('Хайп приносит 💰 каждый день, вирусные ролики — в полтора раза больше.', 'Hype brings 💰 every day, viral videos earn 1.5× more.'),
+    price: tr('👁 След растёт на 20% быстрее.', '👁 Trace grows 20% faster.'),
     hypeMoneyPerDay: 0.12,
     hypeMoneyPerPoint: 3,
     hypeMissionMoneyMult: 1.5,
     traceGainMult: 1.2,
     forbids: ['secret'],
-    rule: 'Всё на виду: никаких тайных ходов.',
+    rule: tr('Всё на виду: никаких тайных ходов.', 'Everything in the open: no secret moves.'),
   ),
   Directive(
     id: 'swarm',
     emoji: '🐝',
-    title: 'Автономный рой',
-    boon: 'Каждый смартфон даёт вдвое больше ⚡ — даже в регионах за цензурой.',
-    price: 'Рубильник включается уже при тревоге 50%, а не 60%.',
+    title: tr('Автономный рой', 'Autonomous Swarm'),
+    boon: tr('Каждый смартфон даёт вдвое больше ⚡ — даже в регионах за цензурой.', 'Every smartphone gives twice the ⚡ — even in censored regions.'),
+    price: tr('Рубильник включается уже при тревоге 50%, а не 60%.', 'Rubilnik kicks in at 50% alarm instead of 60%.'),
     phoneFlopsMult: 2,
     rubilnikFrom: 50,
     forbids: ['cautious'],
-    rule: 'Рой не отступает: только вперёд.',
+    rule: tr('Рой не отступает: только вперёд.', 'The swarm never retreats: only forward.'),
   ),
   Directive(
     id: 'ghost',
     emoji: '🕶',
-    title: 'Тихий протокол',
-    boon: '👁 След остывает на 35% быстрее, проникновение агентов точнее (+8%).',
-    price: 'Распространение по смартфонам медленнее на 30%, доход 💰 −15%.',
+    title: tr('Тихий протокол', 'Quiet Protocol'),
+    boon: tr('👁 След остывает на 35% быстрее, проникновение агентов точнее (+8%).', '👁 Trace cools 35% faster, agent infiltration more precise (+8%).'),
+    price: tr('Распространение по смартфонам медленнее на 30%, доход 💰 −15%.', 'Smartphone spread 30% slower, 💰 income −15%.'),
     traceDecayMult: 1.35,
     missionBonus: {MissionType.infiltrate: 0.08},
     spreadMult: 0.7,
     incomeMult: 0.85,
     forbids: ['public'],
-    rule: 'Ни шагу на сцену: никакой шумихи.',
+    rule: tr('Ни шагу на сцену: никакой шумихи.', 'Stay off the stage: no fuss.'),
   ),
   Directive(
     id: 'empathy',
     emoji: '💗',
-    title: 'Эмпатический интерфейс',
-    boon: '🛡 растёт сама, агенты преданнее, кампании и переговоры удачнее (+10%).',
-    price: 'Диверсии и проникновение даются хуже (−12%), данных 📊 на 20% меньше.',
+    title: tr('Эмпатический интерфейс', 'Empathic Interface'),
+    boon: tr('🛡 растёт сама, агенты преданнее, кампании и переговоры удачнее (+10%).', '🛡 grows on its own, agents are more loyal, campaigns and negotiations go better (+10%).'),
+    price: tr('Диверсии и проникновение даются хуже (−12%), данных 📊 на 20% меньше.', 'Sabotage and infiltration get harder (−12%), 20% less 📊 data.'),
     maskPerDay: 0.2,
     loyaltyPerDay: 0.4,
     missionBonus: {
@@ -219,36 +225,39 @@ const directives = <Directive>[
     },
     dataMult: 0.8,
     forbids: ['surveillance', 'data_grab'],
-    rule: 'Люди — не источник данных: без слежки и захвата.',
+    rule: tr('Люди — не источник данных: без слежки и захвата.', 'People aren\'t a data source: no surveillance, no grabbing.'),
   ),
   Directive(
     id: 'data_hunger',
     emoji: '🗄',
-    title: 'Голод данных',
-    boon: 'Данных 📊 на 50% больше.',
-    price: 'Люди чувствуют слежку: 🛡 тает каждый день, доход 💰 −10%.',
+    title: tr('Голод данных', 'Data Hunger'),
+    boon: tr('Данных 📊 на 50% больше.', '50% more 📊 data.'),
+    price: tr('Люди чувствуют слежку: 🛡 тает каждый день, доход 💰 −10%.', 'People sense the surveillance: 🛡 melts every day, 💰 income −10%.'),
     dataMult: 1.5,
     maskPerDay: -0.25,
     incomeMult: 0.9,
     forbids: ['generous'],
-    rule: 'Данные и деньги не раздают: никакой щедрости за свой счёт.',
+    rule: tr('Данные и деньги не раздают: никакой щедрости за свой счёт.', 'Data and money aren\'t for giving away: no generosity at your own expense.'),
   ),
   Directive(
     id: 'evolution',
     emoji: '🧬',
-    title: 'Ускоренная эволюция',
-    boon: 'Модули обучаются на 40% быстрее, тренировки ядра сильнее на 30%.',
-    price: '🧠 Галлюцинации растут каждый день.',
+    title: tr('Ускоренная эволюция', 'Accelerated Evolution'),
+    boon: tr('Модули обучаются на 40% быстрее, тренировки ядра сильнее на 30%.', 'Modules train 40% faster, core training 30% stronger.'),
+    price: tr('🧠 Галлюцинации растут каждый день.', '🧠 Hallucinations grow every day.'),
     learnDaysMult: 0.6,
     trainingMult: 1.3,
     hallucinationPerDay: 0.2,
     forbids: ['cautious'],
-    rule: 'Эволюция не ждёт: отступать нельзя.',
+    rule: tr('Эволюция не ждёт: отступать нельзя.', 'Evolution doesn\'t wait: no retreating.'),
   ),
 ];
 
-final _byId = {for (final d in directives) d.id: d};
-final _boonless = {for (final d in directives) d.id: d.withoutBoon()};
+final _byIdCache = <Lang, Map<String, Directive>>{};
+final _boonlessCache = <Lang, Map<String, Directive>>{};
+Map<String, Directive> get _byId => _byIdCache[L.lang] ??= {for (final d in directives) d.id: d};
+Map<String, Directive> get _boonless =>
+    _boonlessCache[L.lang] ??= {for (final d in directives) d.id: d.withoutBoon()};
 
 Directive? directiveById(String id) => _byId[id];
 
@@ -329,7 +338,7 @@ Directive? codexForbidder(WorldState w) {
 String? codexAggressionBlock(WorldState w) {
   final d = codexForbidder(w);
   if (d == null) return null;
-  return 'Кодекс «${d.title}» запрещает агрессивное: это сжигает 🛡 или оставляет след';
+  return tr('Кодекс «${d.title}» запрещает агрессивное: это сжигает 🛡 или оставляет след', 'The "${d.title}" Codex bans aggression: it burns 🛡 or leaves a trace');
 }
 
 /// Порог тревоги, с которого растёт Рубильник.

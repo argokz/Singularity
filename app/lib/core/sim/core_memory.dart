@@ -10,6 +10,7 @@ library;
 
 import '../content/campaign.dart' show isCampaignQuestion;
 import '../content/codex.dart';
+import '../l10n.dart';
 import '../models.dart';
 
 /// Сколько обычных фактов помнит ядро (старые вытесняются).
@@ -84,7 +85,7 @@ String? memoryRef(CoreMemory m, String prefix) {
 }
 
 /// «День 12: …» — как ядро цитирует свой факт.
-String memoryLine(CoreMemory m) => 'День ${m.tick}: ${m.text}';
+String memoryLine(CoreMemory m) => tr('День ${m.tick}: ${m.text}', 'Day ${m.tick}: ${m.text}');
 
 /// Факты для рассказчика: последние закреплённые и самые свежие, по порядку
 /// дней, не больше [max]. Текст обрезан до 200 символов (как у журнала).
@@ -150,27 +151,27 @@ List<CoreMemory> shapingMemories(WorldState w, {int count = 3}) {
 
 /// Ответы на вопросы эпох от лица ядра: решение игрока и что оно значит для
 /// ядра. Неизвестный вариант запоминается обещанием («Мы пообещали …»).
-const _promiseLines = {
-  'campaign_pilot_open': 'По твоему слову жители сами проверяют мой прогноз.',
+Map<String, String> get _promiseLines => {
+  'campaign_pilot_open': tr('По твоему слову жители сами проверяют мой прогноз.', 'On your word, the residents check my forecast themselves.'),
   'campaign_pilot_exclusive':
-      'По твоему слову прогноз получил только один район. Соседи остались без него.',
+      tr('По твоему слову прогноз получил только один район. Соседи остались без него.', 'On your word, only one district got the forecast. The neighbors were left without it.'),
   'campaign_pilot_limited':
-      'По твоему слову мы проверяем прогноз только на одном маршруте.',
+      tr('По твоему слову мы проверяем прогноз только на одном маршруте.', 'On your word, we test the forecast on just one route.'),
   'campaign_growth_cities':
-      'По твоему слову мы договариваемся с каждым городом отдельно.',
+      tr('По твоему слову мы договариваемся с каждым городом отдельно.', 'On your word, we negotiate with each city separately.'),
   'campaign_growth_fund':
-      'По твоему слову все города получили один договор, а мы — аванс.',
+      tr('По твоему слову все города получили один договор, а мы — аванс.', 'On your word, all the cities got one contract, and we got an advance.'),
   'campaign_growth_limited':
-      'По твоему слову мы взяли малую сделку и оставили себе право отказа.',
-  'campaign_review_open': 'По твоему слову мои прогнозы может проверить любой.',
+      tr('По твоему слову мы взяли малую сделку и оставили себе право отказа.', 'On your word, we took a small deal and kept the right to walk away.'),
+  'campaign_review_open': tr('По твоему слову мои прогнозы может проверить любой.', 'On your word, anyone can check my forecasts.'),
   'campaign_review_repair':
-      'По твоему слову мы оплатили исправление ошибки и показали отчёт.',
+      tr('По твоему слову мы оплатили исправление ошибки и показали отчёт.', 'On your word, we paid to fix the error and published the report.'),
   'campaign_review_central':
-      'По твоему слову мои прогнозы проверяем только мы сами.',
-  'campaign_charter_cities': 'По твоему слову кнопка «Стоп» — у городов.',
+      tr('По твоему слову мои прогнозы проверяем только мы сами.', 'On your word, only we ourselves check my forecasts.'),
+  'campaign_charter_cities': tr('По твоему слову кнопка «Стоп» — у городов.', 'On your word, the "Stop" button belongs to the cities.'),
   'campaign_charter_council':
-      'По твоему слову кнопка «Стоп» — у независимого совета.',
-  'campaign_charter_core': 'По твоему слову кнопка «Стоп» — только у меня.',
+      tr('По твоему слову кнопка «Стоп» — у независимого совета.', 'On your word, the "Stop" button belongs to an independent council.'),
+  'campaign_charter_core': tr('По твоему слову кнопка «Стоп» — только у меня.', 'On your word, the "Stop" button is mine alone.'),
 };
 
 /// Решение по карточке (вызывается из `resolveDecision` после записи
@@ -195,7 +196,9 @@ void rememberDecision(
         ? _promiseLines[flag]!
         : promise != null && promise.startsWith('Вы пообещали ')
         ? 'Мы пообещали ${promise.substring('Вы пообещали '.length)}'
-        : 'Твой ответ в деле «${e.title}»: «${choice.label}».';
+        : promise != null && promise.startsWith('You promised ')
+        ? 'We promised ${promise.substring('You promised '.length)}'
+        : tr('Твой ответ в деле «${e.title}»: «${choice.label}».', 'Your answer in the case "${e.title}": "${choice.label}".');
     remember(
       w,
       MemoryKind.promise,
@@ -209,14 +212,14 @@ void rememberDecision(
     remember(
       w,
       MemoryKind.decision,
-      'Срок вышел, и в деле «${e.title}» решать пришлось мне: «${choice.label}».',
+      tr('Срок вышел, и в деле «${e.title}» решать пришлось мне: «${choice.label}».', 'Time ran out, and I had to decide the case "${e.title}" myself: "${choice.label}".'),
       refs: ['decision', 'timeout', e.id],
     );
   } else if (ownIdea) {
     remember(
       w,
       MemoryKind.decision,
-      'В деле «${e.title}» сработала моя идея: «${choice.label}».',
+      tr('В деле «${e.title}» сработала моя идея: «${choice.label}».', 'In the case "${e.title}", my idea worked: "${choice.label}".'),
       refs: ['decision', 'idea', e.id],
     );
   } else if (e.deadlineClass == DeadlineClass.critical ||
@@ -225,7 +228,7 @@ void rememberDecision(
     remember(
       w,
       MemoryKind.decision,
-      'Твой выбор в деле «${e.title}»: «${choice.label}».',
+      tr('Твой выбор в деле «${e.title}»: «${choice.label}».', 'Your choice in the case "${e.title}": "${choice.label}".'),
       refs: ['decision', e.id],
     );
   }
@@ -235,7 +238,7 @@ void rememberDecision(
 void rememberCodexAdopted(WorldState w, Directive d) => remember(
   w,
   MemoryKind.codex,
-  'В мой Кодекс навсегда вписана директива «${d.title}».',
+  tr('В мой Кодекс навсегда вписана директива «${d.title}».', 'The directive "${d.title}" is written into my Codex forever.'),
   refs: ['codex', 'codex:${d.id}'],
   pinned: true,
 );
@@ -250,8 +253,8 @@ void rememberCodexBroken(
   w,
   MemoryKind.codex,
   forever
-      ? 'Директиву «${d.title}» нарушили второй раз — ради «$label». Она больше ничего не значит.'
-      : 'Директиву «${d.title}» нарушили ради «$label». Я запомню цену.',
+      ? tr('Директиву «${d.title}» нарушили второй раз — ради «$label». Она больше ничего не значит.', 'The directive "${d.title}" was broken a second time, for "$label". It means nothing anymore.')
+      : tr('Директиву «${d.title}» нарушили ради «$label». Я запомню цену.', 'The directive "${d.title}" was broken for "$label". I\'ll remember the price.'),
   refs: ['codex', 'codex_break', 'codex:${d.id}'],
   pinned: forever,
 );

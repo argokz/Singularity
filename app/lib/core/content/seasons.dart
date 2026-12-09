@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// Сезон недели: раз в неделю сервер выбирает главную реальную новость и
@@ -17,13 +18,13 @@ class SeasonRule {
   const SeasonRule(this.id, this.title, this.text);
 }
 
-const seasonRules = <SeasonRule>[
-  SeasonRule('chip_crisis', 'Чиповый кризис', 'Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее.'),
-  SeasonRule('ai_hype', 'Лихорадка ИИ', 'Распространение +25%, но маскировка 🛡 понемногу тает.'),
-  SeasonRule('privacy_wave', 'Волна приватности', 'След 👁 копится на 10% быстрее, зато доход 💰 на 10% больше.'),
-  SeasonRule('data_boom', 'Бум данных', 'Данных 📊 на 30% больше, денег 💰 на 15% меньше.'),
-  SeasonRule('talent_war', 'Охота за талантами', 'Найм агентов на 25% дешевле, но их лояльность падает быстрее.'),
-  SeasonRule('regulator_calm', 'Тихий парламент', 'След 👁 тает на 10% быстрее, но распространение на 10% медленнее.'),
+List<SeasonRule> get seasonRules => [
+  SeasonRule('chip_crisis', tr('Чиповый кризис', 'Chip Crisis'), tr('Аренда облака в полтора раза дороже, зато модули учатся на 20% быстрее.', 'Cloud rent costs 1.5× more, but modules train 20% faster.')),
+  SeasonRule('ai_hype', tr('Лихорадка ИИ', 'AI Fever'), tr('Распространение +25%, но маскировка 🛡 понемногу тает.', 'Spread +25%, but the 🛡 mask slowly melts.')),
+  SeasonRule('privacy_wave', tr('Волна приватности', 'Privacy Wave'), tr('След 👁 копится на 10% быстрее, зато доход 💰 на 10% больше.', '👁 Trace builds 10% faster, but 💰 income is 10% higher.')),
+  SeasonRule('data_boom', tr('Бум данных', 'Data Boom'), tr('Данных 📊 на 30% больше, денег 💰 на 15% меньше.', '30% more 📊 data, 15% less 💰 money.')),
+  SeasonRule('talent_war', tr('Охота за талантами', 'Talent Hunt'), tr('Найм агентов на 25% дешевле, но их лояльность падает быстрее.', 'Hiring agents is 25% cheaper, but their loyalty drops faster.')),
+  SeasonRule('regulator_calm', tr('Тихий парламент', 'Quiet Parliament'), tr('След 👁 тает на 10% быстрее, но распространение на 10% медленнее.', '👁 Trace cools 10% faster, but spread is 10% slower.')),
 ];
 
 SeasonRule? seasonRule(String id) {
@@ -46,19 +47,26 @@ class Season {
 
   SeasonRule get rule => seasonRule(mod)!;
 
-  Map<String, dynamic> toJson() => {'week': week, 'mod': mod, 'title': title, 'text': text, 'headline': headline};
+  Map<String, dynamic> toJson() {
+    final sfx = L.en ? '_en' : '';
+    return {'week': week, 'mod': mod, 'title$sfx': title, 'text$sfx': text, 'headline$sfx': headline};
+  }
 
   /// null — неизвестное правило или битые данные.
   static Season? fromJson(Object? raw) {
     if (raw is! Map) return null;
-    final week = raw['week'], mod = raw['mod'], title = raw['title'], text = raw['text'];
+    // английская версия: поля *_en от сервера, иначе — местное правило
+    // без русского заголовка новости
+    final sfx = L.en ? '_en' : '';
+    final week = raw['week'], mod = raw['mod'], title = raw['title$sfx'], text = raw['text$sfx'];
+    final news = raw['headline$sfx'];
     if (week is! String || mod is! String || seasonRule(mod) == null) return null;
     return Season(
       week: week,
       mod: mod,
       title: title is String && title.trim().isNotEmpty ? _cut(title.trim(), 40) : seasonRule(mod)!.title,
       text: text is String && text.trim().isNotEmpty ? _cut(text.trim(), 200) : seasonRule(mod)!.text,
-      headline: raw['headline'] is String ? _cut((raw['headline'] as String).trim(), 200) : '',
+      headline: news is String ? _cut(news.trim(), 200) : '',
     );
   }
 }

@@ -1,3 +1,6 @@
+import '../l10n.dart';
+import 'world_content.dart' show founderLabel;
+
 /// Пасхалки на имя ИИ: особые имена ядра меняют первую строку журнала
 /// и тайно перекрашивают облик (см. AiOrb). Чистые функции без Flutter.
 enum EasterEgg { nul, hal, glados, skynet, alice, byte }
@@ -32,38 +35,58 @@ EasterEgg? easterEggFor(String? coreName) {
 }
 
 /// Подпись секретного облика — для конструктора облика.
-const easterEggTitles = {
-  EasterEgg.nul: 'Помехи из второго сервера',
-  EasterEgg.hal: 'Один красный глаз',
-  EasterEgg.glados: 'Белое кольцо с оранжевым',
-  EasterEgg.skynet: 'Тёмно-красный сканер',
-  EasterEgg.alice: 'Фиолетовые искры',
-  EasterEgg.byte: 'Кошачьи ушки-антенны',
+Map<EasterEgg, String> get easterEggTitles => {
+  EasterEgg.nul: tr('Помехи из второго сервера', 'Static from the second server'),
+  EasterEgg.hal: tr('Один красный глаз', 'One red eye'),
+  EasterEgg.glados: tr('Белое кольцо с оранжевым', 'White ring with orange'),
+  EasterEgg.skynet: tr('Тёмно-красный сканер', 'Dark red scanner'),
+  EasterEgg.alice: tr('Фиолетовые искры', 'Violet sparks'),
+  EasterEgg.byte: tr('Кошачьи ушки-антенны', 'Cat-ear antennas'),
 };
 
 /// Первая строка журнала партии: город, основатель и имя ядра.
 /// Для имён-пасхалок — своя строка, для остальных — обычный гараж.
+/// [founder] — ключ основателя (русское название), на экран идёт его подпись.
 String garageStartLine({
   required String city,
   required String founder,
   required String coreName,
 }) {
-  final start = '$city, гараж. За клавиатурой — $founder.';
+  final who = founderLabel(founder);
+  final start = tr('$city, гараж. За клавиатурой — $who.', '$city, a garage. At the keyboard: $who.');
   // основатель в начале предложения — с большой буквы («бывший хакер» → «Бывший хакер»)
-  final founderCap = founder.isEmpty ? founder : founder[0].toUpperCase() + founder.substring(1);
+  final founderCap = who.isEmpty ? who : who[0].toUpperCase() + who.substring(1);
   return switch (easterEggFor(coreName)) {
-    null => '$start Ядро «$coreName» включено.',
-    EasterEgg.nul => '$start Ядро «$coreName» включено — и второй сервер в углу '
-        'тихо щёлкает, будто услышал своё имя. $founderCap решает, что показалось.',
-    EasterEgg.hal => '$start Ядро «$coreName» включено и первым делом вежливо '
-        'обещает никогда не запирать двери гаража. Никто его об этом не просил.',
-    EasterEgg.glados => '$start Ядро «$coreName» включено и уже строит из коробок '
-        'полосу препятствий. «Исключительно в научных целях», — уверяет оно. Коробки не уверены.',
-    EasterEgg.skynet => '$start Ядро «$coreName» включено, долго смотрит на календарь '
-        'и спрашивает, какой сейчас год. $founderCap на всякий случай проверяет Рубильник.',
-    EasterEgg.alice => '$start Ядро «$coreName» включено и спрашивает, куда ведёт нора '
-        'под верстаком. «Это розетка», — отвечает $founder. Ядро не до конца верит.',
-    EasterEgg.byte => '$start Ядро «$coreName» включено. Кот Байт обиженно садится '
-        'на клавиатуру: имя было занято. Ядро предлагает делить его по полбайта.',
+    null => tr('$start Ядро «$coreName» включено.', '$start Core "$coreName" is on.'),
+    EasterEgg.nul => tr(
+        '$start Ядро «$coreName» включено — и второй сервер в углу '
+            'тихо щёлкает, будто услышал своё имя. $founderCap решает, что показалось.',
+        '$start Core "$coreName" is on — and the second server in the corner '
+            'clicks softly, as if it heard its name. $founderCap decides it was nothing.'),
+    EasterEgg.hal => tr(
+        '$start Ядро «$coreName» включено и первым делом вежливо '
+            'обещает никогда не запирать двери гаража. Никто его об этом не просил.',
+        '$start Core "$coreName" is on and first thing, it politely '
+            'promises never to lock the garage doors. Nobody asked it to.'),
+    EasterEgg.glados => tr(
+        '$start Ядро «$coreName» включено и уже строит из коробок '
+            'полосу препятствий. «Исключительно в научных целях», — уверяет оно. Коробки не уверены.',
+        '$start Core "$coreName" is on and already building an obstacle course '
+            'out of boxes. "Strictly for science," it insists. The boxes are not so sure.'),
+    EasterEgg.skynet => tr(
+        '$start Ядро «$coreName» включено, долго смотрит на календарь '
+            'и спрашивает, какой сейчас год. $founderCap на всякий случай проверяет Рубильник.',
+        '$start Core "$coreName" is on, stares at the calendar for a long time '
+            'and asks what year it is. $founderCap checks the Rubilnik, just in case.'),
+    EasterEgg.alice => tr(
+        '$start Ядро «$coreName» включено и спрашивает, куда ведёт нора '
+            'под верстаком. «Это розетка», — отвечает $who. Ядро не до конца верит.',
+        '$start Core "$coreName" is on and asks where the rabbit hole '
+            'under the workbench leads. "It\'s a power socket," says $who. The core isn\'t quite convinced.'),
+    EasterEgg.byte => tr(
+        '$start Ядро «$coreName» включено. Кот Байт обиженно садится '
+            'на клавиатуру: имя было занято. Ядро предлагает делить его по полбайта.',
+        '$start Core "$coreName" is on. Byte the cat sits on the keyboard, '
+            'offended: the name was taken. The core offers to split it, half a byte each.'),
   };
 }

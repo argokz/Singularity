@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import '../content/campaign.dart';
 import '../content/countries.dart';
 import '../content/world_content.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'balance.dart';
@@ -150,6 +151,12 @@ String ruDaysSpoken(int n) => switch (n) {
   _ => ruDays(n),
 };
 
+/// Дни на текущем языке: «3 дня» / «3 days».
+String _days(int n) => L.en ? '$n ${n == 1 ? 'day' : 'days'}' : ruDays(n);
+
+/// Дни для живой речи на текущем языке.
+String _daysSpoken(int n) => L.en ? _days(n) : ruDaysSpoken(n);
+
 String _scene(Era era) => switch (era) {
   Era.garage => 'scene_garage',
   Era.startup => 'scene_office',
@@ -238,26 +245,32 @@ StoryEvent _promiseCard(WorldState w, DeadlineRisk risk) {
   if (era == Era.garage) {
     final a = nearestReturningAgent(w);
     status = a == null
-        ? 'Ни один агент сейчас не на задании.'
-        : '${a.name} вернётся через ${ruDays(a.mission!.endTick - w.tick)}.';
+        ? tr('Ни один агент сейчас не на задании.', 'No agent is on a mission right now.')
+        : tr('${a.name} вернётся через ${ruDays(a.mission!.endTick - w.tick)}.',
+            '${a.name} returns in ${_days(a.mission!.endTick - w.tick)}.');
   } else {
     final c = w.contract;
+    final percent = c == null
+        ? 0
+        : (contractProgress(w, c) / math.max(1e-9, c.target) * 100).floor();
     status = c == null
-        ? 'Контракта из ленты пока нет.'
-        : 'Контракт выполнен на '
-              '${(contractProgress(w, c) / math.max(1e-9, c.target) * 100).floor()}%.';
+        ? tr('Контракта из ленты пока нет.', 'No Feed contract yet.')
+        : tr('Контракт выполнен на $percent%.', 'The contract is $percent% done.');
   }
   final wants = she
-      ? 'Она ждёт первое успешное задание агента.'
-      : 'Фонд ждёт выполненный контракт.';
+      ? tr('Она ждёт первое успешное задание агента.',
+          'She expects the first successful agent mission.')
+      : tr('Фонд ждёт выполненный контракт.', 'The fund expects a completed contract.');
   return StoryEvent(
     id: risk.id,
-    title: 'Скоро отчёт ${partner.name.dat}',
+    title: tr('Скоро отчёт ${partner.name.dat}', 'Report to ${partner.name.nom} Soon'),
     speaker: partner.full.nom,
     artKey: _scene(era),
-    text:
+    text: tr(
         'До отчёта ${partner.name.gen} ${ruDays(risk.left)}. $status\n\n'
         '$wants Что ${she ? 'ей' : 'ему'} ответить?',
+        'Your report to ${partner.name.nom} is due in ${_days(risk.left)}. $status\n\n'
+        '$wants What will you tell ${she ? 'her' : 'him'}?'),
     deadlineClass: DeadlineClass.normal,
     fingerprint: risk.id,
     fromFallback: true,
@@ -265,37 +278,45 @@ StoryEvent _promiseCard(WorldState w, DeadlineRisk risk) {
     choices: [
       if (sender != null)
         Choice(
-          label: 'Успею: отправлю агента сегодня',
+          label: tr('Успею: отправлю агента сегодня', 'I\'ll make it: sending an agent today'),
           effects: const {},
           setsFlags: [promiseSelfSendFlag(era)],
           tags: const [],
-          gives: 'ничего, но задание должно успеть и удаться',
-          gets: 'срок прежний; отправьте агента на вкладке «Агенты»',
+          gives: tr('ничего, но задание должно успеть и удаться',
+              'nothing, but the mission must finish in time and succeed'),
+          gets: tr('срок прежний; отправьте агента на вкладке «Агенты»',
+              'same deadline; send an agent from the Agents tab'),
         ),
       Choice(
-        label: 'Попросить отсрочку на ${ruDays(campaignExtensionDays)}',
+        label: tr('Попросить отсрочку на ${ruDays(campaignExtensionDays)}',
+            'Ask for a $campaignExtensionDays-day extension'),
         effects: _extensionCost(w),
         setsFlags: [campaignExtendedFlag(era)],
         tags: const [],
-        gives: '🛡 маскировку, 🤝 доверие к ИИ и 💰 деньги',
-        gets: 'срок отчёта +${ruDays(campaignExtensionDays)} (один раз)',
+        gives: tr('🛡 маскировку, 🤝 доверие к ИИ и 💰 деньги',
+            '🛡 trust mask, 🤝 trust in AI and 💰 money'),
+        gets: tr('срок отчёта +${ruDays(campaignExtensionDays)} (один раз)',
+            'report deadline +${_days(campaignExtensionDays)} (once)'),
       ),
       Choice(
-        label: 'Отправить предварительные данные',
+        label: tr('Отправить предварительные данные', 'Send preliminary data'),
         effects: _draftCost(w),
         setsFlags: [_promiseDraftFlag(era)],
         tags: const [],
-        gives: '📊 данные; черновик могут не принять — 👁 след вырастет',
-        gets: 'частичный зачёт, если черновик примут',
+        gives: tr('📊 данные; черновик могут не принять — 👁 след вырастет',
+            '📊 data; the draft may be rejected — 👁 trace would grow'),
+        gets: tr('частичный зачёт, если черновик примут', 'partial credit if the draft is accepted'),
       ),
       Choice(
-        label: 'Честно признать задержку',
+        label: tr('Честно признать задержку', 'Honestly admit the delay'),
         effects: _admitEffects(w),
         setsFlags: [campaignAdmittedFlag(era)],
         tags: const [],
-        gives: '🛡 маскировку и 💰 часть выплаты: ${partner.name.nom} '
+        gives: tr('🛡 маскировку и 💰 часть выплаты: ${partner.name.nom} '
             '${she ? 'разочарована' : 'разочарован'}',
-        gets: '☯ доброту; в отчёте ${partner.name.nom} это учтёт',
+            '🛡 trust mask and 💰 part of the payout: ${partner.name.nom} is disappointed'),
+        gets: tr('☯ доброту; в отчёте ${partner.name.nom} это учтёт',
+            '☯ kindness; ${partner.name.nom} will count it in the report'),
       ),
     ],
   );
@@ -307,43 +328,53 @@ StoryEvent _goalCard(WorldState w, DeadlineRisk risk) {
   final percent = (goalProgress(w) * 100).floor();
   return StoryEvent(
     id: risk.id,
-    title: 'Срок главы близко',
+    title: tr('Срок главы близко', 'Chapter Deadline Near'),
     speaker: partner.full.nom,
     artKey: _scene(w.era),
-    text:
+    text: tr(
         'До конца главы ${ruDays(risk.left)}, а цель выполнена на $percent%: '
         '${describeGoal(w)}.\n\n'
         'Не успеешь — эпоха закончится провалом. ${partner.name.nom} может '
         'перенести срок, но только один раз — и не даром.',
+        '${_days(risk.left)} left in the chapter, and the goal is $percent% done: '
+        '${describeGoal(w)}.\n\n'
+        'Miss it and the era ends in failure. ${partner.name.nom} can '
+        'move the deadline, but only once — and not for free.'),
     deadlineClass: DeadlineClass.normal,
     fingerprint: risk.id,
     fromFallback: true,
     defaultChoice: 2,
     choices: [
       Choice(
-        label: 'Попросить отсрочку на ${ruDays(goalExtensionDays)}',
+        label: tr('Попросить отсрочку на ${ruDays(goalExtensionDays)}',
+            'Ask for a $goalExtensionDays-day extension'),
         effects: _extensionCost(w),
         setsFlags: [goalExtendedFlag(w)],
         tags: const [],
-        gives: '🛡 маскировку, 🤝 доверие к ИИ и 💰 деньги',
-        gets: 'срок главы +${ruDays(goalExtensionDays)} (один раз за главу)',
+        gives: tr('🛡 маскировку, 🤝 доверие к ИИ и 💰 деньги',
+            '🛡 trust mask, 🤝 trust in AI and 💰 money'),
+        gets: tr('срок главы +${ruDays(goalExtensionDays)} (один раз за главу)',
+            'chapter deadline +${_days(goalExtensionDays)} (once per chapter)'),
       ),
       Choice(
-        label: 'Отправить предварительный отчёт',
+        label: tr('Отправить предварительный отчёт', 'Send a preliminary report'),
         effects: _draftCost(w),
         setsFlags: [goalDraftFlag(w)],
         tags: const [],
-        gives: '📊 данные; отчёт могут не принять — 👁 след вырастет',
-        gets: 'если примут: срок +${ruDays(preliminaryGoalDays)}',
+        gives: tr('📊 данные; отчёт могут не принять — 👁 след вырастет',
+            '📊 data; the report may be rejected — 👁 trace would grow'),
+        gets: tr('если примут: срок +${ruDays(preliminaryGoalDays)}',
+            'if accepted: deadline +${_days(preliminaryGoalDays)}'),
       ),
       Choice(
-        label: 'Честно признать: можем не успеть',
+        label: tr('Честно признать: можем не успеть', 'Admit it: we may not make it'),
         effects: _admitEffects(w),
         setsFlags: [goalAdmittedFlag(w)],
         tags: const [],
-        gives: '🛡 маскировку и 💰 часть выплаты: ${partner.name.nom} '
+        gives: tr('🛡 маскировку и 💰 часть выплаты: ${partner.name.nom} '
             '${she ? 'разочарована' : 'разочарован'}',
-        gets: '☯ доброту; срок прежний',
+            '🛡 trust mask and 💰 part of the payout: ${partner.name.nom} is disappointed'),
+        gets: tr('☯ доброту; срок прежний', '☯ kindness; same deadline'),
       ),
     ],
   );
@@ -412,22 +443,27 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
 
   if (promiseEra != null && flags.contains(promiseSelfSendFlag(promiseEra))) {
     w.addLog(
-      'Вы решили успеть к отчёту ${partner.name.dat} без отсрочки: отправьте агента '
-      'на задание на вкладке «Агенты».',
+      tr('Вы решили успеть к отчёту ${partner.name.dat} без отсрочки: отправьте агента '
+          'на задание на вкладке «Агенты».',
+          'You chose to make the report to ${partner.name.nom} without an extension: '
+          'send an agent on a mission from the Agents tab.'),
       LogKind.decision,
     );
     return;
   }
   if (promiseEra != null && flags.contains(campaignExtendedFlag(promiseEra))) {
     w.addLog(
-      '${partner.name.nom} ${she ? 'перенесла' : 'перенёс'} отчёт на '
-      '${ruDays(campaignExtensionDays)}. Второй отсрочки не будет.',
+      tr('${partner.name.nom} ${she ? 'перенесла' : 'перенёс'} отчёт на '
+          '${ruDays(campaignExtensionDays)}. Второй отсрочки не будет.',
+          '${partner.name.nom} pushed the report back ${_days(campaignExtensionDays)}. '
+          'There won\'t be a second extension.'),
       LogKind.decision,
     );
     remember(
       w,
       MemoryKind.promise,
-      'Пришлось просить ${partner.name.acc} об отсрочке отчёта. Второй раз не попросишь.',
+      tr('Пришлось просить ${partner.name.acc} об отсрочке отчёта. Второй раз не попросишь.',
+          'Had to ask ${partner.name.nom} to delay the report. Can\'t ask twice.'),
       refs: ['promise', 'deadline', e.id],
     );
     return;
@@ -435,13 +471,15 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
   if (sameChapter && flags.contains(goalExtendedFlag(w))) {
     _moveGoalDeadline(w, goalExtensionDays);
     w.addLog(
-      'Срок главы перенесён на ${ruDays(goalExtensionDays)}. Второй отсрочки в этой главе не будет.',
+      tr('Срок главы перенесён на ${ruDays(goalExtensionDays)}. Второй отсрочки в этой главе не будет.',
+          'The chapter deadline moved by ${_days(goalExtensionDays)}. No second extension this chapter.'),
       LogKind.decision,
     );
     remember(
       w,
       MemoryKind.decision,
-      'Срок главы горел, пришлось просить отсрочку: это стоило доверия.',
+      tr('Срок главы горел, пришлось просить отсрочку: это стоило доверия.',
+          'The chapter deadline was burning, so I asked for an extension. It cost trust.'),
       refs: ['decision', 'deadline', e.id],
     );
     return;
@@ -461,13 +499,15 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
       if (promiseEra != null) {
         w.flags[campaignPartialFlag(promiseEra)] = w.tick;
         w.addLog(
-          '${partner.name.nom} ${she ? 'приняла' : 'принял'} предварительные данные: частичный зачёт.',
+          tr('${partner.name.nom} ${she ? 'приняла' : 'принял'} предварительные данные: частичный зачёт.',
+              '${partner.name.nom} accepted the preliminary data: partial credit.'),
           LogKind.good,
         );
       } else {
         _moveGoalDeadline(w, preliminaryGoalDays);
         w.addLog(
-          'Предварительный отчёт приняли: срок главы +${ruDays(preliminaryGoalDays)}.',
+          tr('Предварительный отчёт приняли: срок главы +${ruDays(preliminaryGoalDays)}.',
+              'Preliminary report accepted: chapter deadline +${_days(preliminaryGoalDays)}.'),
           LogKind.good,
         );
       }
@@ -477,8 +517,10 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
       w.res.mask -= preliminaryMaskLoss;
       w.res.normalize();
       w.addLog(
-        'В черновике нашли пробелы: ${partner.name.nom} не ${she ? 'приняла' : 'принял'} '
-        'его. 👁 След в регионе «${r.name}» растёт.',
+        tr('В черновике нашли пробелы: ${partner.name.nom} не ${she ? 'приняла' : 'принял'} '
+            'его. 👁 След в регионе «${r.name}» растёт.',
+            'The draft had gaps: ${partner.name.nom} rejected it. '
+            '👁 Trace in "${r.name}" grows.'),
         LogKind.bad,
       );
     }
@@ -492,7 +534,8 @@ void recordDeadlineDecision(WorldState w, StoryEvent e, Choice choice) {
   remember(
     w,
     MemoryKind.promise,
-    'Пришлось честно признаться ${partner.name.dat}, что я могу не успеть к сроку.',
+    tr('Пришлось честно признаться ${partner.name.dat}, что я могу не успеть к сроку.',
+        'Had to honestly tell ${partner.name.nom} that I might miss the deadline.'),
     refs: ['promise', 'deadline', e.id],
   );
 }
@@ -532,25 +575,33 @@ String? resumeLine(WorldState w) {
     final left = promise.due - w.tick;
     if (campaignPromiseDelivered(w, promise.era)) {
       parts.add(
-        'Обещание ${partner.name.dat} выполнено'
-        '${left > 0 ? ': отчёт через ${ruDaysSpoken(left)}' : ', ждите отчёта'}.',
+        tr(
+          'Обещание ${partner.name.dat} выполнено'
+          '${left > 0 ? ': отчёт через ${ruDaysSpoken(left)}' : ', ждите отчёта'}.',
+          'Promise to ${partner.name.nom} kept'
+          '${left > 0 ? ': report in ${_daysSpoken(left)}' : ', await the report'}.',
+        ),
       );
     } else if (left > 0) {
       parts.add(
-        'Вы обещали ${partner.name.dat} отчёт: осталось ${ruDaysSpoken(left)}.',
+        tr('Вы обещали ${partner.name.dat} отчёт: осталось ${ruDaysSpoken(left)}.',
+            'You promised ${partner.name.nom} a report: ${_daysSpoken(left)} left.'),
       );
     } else {
-      parts.add('Вы обещали ${partner.name.dat} отчёт, и срок уже настал.');
+      parts.add(tr('Вы обещали ${partner.name.dat} отчёт, и срок уже настал.',
+          'You promised ${partner.name.nom} a report, and the day has come.'));
     }
   } else if (goalOpen) {
     final percent = (goalProgress(w) * 100).floor();
     parts.add(
       goalLeft > 0
-          ? 'До конца главы ${ruDaysSpoken(goalLeft)}, цель выполнена на $percent%.'
-          : 'Срок главы истекает, цель выполнена на $percent%.',
+          ? tr('До конца главы ${ruDaysSpoken(goalLeft)}, цель выполнена на $percent%.',
+              '${_daysSpoken(goalLeft)} left in the chapter, goal $percent% done.')
+          : tr('Срок главы истекает, цель выполнена на $percent%.',
+              'The chapter deadline is up, goal $percent% done.'),
     );
   } else {
-    parts.add('Цель главы выполнена — удержите её.');
+    parts.add(tr('Цель главы выполнена — удержите её.', 'Chapter goal complete — hold on to it.'));
   }
 
   final a = nearestReturningAgent(w);
@@ -558,13 +609,16 @@ String? resumeLine(WorldState w) {
     final left = a.mission!.endTick - w.tick;
     parts.add(
       left > 0
-          ? '${a.name} в пути ещё ${ruDaysSpoken(left)}.'
-          : '${a.name} ${g(a.gender, 'вернулся', 'вернулась')} с задания.',
+          ? tr('${a.name} в пути ещё ${ruDaysSpoken(left)}.',
+              '${a.name} is en route for ${_daysSpoken(left)} more.')
+          : tr('${a.name} ${g(a.gender, 'вернулся', 'вернулась')} с задания.',
+              '${a.name} is back from the mission.'),
     );
   } else if (w.pending.isNotEmpty) {
-    parts.add('Ждёт решения: «${w.pending.first.event.title}».');
+    parts.add(tr('Ждёт решения: «${w.pending.first.event.title}».',
+        'Awaiting a decision: "${w.pending.first.event.title}".'));
   } else if (w.agents.any((x) => x.isIdle)) {
-    parts.add('Агенты ждут заданий.');
+    parts.add(tr('Агенты ждут заданий.', 'Agents are waiting for missions.'));
   }
   return parts.join(' ');
 }

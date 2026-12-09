@@ -144,11 +144,15 @@ BlipVoice blipVoiceFor(
   final lower = s.toLowerCase();
   final core = coreName.trim();
   if ((core.isNotEmpty && s == core) ||
-      const {'ядро', 'ии', 'ии-ядро', 'ядро ии'}.contains(lower)) {
+      const {'ядро', 'ии', 'ии-ядро', 'ядро ии', 'core', 'ai', 'ai core', 'the core'}
+          .contains(lower)) {
     return morality >= 0 ? BlipVoice.core : BlipVoice.coreGlitch;
   }
-  // кот — «Кот Байт» или просто «Байт» (но не соперник «Байтовед»)
-  if (lower == 'байт' || lower == 'кот' || lower.startsWith('кот ')) {
+  // кот — «Кот Байт» или просто «Байт» (но не соперник «Байтовед»);
+  // по-английски — «Byte the Cat» / «Byte» (но не «Bytewise»)
+  if (lower == 'байт' || lower == 'кот' || lower.startsWith('кот ') ||
+      lower == 'byte' || lower == 'cat' || lower.startsWith('byte the cat') ||
+      lower.startsWith('cat ')) {
     return BlipVoice.cat;
   }
   return switch (castMemberBySpeaker(cast, s)?.role) {

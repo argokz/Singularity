@@ -354,7 +354,7 @@ class FounderPicker extends StatelessWidget {
             for (final f in founderTraits)
               if (unlocked.contains(f.title))
                 ChoiceChip(
-                  label: Text(f.title),
+                  label: Text(f.label),
                   selected: f.title == selected,
                   selectedColor: Manga.acid,
                   backgroundColor: Manga.white,

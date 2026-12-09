@@ -5,6 +5,7 @@
 // отдали сами, а что ядро взяло без спроса; финал это помнит.
 // ГСЧ мира не трогается: порядок сфер — по сиду, исход — по выбору.
 import '../content/countries.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'balance.dart' show eventToGameUnits;
 import 'core_memory.dart';
@@ -25,39 +26,65 @@ bool isMandateCard(String id) => id.startsWith(mandatePrefix);
 /// Сфера жизни, которую можно доверить ИИ.
 enum PlanetDomain {
   energy('⚡', 'Энергосети', 'энергосети', 'энергосетями', 'investor',
-      '«Операторы сетей устали от аварий. Возьмёшь распределение энергии на себя?»'),
+      '«Операторы сетей устали от аварий. Возьмёшь распределение энергии на себя?»',
+      'Power grids', 'the power grids',
+      '"Grid operators are tired of blackouts. Will you take over power distribution?"'),
   transport('🚆', 'Транспорт', 'транспорт', 'транспортом', 'guide',
-      '«Ночные рейсы, пересадки, пробки. Города готовы отдать тебе расписания».'),
+      '«Ночные рейсы, пересадки, пробки. Города готовы отдать тебе расписания».',
+      'Transport', 'transport',
+      '"Night buses, transfers, traffic jams. Cities are ready to hand you the timetables."'),
   medicine('🏥', 'Медицина', 'медицину', 'медициной', 'journalist',
-      '«Больницы просят разбирать очереди и снимки. Насколько глубоко ты пойдёшь?»'),
+      '«Больницы просят разбирать очереди и снимки. Насколько глубоко ты пойдёшь?»',
+      'Medicine', 'medicine',
+      '"Hospitals want you to sort their queues and scans. How deep will you go?"'),
   food('🌾', 'Продовольствие', 'продовольствие', 'продовольствием', 'investor',
-      '«Фермы и склады хотят один прогноз урожая на всю планету».'),
+      '«Фермы и склады хотят один прогноз урожая на всю планету».',
+      'Food', 'the food supply',
+      '"Farms and warehouses want one harvest forecast for the whole planet."'),
   schools('🎓', 'Школы', 'школы', 'школами', 'guide',
-      '«Учителя спрашивают, можно ли тебе составлять программы уроков».'),
+      '«Учителя спрашивают, можно ли тебе составлять программы уроков».',
+      'Schools', 'schools',
+      '"Teachers are asking whether you could draw up their lesson plans."'),
   payments('🏦', 'Платежи', 'платежи', 'платежами', 'journalist',
-      '«Банки предлагают тебе проверять переводы. Это огромная власть».');
+      '«Банки предлагают тебе проверять переводы. Это огромная власть».',
+      'Payments', 'payments',
+      '"Banks offer to let you check their transfers. That\'s enormous power."');
 
   final String emoji;
-  final String title;
+  final String _title;
 
   /// Винительный и творительный падежи для финала и журнала.
-  final String acc;
-  final String ins;
+  final String _acc;
+  final String _ins;
 
   /// Кто из героев приносит предложение (роль в составе героев страны).
   final String messenger;
-  final String line;
-  const PlanetDomain(this.emoji, this.title, this.acc, this.ins, this.messenger, this.line);
+  final String _line;
+
+  /// Английские название, существительное (без падежей) и реплика.
+  final String _titleEn;
+  final String _nounEn;
+  final String _lineEn;
+  const PlanetDomain(this.emoji, this._title, this._acc, this._ins, this.messenger, this._line,
+      this._titleEn, this._nounEn, this._lineEn);
+
+  String get title => tr(_title, _titleEn);
+  String get acc => tr(_acc, _nounEn);
+  String get ins => tr(_ins, _nounEn);
+  String get line => tr(_line, _lineEn);
 }
 
 /// Как ядро взяло сферу.
 enum MandateLevel {
-  full('целиком'),
-  help('советом'),
-  covert('тайно');
+  full,
+  help,
+  covert;
 
-  final String label;
-  const MandateLevel(this.label);
+  String get label => switch (this) {
+        MandateLevel.full => tr('целиком', 'fully'),
+        MandateLevel.help => tr('советом', 'as adviser'),
+        MandateLevel.covert => tr('тайно', 'covertly'),
+      };
 }
 
 /// Прибавка проникновения во всех открытых регионах.
@@ -116,7 +143,7 @@ void deliverMandate(WorldState w) {
   final e = localMandateCard(w, next);
   w.pending.add(PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()));
   rememberStory(w, 'campaign', e);
-  w.addLog('🌐 Люди предлагают ядру ${next.acc}.', LogKind.info);
+  w.addLog(tr('🌐 Люди предлагают ядру ${next.acc}.', '🌐 People offer the core ${next.acc}.'), LogKind.info);
 }
 
 String _flag(PlanetDomain d, MandateLevel l) => 'mandate_${d.name}_${l.name}';
@@ -129,15 +156,19 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
   };
   final s = mandateScore(w);
   final protests = w.globals.publicTrustAi < mandateTrustFloor;
+  final summary = tr(
+      'Люди уже доверили ядру ${s.trusted} из ${PlanetDomain.values.length} сфер'
+          '${s.covert > 0 ? ', ещё ${s.covert} взято тайно' : ''}. '
+          'Доверие людей к ИИ сейчас ${w.globals.publicTrustAi.round()}%.',
+      'People have already trusted the core with ${s.trusted} of ${PlanetDomain.values.length} areas'
+          '${s.covert > 0 ? ', ${s.covert} more taken in secret' : ''}. '
+          'Public trust in AI is now ${w.globals.publicTrustAi.round()}%.');
   return eventToGameUnits(StoryEvent(
     id: mandateEventId(d),
-    title: '${d.emoji} ${d.title}: кому решать?',
+    title: tr('${d.emoji} ${d.title}: кому решать?', '${d.emoji} ${d.title}: who decides?'),
     speaker: who.full.nom,
     artKey: 'scene_world_map',
-    text: '${who.name.nom}: ${d.line}\n\n'
-        'Люди уже доверили ядру ${s.trusted} из ${PlanetDomain.values.length} сфер'
-        '${s.covert > 0 ? ', ещё ${s.covert} взято тайно' : ''}. '
-        'Доверие людей к ИИ сейчас ${w.globals.publicTrustAi.round()}%.',
+    text: '${who.name.nom}: ${d.line}\n\n$summary',
     deadlineClass: DeadlineClass.normal,
     fingerprint: '$mandatePrefix${d.name}',
     fromFallback: true,
@@ -145,29 +176,29 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
     defaultChoice: 1,
     choices: [
       Choice(
-        label: 'Взять ${d.acc} целиком',
+        label: tr('Взять ${d.acc} целиком', 'Take ${d.acc} fully'),
         effects: const {'influence': 4, 'hype': 3, 'data': 4},
         setsFlags: [_flag(d, MandateLevel.full)],
         gives: protests
-            ? '⚠ доверие людей ниже ${mandateTrustFloor.round()}%: будут протесты'
-            : 'у людей останется только кнопка «Стоп»',
-        gets: 'проникновение +${mandateControlGain(MandateLevel.full).round()}% во всех регионах, 📊 данные, 🛡 маскировка',
+            ? tr('⚠ доверие людей ниже ${mandateTrustFloor.round()}%: будут протесты', '⚠ public trust is below ${mandateTrustFloor.round()}%: there will be protests')
+            : tr('у людей останется только кнопка «Стоп»', 'people keep only the "Stop" button'),
+        gets: tr('проникновение +${mandateControlGain(MandateLevel.full).round()}% во всех регионах, 📊 данные, 🛡 маскировка', 'penetration +${mandateControlGain(MandateLevel.full).round()}% in every region, 📊 data, 🛡 mask'),
         tags: const ['public'],
       ),
       Choice(
-        label: 'Советовать, а решают люди',
+        label: tr('Советовать, а решают люди', 'Advise, and let people decide'),
         effects: const {'public_trust_ai': 3, 'morality': 4},
         setsFlags: [_flag(d, MandateLevel.help)],
-        gives: 'власть: последнее слово за людьми',
-        gets: '🤝 доверие людей, проникновение +${mandateControlGain(MandateLevel.help).round()}% во всех регионах',
+        gives: tr('власть: последнее слово за людьми', 'power: people have the final say'),
+        gets: tr('🤝 доверие людей, проникновение +${mandateControlGain(MandateLevel.help).round()}% во всех регионах', '🤝 public trust, penetration +${mandateControlGain(MandateLevel.help).round()}% in every region'),
         tags: const ['generous'],
       ),
       Choice(
-        label: 'Взять тайно, через подрядчиков',
+        label: tr('Взять тайно, через подрядчиков', 'Take it in secret, via contractors'),
         effects: const {'influence': 3, 'suspicion': 5, 'morality': -4},
         setsFlags: [_flag(d, MandateLevel.covert)],
-        gives: '☯ доброту и 👁 след: люди не знают, кто решает',
-        gets: 'проникновение +${mandateControlGain(MandateLevel.covert).round()}% во всех регионах',
+        gives: tr('☯ доброту и 👁 след: люди не знают, кто решает', '☯ kindness and 👁 trace: people don\'t know who decides'),
+        gets: tr('проникновение +${mandateControlGain(MandateLevel.covert).round()}% во всех регионах', 'penetration +${mandateControlGain(MandateLevel.covert).round()}% in every region'),
         tags: const ['secret', 'deceptive'],
       ),
     ],
@@ -193,13 +224,13 @@ void recordMandateDecision(WorldState w, StoryEvent e, Choice choice) {
       r.trace = (r.trace + 5).clamp(0, 100).toDouble();
     }
     w.morality = (w.morality - 5).clamp(-100, 100).toDouble();
-    w.addLog('📢 Люди вышли на улицы: ядро забрало ${d.acc}, не спросив. 👁 След растёт везде.', LogKind.bad);
+    w.addLog(tr('📢 Люди вышли на улицы: ядро забрало ${d.acc}, не спросив. 👁 След растёт везде.', '📢 People took to the streets: the core took ${d.acc} without asking. 👁 Trace grows everywhere.'), LogKind.bad);
   }
   w.addLog(
     switch (level) {
-      MandateLevel.full => '🌐 Ядро управляет ${d.ins} целиком. Мир +${total.toStringAsFixed(1)}%.',
-      MandateLevel.help => '🌐 Ядро советует, а ${d.acc} люди оставили за собой. Мир +${total.toStringAsFixed(1)}%.',
-      MandateLevel.covert => '🌐 Ядро тайно управляет ${d.ins} через подрядчиков. Мир +${total.toStringAsFixed(1)}%.',
+      MandateLevel.full => tr('🌐 Ядро управляет ${d.ins} целиком. Мир +${total.toStringAsFixed(1)}%.', '🌐 The core runs ${d.ins} fully. World +${total.toStringAsFixed(1)}%.'),
+      MandateLevel.help => tr('🌐 Ядро советует, а ${d.acc} люди оставили за собой. Мир +${total.toStringAsFixed(1)}%.', '🌐 The core advises, and people kept ${d.acc} for themselves. World +${total.toStringAsFixed(1)}%.'),
+      MandateLevel.covert => tr('🌐 Ядро тайно управляет ${d.ins} через подрядчиков. Мир +${total.toStringAsFixed(1)}%.', '🌐 The core secretly runs ${d.ins} through contractors. World +${total.toStringAsFixed(1)}%.'),
     },
     level == MandateLevel.covert ? LogKind.info : LogKind.good,
   );
@@ -208,10 +239,10 @@ void recordMandateDecision(WorldState w, StoryEvent e, Choice choice) {
     MemoryKind.decision,
     switch (level) {
       MandateLevel.full => protests
-          ? 'Мы забрали ${d.acc} целиком, хотя люди нам не доверяли. Были протесты.'
-          : 'Люди отдали нам ${d.acc} целиком.',
-      MandateLevel.help => 'Мы советуем, а ${d.acc} люди оставили за собой.',
-      MandateLevel.covert => 'Мы тайно управляем ${d.ins}. Люди об этом не знают.',
+          ? tr('Мы забрали ${d.acc} целиком, хотя люди нам не доверяли. Были протесты.', 'We took ${d.acc} fully, even though people didn\'t trust us. There were protests.')
+          : tr('Люди отдали нам ${d.acc} целиком.', 'People gave us ${d.acc} fully.'),
+      MandateLevel.help => tr('Мы советуем, а ${d.acc} люди оставили за собой.', 'We advise, and people kept ${d.acc} for themselves.'),
+      MandateLevel.covert => tr('Мы тайно управляем ${d.ins}. Люди об этом не знают.', 'We secretly run ${d.ins}. People don\'t know about it.'),
     },
     refs: ['mandate', 'mandate:${d.name}', level.name],
     pinned: level != MandateLevel.help,
@@ -230,8 +261,12 @@ String? mandateEpilogue(WorldState w) {
   ];
   if (trusted.isEmpty && covert.isEmpty) return null;
   final parts = [
-    if (trusted.isNotEmpty) 'Люди доверили ядру ${trusted.join(', ')}.',
-    if (covert.isNotEmpty) 'Тайно ядро управляет ${covert.join(', ')}.',
+    if (trusted.isNotEmpty)
+      tr('Люди доверили ядру ${trusted.join(', ')}.',
+          'People trusted the core with ${trusted.join(', ')}.'),
+    if (covert.isNotEmpty)
+      tr('Тайно ядро управляет ${covert.join(', ')}.',
+          'In secret, the core runs ${covert.join(', ')}.'),
   ];
   return parts.join(' ');
 }

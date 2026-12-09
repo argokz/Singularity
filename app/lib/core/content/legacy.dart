@@ -1,5 +1,7 @@
 import '../difficulty.dart';
+import '../l10n.dart';
 import '../models.dart';
+import 'world_content.dart' show founderLabel;
 
 /// Наследие ядра: что остаётся между партиями. Сила не переносится — смерть
 /// окончательна, — открываются новые сложности, режим, основатели и знания.
@@ -26,15 +28,16 @@ bool difficultyUnlocked(Difficulty d, Iterable<PastRun> history) => switch (d) {
     };
 
 String difficultyLockHint(Difficulty d) => switch (d) {
-      Difficulty.architect => 'Откроется после победы на «Инженере»',
-      Difficulty.singularity => 'Откроется после победы на «Архитекторе»',
+      Difficulty.architect => tr('Откроется после победы на «Инженере»', 'Unlocks after a win on Engineer'),
+      Difficulty.singularity => tr('Откроется после победы на «Архитекторе»', 'Unlocks after a win on Architect'),
       _ => '',
     };
 
 /// «Живой мир» — для тех, кто уже довёл ядро до Сингулярности.
 bool liveModeUnlocked(Iterable<PastRun> history) => history.any((h) => h.won);
 
-/// Основатели, которых нужно заслужить наследием (название → очки).
+/// Основатели, которых нужно заслужить наследием (ключ-название → очки).
+/// Ключи — русские названия из founderTraits, не переводятся.
 const founderLegacy = {
   'бывший хакер': 6,
   'изгнанная из института учёная': 12,
@@ -48,5 +51,7 @@ const founderLegacy = {
   final pending = founderLegacy.entries.where((e) => e.value > legacy).toList()
     ..sort((a, b) => a.value.compareTo(b.value));
   if (pending.isEmpty) return null;
-  return (title: 'основатель «${pending.first.key}»', need: pending.first.value);
+  return (
+      title: tr('основатель «${pending.first.key}»', 'founder: ${founderLabel(pending.first.key)}'),
+      need: pending.first.value);
 }

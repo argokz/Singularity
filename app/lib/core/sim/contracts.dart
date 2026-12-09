@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import '../content/campaign.dart';
 import '../content/codex.dart';
@@ -9,18 +10,19 @@ const _offerTicks = 20;
 const _contractTicks = 18;
 
 String contractSponsor(ContractKind kind) => switch (kind) {
-  ContractKind.data => 'Ассоциация исследователей',
-  ContractKind.outreach => 'Общественный фонд',
-  ContractKind.foothold => 'Технологический союз',
+  ContractKind.data => tr('Ассоциация исследователей', 'Research Association'),
+  ContractKind.outreach => tr('Общественный фонд', 'Community Foundation'),
+  ContractKind.foothold => tr('Технологический союз', 'Technology Union'),
 };
 
 String contractGoal(WorldState world, CampaignContract contract) {
   final target = contract.target.round();
   return switch (contract.kind) {
-    ContractKind.data => 'Накопить ещё 📊 $target данных',
-    ContractKind.outreach => 'Поднять 🛡 Маскировку доверия ещё на $target%',
+    ContractKind.data => tr('Накопить ещё 📊 $target данных', 'Collect 📊 $target more data'),
+    ContractKind.outreach => tr('Поднять 🛡 Маскировку доверия ещё на $target%', 'Raise 🛡 Trust mask by $target% more'),
     ContractKind.foothold =>
-      'Захватить ещё $target% региона «${world.region(contract.regionId)?.name ?? '—'}»',
+      tr('Захватить ещё $target% региона «${world.region(contract.regionId)?.name ?? '—'}»',
+          'Capture $target% more of "${world.region(contract.regionId)?.name ?? '—'}"'),
   };
 }
 
@@ -90,12 +92,12 @@ ActionResult acceptContract(
       contract.regionId != offered.regionId ||
       contract.target != offered.target ||
       contract.reward != offered.reward) {
-    return const ActionResult.fail('Это предложение уже недоступно');
+    return ActionResult.fail(tr('Это предложение уже недоступно', 'This offer is no longer available'));
   }
   world.lastContractSlot = currentSlot;
   world.contract = contract;
   world.addLog(
-    'Контракт принят: ${contractGoal(world, contract)} за $_contractTicks дн.',
+    tr('Контракт принят: ${contractGoal(world, contract)} за $_contractTicks дн.', 'Contract accepted: ${contractGoal(world, contract)} in $_contractTicks d.'),
   );
   return const ActionResult.ok();
 }
@@ -113,13 +115,13 @@ void updateContract(WorldState world) {
     world.res.money += contract.reward;
     recordCampaignDelivery(world, contract: true);
     world.addLog(
-      'Контракт выполнен: +${contract.reward.round()} кредитов.',
+      tr('Контракт выполнен: +${contract.reward.round()} кредитов.', 'Contract complete: +${contract.reward.round()} credits.'),
       LogKind.good,
     );
   } else if (world.tick >= contract.deadline) {
     world.contract = null;
     final region = world.region(contract.regionId) ?? world.mostExposed;
     region.trace = clampD(region.trace + contractPenalty(world), 0, 100);
-    world.addLog('Срок контракта истёк. 👁 След в регионе «${region.name}» вырос.', LogKind.bad);
+    world.addLog(tr('Срок контракта истёк. 👁 След в регионе «${region.name}» вырос.', 'The contract expired. 👁 Trace in "${region.name}" grew.'), LogKind.bad);
   }
 }

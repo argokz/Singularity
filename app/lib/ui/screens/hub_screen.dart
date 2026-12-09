@@ -18,6 +18,8 @@ class HubScreen extends StatelessWidget {
   static const _colors = {
     'Основатель': Manga.acid,
     'Кот Байт': Manga.teal,
+    'Founder': Manga.acid,
+    'Byte the Cat': Manga.teal,
   };
 
   /// Цвет реплики: у героев кампании — по роли, имя зависит от страны.

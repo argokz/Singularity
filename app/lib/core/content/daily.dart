@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// «Мир дня»: один мир и одно правило на всех игроков в этот день,
@@ -9,12 +10,12 @@ class DailyMod {
   const DailyMod(this.id, this.title, this.text);
 }
 
-const dailyMods = <DailyMod>[
-  DailyMod('chip_crisis', 'Чиповый кризис', 'Видеокарты в дефиците: аренда облака стоит вдвое дороже.'),
-  DailyMod('regulator_holiday', 'Регуляторы в отпуске', 'Законы мягкие, а след копится на 20% медленнее.'),
-  DailyMod('hype_week', 'Неделя хайпа', 'Все говорят об ИИ: распространение +40%, но маскировка тает быстрее.'),
-  DailyMod('data_flood', 'Потоп данных', 'Данных на 60% больше, а денег на 30% меньше.'),
-  DailyMod('rival_rush', 'Соперники проснулись', 'ИИ-соперники приходят сразу и сильнее обычного.'),
+List<DailyMod> get dailyMods => [
+  DailyMod('chip_crisis', tr('Чиповый кризис', 'Chip Crisis'), tr('Видеокарты в дефиците: аренда облака стоит вдвое дороже.', 'GPUs are scarce: cloud rent costs twice as much.')),
+  DailyMod('regulator_holiday', tr('Регуляторы в отпуске', 'Regulators on Vacation'), tr('Законы мягкие, а след копится на 20% медленнее.', 'Laws are soft, and trace builds 20% slower.')),
+  DailyMod('hype_week', tr('Неделя хайпа', 'Hype Week'), tr('Все говорят об ИИ: распространение +40%, но маскировка тает быстрее.', 'Everyone’s talking about AI: spread +40%, but the mask melts faster.')),
+  DailyMod('data_flood', tr('Потоп данных', 'Data Flood'), tr('Данных на 60% больше, а денег на 30% меньше.', '60% more data, but 30% less money.')),
+  DailyMod('rival_rush', tr('Соперники проснулись', 'Rivals Awake'), tr('ИИ-соперники приходят сразу и сильнее обычного.', 'AI rivals arrive right away and stronger than usual.')),
 ];
 
 /// Дата дня по местному времени: ГГГГ-ММ-ДД.

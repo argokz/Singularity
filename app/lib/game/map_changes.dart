@@ -7,6 +7,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/sim/core_memory.dart' show memoriesWith;
 import '../core/sim/rescue.dart' show rescueDaysLeft;
@@ -19,6 +20,8 @@ enum HomeMapState {
     'lit_stop',
     'Освещённая остановка',
     'Вечерний рейс ходит: остановку нашли.',
+    'A lit bus stop',
+    'The evening bus runs: the stop was found.',
   ),
 
   /// Отчёт приняли как есть: остановку закрыли, люди ждут зря.
@@ -26,6 +29,8 @@ enum HomeMapState {
     'closed_stop',
     'Очередь у закрытой остановки',
     'Остановку потеряли в отчёте — люди ждут зря.',
+    'A queue at a closed stop',
+    'The stop got lost in the report — people wait in vain.',
   ),
 
   /// Водитель пришёл на слушания, горожане его слушают.
@@ -33,12 +38,18 @@ enum HomeMapState {
     'hearing',
     'Жители на слушаниях',
     'Водитель рассказал горожанам о пропавшей остановке.',
+    'Residents at the hearing',
+    'The driver told the townspeople about the missing stop.',
   );
 
-  const HomeMapState(this.file, this.title, this.caption);
+  const HomeMapState(this.file, this._titleRu, this._captionRu, this._titleEn, this._captionEn);
   final String file;
-  final String title;
-  final String caption;
+  final String _titleRu;
+  final String _captionRu;
+  final String _titleEn;
+  final String _captionEn;
+  String get title => tr(_titleRu, _titleEn);
+  String get caption => tr(_captionRu, _captionEn);
 
   String get asset => 'assets/art/map/$file.webp';
 }
@@ -64,19 +75,35 @@ HomeMapState? homeMapState(WorldState w) {
 String homeMapCaption(WorldState w, HomeMapState state) {
   final c = w.routeCase;
   if (c == null) return state.caption;
-  final stop = c.missingStop.isEmpty ? '' : ' «${c.missingStop}»';
+  final stop = c.missingStop.isEmpty
+      ? ''
+      : tr(' «${c.missingStop}»', ' "${c.missingStop}"');
   return switch (state) {
-    HomeMapState.litStop =>
+    HomeMapState.litStop => tr(
       'Остановка$stop снова светится: вечерний рейс ходит.',
+      'The stop$stop is lit again: the evening bus runs.',
+    ),
     HomeMapState.closedStop =>
       c.hearing == RouteHearing.kept
-          ? 'Остановку$stop так и не вернули: люди ждут зря.'
-          : 'Остановки$stop нет в отчёте: люди ждут автобус зря.',
+          ? tr(
+              'Остановку$stop так и не вернули: люди ждут зря.',
+              'The stop$stop was never restored: people wait in vain.',
+            )
+          : tr(
+              'Остановки$stop нет в отчёте: люди ждут автобус зря.',
+              'The stop$stop is missing from the report: people wait for a bus in vain.',
+            ),
     HomeMapState.hearing =>
       c.hearing == RouteHearing.restored
-          ? 'Жители отстояли остановку$stop на слушаниях.'
-          : 'Водитель ${c.driverName} ${g(c.driverGender, 'пришёл', 'пришла')} '
-                'на слушания с ведомостью.',
+          ? tr(
+              'Жители отстояли остановку$stop на слушаниях.',
+              'Residents defended the stop$stop at the hearing.',
+            )
+          : tr(
+              'Водитель ${c.driverName} ${g(c.driverGender, 'пришёл', 'пришла')} '
+                  'на слушания с ведомостью.',
+              'Driver ${c.driverName} came to the hearing with the log sheet.',
+            ),
   };
 }
 
@@ -88,17 +115,24 @@ List<String> homeMapReasons(WorldState w) {
   final facts = memoriesWith(w, 'route_case')
     ..sort((a, b) => a.tick.compareTo(b.tick));
   if (facts.isNotEmpty) {
-    return [for (final m in facts) 'День ${m.tick}. ${m.text}'];
+    return [
+      for (final m in facts) tr('День ${m.tick}. ${m.text}', 'Day ${m.tick}. ${m.text}'),
+    ];
   }
   final stop = c.missingStop.isEmpty
-      ? 'остановку'
-      : 'остановку «${c.missingStop}»';
+      ? tr('остановку', 'the stop')
+      : tr('остановку «${c.missingStop}»', 'the stop "${c.missingStop}"');
   return [
     switch (c.status) {
-      RouteCaseStatus.found =>
+      RouteCaseStatus.found => tr(
         '${c.agentName} ${g(c.agentGender, 'сшил', 'сшила')} журнал вечернего рейса и '
             '${g(c.agentGender, 'нашёл', 'нашла')} $stop.',
-      _ => 'Город принял отчёт о вечернем рейсе как есть и потерял $stop.',
+        '${c.agentName} stitched together the evening bus log and found $stop.',
+      ),
+      _ => tr(
+        'Город принял отчёт о вечернем рейсе как есть и потерял $stop.',
+        'The city accepted the evening bus report as is and lost $stop.',
+      ),
     },
   ];
 }

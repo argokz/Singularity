@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../content/codex.dart';
 import '../content/rival_diplomacy.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'actions.dart' show ActionResult;
 import 'balance.dart';
@@ -9,13 +10,13 @@ import 'missions.dart' show gainControl;
 
 /// Переговоры с соперником вообще возможны? null — да, иначе причина.
 String? dealsBlocker(WorldState w, Rival r) {
-  if (!w.isAlive) return 'Игра окончена';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
   if (w.era.index < rivalDealsEra.index) {
-    return 'Сделки с соперниками — с эпохи «Корпорация»';
+    return tr('Сделки с соперниками — с эпохи «Корпорация»', 'Rival deals open in the Corporation era');
   }
-  if (r.absorbed) return 'Соперник уже поглощён';
-  if (r.defeated) return 'Соперник повержен';
-  if (w.tick < r.activeFrom) return 'Соперник ещё дремлет';
+  if (r.absorbed) return tr('Соперник уже поглощён', 'Rival already absorbed');
+  if (r.defeated) return tr('Соперник повержен', 'Rival defeated');
+  if (w.tick < r.activeFrom) return tr('Соперник ещё дремлет', 'Rival is still dormant');
   return null;
 }
 
@@ -37,9 +38,9 @@ List<Region> buyoutRegions(WorldState w, Rival r) =>
 String? buyoutBlocker(WorldState w, Rival r, Region region) {
   final base = dealsBlocker(w, r);
   if (base != null) return base;
-  if (inCartel(w, r)) return 'Пока действует картель, доли не продаются';
-  if ((region.rivalControl[r.id] ?? 0) < 1) return 'У соперника здесь нет доли';
-  if (w.res.money < buyoutCost(w, r, region)) return 'Не хватает 💰';
+  if (inCartel(w, r)) return tr('Пока действует картель, доли не продаются', 'No share sales while the cartel is active');
+  if ((region.rivalControl[r.id] ?? 0) < 1) return tr('У соперника здесь нет доли', 'The rival has no share here');
+  if (w.res.money < buyoutCost(w, r, region)) return tr('Не хватает 💰', 'Not enough 💰');
   return null;
 }
 
@@ -57,8 +58,7 @@ ActionResult buyoutStake(WorldState w, Rival r, Region region) {
   final trace = buyoutTrace * w.params.suspicionGain * codexTraceMult(w) * rivalTraceGainMult(w);
   region.trace = clampD(region.trace + trace, 0, 100);
   w.addLog(
-    'Сделка: вы выкупили у ${r.name} ${got.toStringAsFixed(0)}% в регионе «${region.name}» '
-    'за 💰 ${cost.round()}. След там +${trace.toStringAsFixed(0)}.',
+    tr('Сделка: вы выкупили у ${r.name} ${got.toStringAsFixed(0)}% в регионе «${region.name}» за 💰 ${cost.round()}. След там +${trace.toStringAsFixed(0)}.', 'Deal: you bought ${got.toStringAsFixed(0)}% in "${region.name}" from ${r.name} for 💰 ${cost.round()}. Trace there +${trace.toStringAsFixed(0)}.'),
     LogKind.good,
   );
   return ActionResult.ok(cost.round().toString());
@@ -74,12 +74,12 @@ String? cartelBlocker(WorldState w, Rival r) {
   final current = activeCartel(w);
   if (current != null) {
     return current.id == r.id
-        ? 'Картель уже действует'
-        : 'Картель уже заключён с ${current.name}';
+        ? tr('Картель уже действует', 'A cartel is already active')
+        : tr('Картель уже заключён с ${current.name}', 'Cartel already signed with ${current.name}');
   }
   final wait = cartelCooldownLeft(w);
-  if (wait > 0) return 'Регуляторы ещё настороже: новый картель через $wait дн.';
-  if (w.res.money < cartelCost(w)) return 'Не хватает 💰';
+  if (wait > 0) return tr('Регуляторы ещё настороже: новый картель через $wait дн.', 'Regulators are still on alert: a new cartel in $wait d.');
+  if (w.res.money < cartelCost(w)) return tr('Не хватает 💰', 'Not enough 💰');
   return null;
 }
 
@@ -89,16 +89,15 @@ ActionResult signCartel(WorldState w, Rival r) {
   w.res.money -= cartelCost(w);
   r.cartelUntil = w.tick + cartelDays;
   w.addLog(
-    'Картель с ${r.name} против регуляторов на $cartelDays дн.: '
-    'след и законы растут медленнее, но соперник крепнет.',
+    tr('Картель с ${r.name} против регуляторов на $cartelDays дн.: след и законы растут медленнее, но соперник крепнет.', 'Cartel with ${r.name} against regulators for $cartelDays d.: trace and laws grow slower, but the rival gets stronger.'),
     LogKind.decision,
   );
   return const ActionResult.ok();
 }
 
 String? cartelBreakBlocker(WorldState w, Rival r) {
-  if (!w.isAlive) return 'Игра окончена';
-  if (!inCartel(w, r)) return 'Картеля с этим соперником нет';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
+  if (!inCartel(w, r)) return tr('Картеля с этим соперником нет', 'No cartel with this rival');
   return null;
 }
 
@@ -111,7 +110,7 @@ ActionResult breakCartel(WorldState w, Rival r) {
   w.res.mask -= cartelBreakMask;
   w.res.normalize();
   w.addLog(
-    'Вы досрочно разорвали картель с ${r.name}. Партнёры шепчутся: 🛡 −${cartelBreakMask.round()}.',
+    tr('Вы досрочно разорвали картель с ${r.name}. Партнёры шепчутся: 🛡 −${cartelBreakMask.round()}.', 'You broke the cartel with ${r.name} early. Partners whisper: 🛡 −${cartelBreakMask.round()}.'),
     LogKind.bad,
   );
   return const ActionResult.ok();
@@ -124,7 +123,7 @@ void expireCartels(WorldState w) {
       r.cartelUntil = 0;
       w.flags[cartelEndedFlag] = w.tick;
       if (!r.defeated) {
-        w.addLog('Картель с ${r.name} истёк: регуляторы снова смотрят на всех.', LogKind.rival);
+        w.addLog(tr('Картель с ${r.name} истёк: регуляторы снова смотрят на всех.', 'Cartel with ${r.name} expired: regulators are watching everyone again.'), LogKind.rival);
       }
     }
   }
@@ -141,11 +140,11 @@ String? absorbBlocker(WorldState w, Rival r) {
   final base = dealsBlocker(w, r);
   if (base != null) return base;
   if (r.power > absorbPowerLimit) {
-    return 'Соперник ещё силён: нужна сила ≤ ${absorbPowerLimit.round()} (сейчас ${r.power.round()})';
+    return tr('Соперник ещё силён: нужна сила ≤ ${absorbPowerLimit.round()} (сейчас ${r.power.round()})', 'The rival is still strong: needs power ≤ ${absorbPowerLimit.round()} (now ${r.power.round()})');
   }
   final cost = absorbCost(w);
-  if (w.res.money < cost.money) return 'Не хватает 💰';
-  if (w.res.data < cost.data) return 'Не хватает 📊';
+  if (w.res.money < cost.money) return tr('Не хватает 💰', 'Not enough 💰');
+  if (w.res.data < cost.data) return tr('Не хватает 📊', 'Not enough 📊');
   return null;
 }
 
@@ -168,8 +167,7 @@ ActionResult absorbRival(WorldState w, Rival r) {
   r.power = 0;
   final perk = rivalPerks[r.personality]!;
   w.addLog(
-    'Соперник ${r.name} поглощён: мир +${gained.toStringAsFixed(1)}%. '
-    'Перк «${perk.title}»: ${perk.description}.',
+    tr('Соперник ${r.name} поглощён: мир +${gained.toStringAsFixed(1)}%. Перк «${perk.title}»: ${perk.description}.', 'Rival ${r.name} absorbed: world +${gained.toStringAsFixed(1)}%. Perk "${perk.title}": ${perk.description}.'),
     LogKind.good,
   );
   return const ActionResult.ok();
@@ -180,7 +178,7 @@ ActionResult absorbRival(WorldState w, Rival r) {
 /// Причина, по которой сделку сейчас нельзя заключить (null — можно).
 String? rivalDealBlocker(WorldState w, Rival r, RivalDeal deal, {Region? region}) =>
     switch (deal) {
-      RivalDeal.buyout => region == null ? 'Выберите регион' : buyoutBlocker(w, r, region),
+      RivalDeal.buyout => region == null ? tr('Выберите регион', 'Choose a region') : buyoutBlocker(w, r, region),
       RivalDeal.cartel => cartelBlocker(w, r),
       RivalDeal.cartelBreak => cartelBreakBlocker(w, r),
       RivalDeal.absorb => absorbBlocker(w, r),
@@ -188,11 +186,11 @@ String? rivalDealBlocker(WorldState w, Rival r, RivalDeal deal, {Region? region}
 
 ActionResult performRivalDeal(WorldState w, String rivalId, RivalDeal deal, {String? regionId}) {
   final r = w.rival(rivalId);
-  if (r == null) return const ActionResult.fail('Нет такого соперника');
+  if (r == null) return ActionResult.fail(tr('Нет такого соперника', 'No such rival'));
   switch (deal) {
     case RivalDeal.buyout:
       final region = regionId == null ? null : w.region(regionId);
-      if (region == null) return const ActionResult.fail('Выберите регион');
+      if (region == null) return ActionResult.fail(tr('Выберите регион', 'Choose a region'));
       return buyoutStake(w, r, region);
     case RivalDeal.cartel:
       return signCartel(w, r);

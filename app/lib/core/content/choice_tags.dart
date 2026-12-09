@@ -1,15 +1,16 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// Подписи меток вариантов (для карточки и Кодекса).
-const choiceTagTitles = <String, String>{
-  'aggressive': 'агрессия',
-  'deceptive': 'обман',
-  'surveillance': 'слежка',
-  'data_grab': 'захват данных',
-  'public': 'шумиха',
-  'secret': 'тайный ход',
-  'cautious': 'отступление',
-  'generous': 'щедрость',
+Map<String, String> get choiceTagTitles => {
+  'aggressive': tr('агрессия', 'aggression'),
+  'deceptive': tr('обман', 'deceit'),
+  'surveillance': tr('слежка', 'surveillance'),
+  'data_grab': tr('захват данных', 'data grab'),
+  'public': tr('шумиха', 'buzz'),
+  'secret': tr('тайный ход', 'secret move'),
+  'cautious': tr('отступление', 'retreat'),
+  'generous': tr('щедрость', 'generosity'),
 };
 
 /// Метки варианта: присланные рассказчиком или выведенные из эффектов.

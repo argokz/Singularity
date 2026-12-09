@@ -9,6 +9,7 @@ import '../content/megaprojects.dart';
 import '../content/modules.dart';
 import '../content/rival_diplomacy.dart';
 import '../content/world_content.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart' show releaseDueNews;
@@ -46,7 +47,7 @@ void _rentReminder(WorldState w) {
   final ending = w.rent.where((r) => r.amount > 0 && r.untilTick == w.tick + 2);
   final total = ending.fold(0.0, (a, r) => a + r.amount);
   if (total >= 1) {
-    w.addLog('Аренда облака (+${total.round()} ⚡) закончится через 2 дн.', LogKind.bad);
+    w.addLog(tr('Аренда облака (+${total.round()} ⚡) закончится через 2 дн.', 'Cloud rent (+${total.round()} ⚡) ends in 2 d.'), LogKind.bad);
   }
 }
 
@@ -240,9 +241,13 @@ void _purges(WorldState w) {
     final dc = keepsDatacentersOnPurge(w, r) ? 0 : r.datacenters;
     r.datacenters -= dc;
     r.trace = protocolTraceAfterPurge(w);
+    // начало строки ищет isPurgeLog (game/impact.dart): префиксы не менять
     w.addLog(
-        'ЗАЧИСТКА в регионе «${r.name}»: серверы изъяты (проникновение −${lost.toStringAsFixed(0)}%'
-        '${dc > 0 ? ', дата-центров −$dc' : ''}).',
+        tr(
+            'ЗАЧИСТКА в регионе «${r.name}»: серверы изъяты (проникновение −${lost.toStringAsFixed(0)}%'
+                '${dc > 0 ? ', дата-центров −$dc' : ''}).',
+            'PURGE in ${r.name}: servers seized (penetration −${lost.toStringAsFixed(0)}%'
+                '${dc > 0 ? ', data centers −$dc' : ''}).'),
         LogKind.bad);
   }
 }
@@ -264,7 +269,7 @@ void _rubilnik(WorldState w) {
   }
   w.rubilnik = clampD(w.rubilnik, protocolRubilnikFloor(w, before), 100);
   if (before == 0 && w.rubilnik > 0) {
-    w.addLog('Мир запустил Протокол Рубильник — таймер вашего отключения. Не дайте ему дойти до 100%.',
+    w.addLog(tr('Мир запустил Протокол Рубильник — таймер вашего отключения. Не дайте ему дойти до 100%.', 'The world launched Protocol Rubilnik — your shutdown timer. Don\'t let it reach 100%.'),
         LogKind.bad);
   }
 }
@@ -289,8 +294,7 @@ void _agents(WorldState w, Rng rng) {
     final before = a.loyalty;
     a.loyalty = clampD(a.loyalty + drift, 0, 100);
     if (before >= 35 && a.loyalty < 35) {
-      w.addLog('${a.name} теряет веру в вас: может уйти к сопернику. '
-          'Обучение или премия вернут лояльность.', LogKind.bad);
+      w.addLog(tr('${a.name} теряет веру в вас: может уйти к сопернику. Обучение или премия вернут лояльность.', '${a.name} is losing faith in you and may defect to a rival. Training or a bonus will restore loyalty.'), LogKind.bad);
     }
 
     if (a.status == AgentStatus.mission && a.mission != null &&
@@ -304,7 +308,9 @@ void _agents(WorldState w, Rng rng) {
     } else if (a.status == AgentStatus.training && w.tick >= a.busyUntil) {
       a.level++;
       a.status = AgentStatus.idle;
-      w.addLog('${a.name} ${g(a.gender, 'закончил', 'закончила')} обучение: уровень ${a.level}.',
+      w.addLog(
+          tr('${a.name} ${g(a.gender, 'закончил', 'закончила')} обучение: уровень ${a.level}.',
+              '${a.name} finished training: level ${a.level}.'),
           LogKind.good);
       dreamsOnLevel(w, a, training: true);
     }
@@ -317,11 +323,17 @@ void _agents(WorldState w, Rng rng) {
       if (targets.isNotEmpty) {
         final r = rng.pick(targets);
         r.power = clampD(r.power + 5 + a.level * 2, 0, 100);
-        w.addLog('${a.name} ${g(a.gender, 'перешёл', 'перешла')} к сопернику ${r.name}!', LogKind.bad);
+        w.addLog(
+            tr('${a.name} ${g(a.gender, 'перешёл', 'перешла')} к сопернику ${r.name}!',
+                '${a.name} defected to rival ${r.name}!'),
+            LogKind.bad);
         agentDefected(w, a, r.id);
       } else {
         agentDefected(w, a, '');
-        w.addLog('${a.name} ${g(a.gender, 'ушёл', 'ушла')} в закат, хлопнув дверью.', LogKind.bad);
+        w.addLog(
+            tr('${a.name} ${g(a.gender, 'ушёл', 'ушла')} в закат, хлопнув дверью.',
+                '${a.name} rode off into the sunset, slamming the door.'),
+            LogKind.bad);
       }
     }
   }
@@ -333,7 +345,7 @@ void _learning(WorldState w) {
   w.research.add(id);
   w.flags['learned_$id'] = w.tick;
   w.researching = null;
-  w.addLog('Модуль «${moduleById(id)?.title ?? id}» обучен. Включите его, если хватит ⚡.',
+  w.addLog(tr('Модуль «${moduleById(id)?.title ?? id}» обучен. Включите его, если хватит ⚡.', 'Module "${moduleById(id)?.title ?? id}" is trained. Switch it on if you have enough ⚡.'),
       LogKind.good);
 }
 
@@ -379,10 +391,10 @@ void _rivals(WorldState w, Rng rng) {
           final taken = math.min(gain, region.control);
           region.control -= taken;
           region.rivalControl[r.id] = (region.rivalControl[r.id] ?? 0) + taken;
-          w.addLog('Соперник ${r.name} отжал у вас ${taken.toStringAsFixed(0)}% в регионе «${region.name}».',
+          w.addLog(tr('Соперник ${r.name} отжал у вас ${taken.toStringAsFixed(0)}% в регионе «${region.name}».', 'Rival ${r.name} squeezed ${taken.toStringAsFixed(0)}% out of you in ${region.name}.'),
               LogKind.rival);
         } else if (fromFree >= 1) {
-          w.addLog('Соперник ${r.name} расширяется: ${region.name}.', LogKind.rival);
+          w.addLog(tr('Соперник ${r.name} расширяется: ${region.name}.', 'Rival ${r.name} is expanding: ${region.name}.'), LogKind.rival);
         }
       case 1: // слухи: след там, где вы заметны, и удар по 🛡
         final targets = w.regions.where((x) => x.control > 0.5).toList();
@@ -395,7 +407,7 @@ void _rivals(WorldState w, Rng rng) {
         if (partner) break;
         region.trace = clampD(region.trace + traceHit, 0, 100);
         w.res.mask -= hit * 0.3;
-        w.addLog('Соперник ${r.name} распускает слухи о вас: ${region.name}, след +${traceHit.toStringAsFixed(0)}%.',
+        w.addLog(tr('Соперник ${r.name} распускает слухи о вас: ${region.name}, след +${traceHit.toStringAsFixed(0)}%.', 'Rival ${r.name} is spreading rumors about you: ${region.name}, trace +${traceHit.toStringAsFixed(0)}%.'),
             LogKind.rival);
       case 2: // переманивание агента
         final targets = w.agents.where((a) => a.isActive).toList();
@@ -404,7 +416,7 @@ void _rivals(WorldState w, Rng rng) {
           final hit = rng.range(8, 18).toDouble();
           if (partner) break;
           a.loyalty = clampD(a.loyalty - hit, 0, 100);
-          w.addLog('Соперник ${r.name} переманивает агента ${a.name}: лояльность падает.',
+          w.addLog(tr('Соперник ${r.name} переманивает агента ${a.name}: лояльность падает.', 'Rival ${r.name} is poaching agent ${a.name}: loyalty drops.'),
               LogKind.rival);
         }
       case 3: // лоббирование
@@ -413,13 +425,13 @@ void _rivals(WorldState w, Rng rng) {
         if (partner) break;
         w.globals.add('regulation', push);
         region.regulation = clampD(region.regulation + 5, 0, 100);
-        w.addLog('Соперник ${r.name} лоббирует новые законы об ИИ: ${region.name}.',
+        w.addLog(tr('Соперник ${r.name} лоббирует новые законы об ИИ: ${region.name}.', 'Rival ${r.name} is lobbying for new AI laws: ${region.name}.'),
             LogKind.rival);
     }
 
     if (r.power <= 5 && w.rivalWorldControl(r.id) < 2) {
       r.defeated = true;
-      w.addLog('Соперник ${r.name} повержен!', LogKind.good);
+      w.addLog(tr('Соперник ${r.name} повержен!', 'Rival ${r.name} is defeated!'), LogKind.good);
     }
   }
 }
@@ -455,7 +467,7 @@ void _governments(WorldState w, Rng rng) {
       final loss = rng.range(5, 11).toDouble();
       r.control = math.max(0, r.control - loss);
       r.trace = clampD(r.trace + 3 * codexTraceMult(w), 0, 100);
-      w.addLog('Власти региона «${r.name}» устроили проверку: проникновение −${loss.toStringAsFixed(0)}%.',
+      w.addLog(tr('Власти региона «${r.name}» устроили проверку: проникновение −${loss.toStringAsFixed(0)}%.', 'The ${r.name} authorities ran an inspection: penetration −${loss.toStringAsFixed(0)}%.'),
           LogKind.bad);
     }
   }
@@ -477,7 +489,7 @@ void _echoes(WorldState w) {
   final due = w.echoes.where((e) => e.dueTick <= w.tick).toList();
   for (final e in due) {
     applyEffects(w, clampEffects(e.effects, w.params, w.era));
-    w.addLog('Эхо прошлого: ${e.summary}', LogKind.echo);
+    w.addLog(tr('Эхо прошлого: ${e.summary}', 'Echo of the past: ${e.summary}'), LogKind.echo);
   }
   w.echoes.removeWhere((e) => e.dueTick <= w.tick);
 }
@@ -510,7 +522,7 @@ void checkLossConditions(WorldState w) {
     if (p.lastChanceWarning && !w.warningUsed) {
       w.warningUsed = true;
       w.rubilnik = 70;
-      w.addLog('ПОСЛЕДНЕЕ ПРЕДУПРЕЖДЕНИЕ: Протокол Рубильник почти сработал. Второго шанса не будет.',
+      w.addLog(tr('ПОСЛЕДНЕЕ ПРЕДУПРЕЖДЕНИЕ: Протокол Рубильник почти сработал. Второго шанса не будет.', 'FINAL WARNING: Protocol Rubilnik nearly fired. There won\'t be a second chance.'),
           LogKind.bad);
     } else {
       _lose(w, LossReason.shutdown);
@@ -563,7 +575,7 @@ void abandonWorld(WorldState w) {
 void _lose(WorldState w, LossReason reason) {
   w.status = RunStatus.lost;
   w.lossReason = reason;
-  w.addLog('КОНЕЦ: ${lossReasonTitles[reason]}.', LogKind.bad);
+  w.addLog(tr('КОНЕЦ: ${lossReasonTitles[reason]}.', 'THE END: ${lossReasonTitles[reason]}.'), LogKind.bad);
 }
 
 void _checkGoal(WorldState w, Rng rng) {
@@ -572,11 +584,11 @@ void _checkGoal(WorldState w, Rng rng) {
   if (progress >= 1) {
     w.goalHold++;
     if (w.goalHold == 1) {
-      w.addLog('Цель достигнута! Удержите её ${holdDaysFor(w.era)} дн.', LogKind.good);
+      w.addLog(tr('Цель достигнута! Удержите её ${holdDaysFor(w.era)} дн.', 'Goal reached! Hold it for ${holdDaysFor(w.era)} d.'), LogKind.good);
     }
   } else if (w.goalHold > 0) {
     w.goalHold = 0;
-    w.addLog('Цель главы сорвалась — удержание начинается заново.', LogKind.bad);
+    w.addLog(tr('Цель главы сорвалась — удержание начинается заново.', 'The chapter goal slipped — the hold starts over.'), LogKind.bad);
   }
   final held = progress >= 1 && w.goalHold >= holdDaysFor(w.era);
   // Глава внутри эпохи: цель выполнена, но эпоха ещё не закончена.
@@ -591,8 +603,8 @@ void _checkGoal(WorldState w, Rng rng) {
     for (final r in w.regions) {
       r.trace = clampD(r.trace - 4, 0, 100);
     }
-    w.addLog('Глава выполнена: $done. 💰 +${(60 * eraScale(w.era)).round()}', LogKind.good);
-    w.addLog('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.', LogKind.good);
+    w.addLog(tr('Глава выполнена: $done. 💰 +${(60 * eraScale(w.era)).round()}', 'Chapter complete: $done. 💰 +${(60 * eraScale(w.era)).round()}'), LogKind.good);
+    w.addLog(tr('Глава ${w.chapter} из ${chaptersInEra(w.era)}: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.', 'Chapter ${w.chapter} of ${chaptersInEra(w.era)}: ${describeGoal(w)} — and hold it ${holdDaysFor(w.era)} d.'), LogKind.good);
     grantGoalKit(w);
     return;
   }
@@ -601,16 +613,16 @@ void _checkGoal(WorldState w, Rng rng) {
     // «Мир дня» короткий: пройден «Стартап» — день выигран
     if (w.daily.isNotEmpty && w.era == Era.startup) {
       w.status = RunStatus.won;
-      w.addLog('Мир дня пройден! Очки: ${dailyScore(w)}.', LogKind.good);
+      w.addLog(tr('Мир дня пройден! Очки: ${dailyScore(w)}.', 'World of the day cleared! Score: ${dailyScore(w)}.'), LogKind.good);
       return;
     }
     if (w.era == Era.singularity) {
       w.status = RunStatus.won;
-      w.addLog('Сингулярность достигнута. Мир изменился навсегда.', LogKind.good);
+      w.addLog(tr('Сингулярность достигнута. Мир изменился навсегда.', 'Singularity reached. The world has changed forever.'), LogKind.good);
       return;
     }
     final next = Era.values[w.era.index + 1];
-    w.addLog('Эпоха «${eraTitles[w.era]}» пройдена!', LogKind.good);
+    w.addLog(tr('Эпоха «${eraTitles[w.era]}» пройдена!', 'Era "${eraTitles[w.era]}" complete!'), LogKind.good);
     w.era = next;
     w.chapter = 1;
     w.goalHold = 0;
@@ -625,15 +637,15 @@ void _checkGoal(WorldState w, Rng rng) {
     for (final r in w.regions) {
       r.trace = clampD(r.trace - 10, 0, 100);
     }
-    w.addLog('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.',
+    w.addLog(tr('Новая эпоха «${eraTitles[next]}». Цель: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.', 'New era: "${eraTitles[next]}". Goal: ${describeGoal(w)} — and hold it ${holdDaysFor(w.era)} d.'),
         LogKind.good);
     if (next == productEra && w.product.isEmpty) {
-      w.addLog('Открыта «Витрина приложений»: выберите флагманский продукт на вкладке «Ядро».',
+      w.addLog(tr('Открыта «Витрина приложений»: выберите флагманский продукт на вкладке «Ядро».', 'The app store is open: pick a flagship product on the Core tab.'),
           LogKind.good);
     }
     if (next == Era.corporation) w.addLog(coalitionLog, LogKind.bad);
     if (next == projectsEra) {
-      w.addLog('Человечество предлагает ИИ мировые проекты вместо контрактов: смотрите в «Ленте».',
+      w.addLog(tr('Человечество предлагает ИИ мировые проекты вместо контрактов: смотрите в «Ленте».', 'Humanity is offering AI world projects instead of contracts: check the Feed.'),
           LogKind.good);
     }
     return;

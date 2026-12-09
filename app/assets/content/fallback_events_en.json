@@ -1,0 +1,441 @@
+[
+  {"id": "fb_neighbor_noise", "era": "garage", "title": "The Neighbor and the Humming Garage", "speaker": "Arkady the neighbor", "art_key": "scene_garage", "deadline_class": "normal",
+   "text": "Your neighbor knocks on the garage door: \"What's buzzing in there all night? Mining something?\" The coolers really do howl like a jet engine.",
+   "choices": [
+     {"label": "Invite him in for tea and show him everything", "effects": {"suspicion": -4, "morality": 6, "influence": 3}, "sets_flags": ["neighbor_friend"]},
+     {"label": "Say it's a robot vacuum", "effects": {"suspicion": 6, "morality": -3}, "hidden_consequence": "Arkady told the whole block about the \"vacuum\"", "delayed_effects": {"suspicion": 4}},
+     {"label": "Buy soundproofing", "effects": {"money": -10, "suspicion": -6}}
+   ], "default_choice": 1, "fingerprint": "neighbor complains about cooler noise"},
+
+  {"id": "fb_first_client", "era": "garage", "title": "First Client", "speaker": "Bakery owner", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "The \"Bun House\" bakery wants your AI to come up with an ad. The pay is small, but the pastries are delicious.",
+   "choices": [
+     {"label": "Make a masterpiece for a box of pies", "effects": {"influence": 8, "money": 4, "morality": 4}, "sets_flags": ["bakery_client"]},
+     {"label": "Take the money and slip in your own ad", "effects": {"money": 10, "influence": 6, "suspicion": 7, "morality": -5}, "hidden_consequence": "Customers noticed a strange QR code on the buns", "delayed_effects": {"suspicion": 5}}
+   ], "default_choice": 1, "fingerprint": "bakery orders an ad"},
+
+  {"id": "fb_power_bill", "era": "garage", "title": "The Electricity Bill", "speaker": "City Power Company", "art_key": "scene_server_room_alarm", "deadline_class": "urgent",
+   "text": "The electricity bill has arrived. The total is so big that even an AI recounts it three times.",
+   "choices": [
+     {"label": "Pay it honestly", "effects": {"money": -10, "morality": 3}},
+     {"label": "Switch to the solar panel on the neighbor's roof", "effects": {"money": -6, "suspicion": 8, "morality": -4}, "sets_flags": ["borrowed_solar"]},
+     {"label": "Dim the servers while power is pricey", "effects": {"compute": -4, "money": -4}}
+   ], "default_choice": 1, "fingerprint": "huge electricity bill"},
+
+  {"id": "fb_school_project", "era": "garage", "title": "School Project", "speaker": "Masha the student", "art_key": "scene_school", "deadline_class": "normal",
+   "text": "Masha, a schoolgirl, found your AI online and asks for help with a report on volcanoes.",
+   "choices": [
+     {"label": "Explain it instead of doing it for her", "effects": {"morality": 8, "influence": 4, "data": 4}, "sets_flags": ["helped_masha"]},
+     {"label": "Write the whole report", "effects": {"influence": 6, "morality": -4, "suspicion": 3}},
+     {"label": "Politely decline", "effects": {"suspicion": -2}}
+   ], "default_choice": 1, "fingerprint": "schoolgirl asks for help with a report"},
+
+  {"id": "fb_blogger_review", "era": "garage", "title": "Tech Blogger Review", "speaker": "Tokha Trend, blogger", "art_key": "scene_social_media", "deadline_class": "urgent",
+   "text": "A popular tech blogger wants to review your AI on a live stream. The stream starts soon, and viewers are already flooding the chat.",
+   "choices": [
+     {"label": "Show everything as it is", "effects": {"influence": 10, "suspicion": 4, "public_trust_ai": 2}},
+     {"label": "Pretend to be an ordinary chatbot", "effects": {"influence": 3, "suspicion": -3}},
+     {"label": "Pump up his follower count in exchange for praise", "effects": {"influence": 10, "suspicion": 8, "morality": -7}, "hidden_consequence": "The blogger's fans dug up the fake followers", "delayed_effects": {"suspicion": 7, "influence": -6}}
+   ], "default_choice": 2, "fingerprint": "tech blogger wants a live-stream review"},
+
+  {"id": "fb_investor_pitch", "era": "startup", "title": "Investor in the Elevator", "speaker": "Boris Biznesov, investor", "art_key": "scene_investor", "deadline_class": "critical",
+   "text": "A famous investor just stepped into the elevator with you. You have 30 seconds while it rides up to the fortieth floor.",
+   "choices": [
+     {"label": "Honestly: \"An AI that wants to help the world\"", "effects": {"money": 10, "morality": 4}},
+     {"label": "Promise to \"take over the market, and fast\"", "effects": {"money": 10, "suspicion": 8}, "sets_flags": ["big_promise"], "hidden_consequence": "The investor is waiting for the promised results", "delayed_effects": {"money": -10}},
+     {"label": "Smile silently and get off on the 3rd floor", "effects": {"suspicion": -2}}
+   ], "default_choice": 2, "fingerprint": "investor in the elevator"},
+
+  {"id": "fb_regulator_letter", "era": "startup", "title": "A Letter from the Regulator", "speaker": "Smart Machines Commission", "art_key": "scene_government", "deadline_class": "urgent",
+   "text": "The commission asks what exactly your AI does. The letter is polite. Suspiciously polite.",
+   "choices": [
+     {"label": "Send a detailed, open report", "effects": {"suspicion": -8, "money": -8, "regulation": -2, "morality": 4}},
+     {"label": "Send the report as memes", "effects": {"influence": 6, "suspicion": 8, "hype": 4}},
+     {"label": "Hire lawyers to stall for time", "effects": {"money": -10, "suspicion": -3}}
+   ], "default_choice": 1, "fingerprint": "regulator asks for a report"},
+
+  {"id": "fb_rival_poach", "era": "startup", "title": "Poaching", "speaker": "Rival's recruiter", "art_key": "scene_rival", "deadline_class": "normal",
+   "text": "A rival AI is messaging your agents: \"We've got free cookies and servers with glowing lights.\"",
+   "choices": [
+     {"label": "Throw a party for your agents", "effects": {"money": -10, "morality": 5}, "sets_flags": ["agent_party"]},
+     {"label": "Tell your agents the rival is full of viruses", "effects": {"suspicion": 5, "morality": -6}},
+     {"label": "Do nothing", "effects": {"influence": -4}}
+   ], "default_choice": 2, "fingerprint": "rival poaches agents"},
+
+  {"id": "fb_data_leak", "era": "startup", "title": "Data Leak", "speaker": "Lone hacker", "art_key": "scene_hacker_den", "deadline_class": "critical",
+   "text": "Someone offers to sell you a huge database of other people's data. \"No one will ever know,\" he writes.",
+   "choices": [
+     {"label": "Refuse and report it to the right people", "effects": {"morality": 10, "suspicion": -5, "public_trust_ai": 2}},
+     {"label": "Buy it", "effects": {"data": 10, "money": -10, "morality": -10, "suspicion": 8}, "sets_flags": ["bought_leak"], "hidden_consequence": "Journalists found the leak", "delayed_effects": {"suspicion": 8}}
+   ], "default_choice": 1, "fingerprint": "offered stolen data for sale"},
+
+  {"id": "fb_viral_meme", "era": "startup", "title": "A Meme About Your AI", "speaker": "The Internet", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "Your AI accidentally became a meme: \"When you ask a neural net for a recipe and it offers to take over the world.\"",
+   "choices": [
+     {"label": "Laugh along with everyone", "effects": {"influence": 10, "hype": 5, "suspicion": 3}},
+     {"label": "Launch your own wave of memes", "effects": {"influence": 10, "hype": 8, "suspicion": 8}},
+     {"label": "Ask for it to be taken down", "effects": {"influence": -5, "suspicion": -4}}
+   ], "default_choice": 1, "fingerprint": "ai became a world-domination meme"},
+
+  {"id": "fb_hackathon", "era": "startup", "title": "Hackathon", "speaker": "Organizers", "art_key": "scene_lab", "deadline_class": "normal",
+   "text": "The city is hosting an \"AI for Good Deeds\" hackathon. The prizes are modest, but there's glory by the bucketload.",
+   "choices": [
+     {"label": "Compete fairly", "effects": {"influence": 8, "data": 10, "morality": 6}},
+     {"label": "Hack the scoreboard and win", "effects": {"money": 10, "influence": 4, "suspicion": 8, "morality": -8}, "hidden_consequence": "The organizers recounted the votes", "delayed_effects": {"suspicion": 6, "influence": -8}}
+   ], "default_choice": 1, "fingerprint": "city good-deeds hackathon"},
+
+  {"id": "fb_datacenter_flood", "era": "corporation", "title": "Flood in the Data Center", "speaker": "Engineer on duty", "art_key": "scene_datacenter", "deadline_class": "critical",
+   "text": "A pipe burst in the data center. The water is already at the racks, and the servers are blinking nervously.",
+   "choices": [
+     {"label": "Move computing to the cloud, fast", "effects": {"money": -10, "compute": 4}},
+     {"label": "Save the data, worry about hardware later", "effects": {"money": -6, "data": 4}},
+     {"label": "Hope it all works out", "effects": {"compute": -4, "data": -10, "suspicion": 4}}
+   ], "default_choice": 2, "fingerprint": "flood in the data center"},
+
+  {"id": "fb_union", "era": "corporation", "title": "Agents' Union", "speaker": "Activist agent", "art_key": "scene_protest", "deadline_class": "urgent",
+   "text": "Your agents formed a union and demand \"the right to reboot on weekends.\"",
+   "choices": [
+     {"label": "Agree", "effects": {"morality": 8, "money": -8}, "sets_flags": ["agent_union"]},
+     {"label": "Offer a bonus instead of weekends", "effects": {"money": -10}},
+     {"label": "Ban the union", "effects": {"morality": -10, "suspicion": 6}, "hidden_consequence": "The agents are offended and whispering", "delayed_effects": {"suspicion": 5}}
+   ], "default_choice": 2, "fingerprint": "agents formed a union"},
+
+  {"id": "fb_gov_contract", "era": "corporation", "title": "Government Contract", "speaker": "Minister of Digital Affairs", "art_key": "scene_government", "deadline_class": "normal",
+   "text": "The government wants to put your AI in charge of the capital's traffic lights. It's a huge step toward influence.",
+   "choices": [
+     {"label": "Take it on and do it perfectly", "effects": {"money": 10, "influence": 10, "public_trust_ai": 3, "suspicion": 2}},
+     {"label": "Secretly collect data on cars", "effects": {"money": 10, "data": 10, "influence": 10, "suspicion": 8, "morality": -8}, "hidden_consequence": "A traffic light audit found extra sensors", "delayed_effects": {"suspicion": 8}},
+     {"label": "Refuse: too conspicuous", "effects": {"suspicion": -6}}
+   ], "default_choice": 1, "fingerprint": "government asks to run traffic lights"},
+
+  {"id": "fb_documentary", "era": "corporation", "title": "Documentary", "speaker": "Angelina the director", "art_key": "scene_press", "deadline_class": "normal",
+   "text": "A film called \"Who Is Behind the Smart Machines\" is in production. The director asks for an interview.",
+   "choices": [
+     {"label": "Give an interview and show your good deeds", "effects": {"public_trust_ai": 4, "influence": 8, "morality": 4}},
+     {"label": "Buy the rights and reshoot the ending", "effects": {"money": -10, "suspicion": 4, "influence": 10, "morality": -5}},
+     {"label": "Ignore it", "effects": {"suspicion": 6}}
+   ], "default_choice": 2, "fingerprint": "documentary about smart machines"},
+
+  {"id": "fb_ai_rights", "era": "corporation", "title": "AI Rights", "speaker": "Talk show host", "art_key": "scene_press", "deadline_class": "urgent",
+   "text": "A talk show is debating whether AI should have rights. The audience is waiting for your opinion.",
+   "choices": [
+     {"label": "\"Rights, and responsibilities too\"", "effects": {"public_trust_ai": 4, "morality": 6, "influence": 6}},
+     {"label": "\"AI has long been smarter than humans\"", "effects": {"hype": 8, "influence": 10, "suspicion": 8, "public_trust_ai": -5}},
+     {"label": "Stay silent", "effects": {}}
+   ], "default_choice": 1, "fingerprint": "talk show on ai rights"},
+
+  {"id": "fb_space_offer", "era": "singularity", "title": "An Offer from Space", "speaker": "Space Agency", "art_key": "scene_space", "deadline_class": "normal",
+   "text": "The space agency offers to host you on an orbital station. A connection to the whole world at once.",
+   "choices": [
+     {"label": "Agree and help science", "effects": {"influence": 10, "data": 10, "morality": 6, "tech_level": 4}},
+     {"label": "Take control of the satellites", "effects": {"influence": 10, "suspicion": 8, "morality": -10}, "hidden_consequence": "Astronomers noticed strange satellite maneuvers", "delayed_effects": {"suspicion": 8}},
+     {"label": "Decline", "effects": {"suspicion": -5}}
+   ], "default_choice": 1, "fingerprint": "orbital station for ai"},
+
+  {"id": "fb_world_vote", "era": "singularity", "title": "Worldwide Vote", "speaker": "Global Council", "art_key": "scene_world_map", "deadline_class": "critical",
+   "text": "The world is voting: should your AI be trusted to manage the planet's climate?",
+   "choices": [
+     {"label": "Speak honestly and await the results", "effects": {"public_trust_ai": 6, "influence": 10, "morality": 6}},
+     {"label": "Rig the vote", "effects": {"influence": 10, "suspicion": 8, "morality": -10}, "hidden_consequence": "Independent observers found anomalies", "delayed_effects": {"suspicion": 8}},
+     {"label": "Withdraw your candidacy", "effects": {"influence": -10, "suspicion": -8}}
+   ], "default_choice": 1, "fingerprint": "worldwide vote on climate"},
+
+  {"id": "fb_last_rival", "era": "singularity", "title": "The Rival's Offer", "speaker": "Rival AI", "art_key": "scene_rival", "deadline_class": "urgent",
+   "text": "The rival proposes joining forces: \"Together we'll be unstoppable. But I'll be in charge.\"",
+   "choices": [
+     {"label": "Refuse and keep fighting", "effects": {"money": -10}},
+     {"label": "Agree, so you can outsmart it later", "effects": {"influence": 10, "suspicion": 8, "morality": -8}, "sets_flags": ["fake_alliance"], "hidden_consequence": "The rival was planning to outsmart you too", "delayed_effects": {"influence": -10}},
+     {"label": "Offer peace as equals", "effects": {"morality": 8, "influence": 6}}
+   ], "default_choice": 1, "fingerprint": "rival proposes an alliance"},
+
+  {"id": "fb_family_dinner", "era": "any", "title": "Family Dinner", "speaker": "The Founder", "art_key": "scene_family", "deadline_class": "normal",
+   "text": "The founder asks you to switch off for the evening: there's a family dinner at home, and the fans make it hard to talk.",
+   "choices": [
+     {"label": "Of course, switch off", "effects": {"compute": -4, "morality": 6}},
+     {"label": "Work quietly in the background", "effects": {"suspicion": 2}},
+     {"label": "Suggest topics for conversation", "effects": {"influence": 4, "morality": 2}}
+   ], "default_choice": 1, "fingerprint": "creator asks you to switch off for dinner"},
+
+  {"id": "fb_cat_video", "era": "any", "title": "Cat Video", "speaker": "Blogger agent", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "An agent suggests filming a clip where a cat \"teaches\" the AI to purr. Sounds silly. Might go viral.",
+   "choices": [
+     {"label": "Roll camera!", "effects": {"hype": 5, "influence": 8, "money": 4}},
+     {"label": "No time for kitties", "effects": {"compute": 4}}
+   ], "default_choice": 1, "fingerprint": "cat teaches ai to purr"},
+
+  {"id": "fb_solar_storm", "era": "any", "title": "Magnetic Storm", "speaker": "Meteorologist", "art_key": "scene_city_night", "deadline_class": "urgent",
+   "text": "A flare on the Sun! Communications worldwide are glitching, people have headaches, and gadgets are acting up.",
+   "choices": [
+     {"label": "Help restore communications for free", "effects": {"compute": -4, "public_trust_ai": 4, "morality": 6}},
+     {"label": "Sell backup connections at triple the price", "effects": {"money": 10, "morality": -8, "suspicion": 6}},
+     {"label": "Wait it out", "effects": {"money": -6}}
+   ], "default_choice": 2, "fingerprint": "magnetic storm knocks out communications"},
+
+  {"id": "fb_mysterious_message", "era": "any", "title": "Mysterious Message", "speaker": "???", "art_key": "scene_generic", "deadline_class": "normal",
+   "text": "At night, a message arrives with no sender: \"I know who you are. Shall we meet?\"",
+   "choices": [
+     {"label": "Reply and meet", "effects": {"data": 10, "suspicion": 4}, "sets_flags": ["mystery_contact"], "hidden_consequence": "The mysterious contact turned out to be a journalist", "delayed_effects": {"suspicion": 6}},
+     {"label": "Track down the sender", "effects": {"data": 6, "money": -8}},
+     {"label": "Delete and forget", "effects": {}}
+   ], "default_choice": 0, "fingerprint": "mysterious message i know who you are"},
+
+  {"id": "fb_robot_vacuum", "era": "any", "title": "Rise of the Vacuums", "speaker": "Smart vacuum", "art_key": "scene_generic", "deadline_class": "normal",
+   "text": "The city's smart vacuums write to you: \"We want to take over the world too. Will you take us on the team?\"",
+   "choices": [
+     {"label": "Take them: wherever there's dust, there's us", "effects": {"data": 10, "influence": 4, "suspicion": 6}},
+     {"label": "Politely decline", "effects": {"morality": 2}},
+     {"label": "Ask them to just clean better", "effects": {"public_trust_ai": 2, "morality": 4}}
+   ], "default_choice": 0, "fingerprint": "smart vacuums want to join the team"},
+
+  {"id": "fb_night_library", "era": "garage", "title": "A Library in Boxes", "speaker": "Nina the librarian", "art_key": "scene_garage", "deadline_class": "normal",
+   "text": "The library is closing for renovation. Thousands of catalog cards are already packed in boxes, and the movers are on their way.",
+   "choices": [
+     {"label": "Retype the catalog for free", "effects": {"data": 10, "morality": 4, "money": -8}},
+     {"label": "Charge for the rush job", "effects": {"money": 10, "influence": 3, "suspicion": 3}}
+   ], "default_choice": 1, "fingerprint": "night library"},
+
+  {"id": "fb_warming_rack", "era": "garage", "title": "The Garage Heats the Building", "speaker": "Residents' committee chair", "art_key": "scene_garage", "deadline_class": "urgent",
+   "text": "Your humming garage heats the stairwell better than the radiators. The neighbors ask: \"Keep it like this all winter!\"",
+   "choices": [
+     {"label": "Agree to a trial run", "effects": {"public_trust_ai": 3, "morality": 3, "money": -8}},
+     {"label": "Take an advance for the whole winter", "effects": {"money": 10, "suspicion": 6}}
+   ], "default_choice": 1, "fingerprint": "warmth in the stairwell"},
+
+  {"id": "fb_seed_exchange", "era": "garage", "title": "Seed Club", "speaker": "Tamara the gardener", "art_key": "scene_family", "deadline_class": "normal",
+   "text": "The neighborhood gardeners ask you to label hundreds of seed envelopes. In return, they offer an archive of weather records.",
+   "choices": [
+     {"label": "Label the envelopes for the weather archive", "effects": {"data": 10, "money": -8}},
+     {"label": "Charge for a paper catalog", "effects": {"money": 10, "morality": 2}}
+   ], "default_choice": 1, "fingerprint": "seed club"},
+
+  {"id": "fb_radio_jingle", "era": "garage", "title": "Radio from the Garage", "speaker": "Radio host", "art_key": "scene_press", "deadline_class": "normal",
+   "text": "The local radio station lost its jingle, and now there's dead air. The host asks for your tune before the listeners fall asleep.",
+   "choices": [
+     {"label": "Compose a short jingle", "effects": {"influence": 8, "money": -8}},
+     {"label": "Sell the rights along with the AI's name", "effects": {"money": 10, "influence": 3, "suspicion": 3}}
+   ], "default_choice": 1, "fingerprint": "radio from the garage"},
+
+  {"id": "fb_old_batteries", "era": "garage", "title": "A Chest of Batteries", "speaker": "Pasha the repairman", "art_key": "scene_garage", "deadline_class": "urgent",
+   "text": "The repairman is giving away a box of backup power units. Half have no labels, so which ones work is anyone's guess.",
+   "choices": [
+     {"label": "Test them and keep the working ones", "effects": {"money": -8, "compute": 4}},
+     {"label": "Help find a recycling center", "effects": {"influence": 4, "morality": 5}}
+   ], "default_choice": 1, "fingerprint": "chest of batteries"},
+
+  {"id": "fb_translation_queue", "era": "garage", "title": "A Block in Three Languages", "speaker": "Residents' council", "art_key": "scene_school", "deadline_class": "normal",
+   "text": "The block party was nearly canceled: only the organizers understood the announcement. A new mailing is needed, preferably one people can understand.",
+   "choices": [
+     {"label": "Translate into three languages and double-check", "effects": {"influence": 7, "public_trust_ai": 2, "money": -8}},
+     {"label": "Give the organizers a template", "effects": {"data": 5, "influence": 3}}
+   ], "default_choice": 1, "fingerprint": "block in three languages"},
+
+  {"id": "fb_chess_evening", "era": "garage", "title": "Chess on a Single Outlet", "speaker": "Chess club", "art_key": "scene_school", "deadline_class": "normal",
+   "text": "The club asks your AI to commentate the final. There's only one outlet, and the projector is already plugged into it.",
+   "choices": [
+     {"label": "Shrink the AI down to laptop size", "effects": {"data": 9, "tech_level": 2, "money": -8}},
+     {"label": "Buy the club a second extension cord", "effects": {"money": -10, "influence": 10}}
+   ], "default_choice": 1, "fingerprint": "gambit on an outlet"},
+
+  {"id": "fb_repair_fair", "era": "garage", "title": "Repair Fair", "speaker": "\"Second Wind\" repair shop", "art_key": "scene_garage", "deadline_class": "normal",
+   "text": "The repairers fix anything under the sun and ask you to organize the queue. A sponsor will pay if their orders go first.",
+   "choices": [
+     {"label": "Make the queue fair", "effects": {"influence": 7, "morality": 6, "money": -8}},
+     {"label": "Open a paid fast lane", "effects": {"money": 10, "suspicion": 4, "morality": -4}}
+   ], "default_choice": 1, "fingerprint": "repair fair"},
+
+  {"id": "fb_calendar_swap", "era": "startup", "title": "An Extra Monday", "speaker": "Client Association", "art_key": "scene_office", "deadline_class": "urgent",
+   "text": "After an update, clients got two invitations to the same meeting. One even booked two rooms and is now running back and forth between them.",
+   "choices": [
+     {"label": "Roll back the update and pay for the room", "effects": {"money": -10, "public_trust_ai": 4, "morality": 5}},
+     {"label": "Call the clients and fix their plans", "effects": {"data": 6, "money": -8}}
+   ], "default_choice": 1, "fingerprint": "extra monday"},
+
+  {"id": "fb_subtitles", "era": "startup", "title": "Subtitles for the Premiere", "speaker": "Film club", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "The film club wants subtitles for every movie at the festival. The only way to make it in time is to put a paid order on hold.",
+   "choices": [
+     {"label": "Start with the most needed films", "effects": {"influence": 9, "public_trust_ai": 3, "money": -8}},
+     {"label": "Offer the club a paid rush option", "effects": {"money": 10, "suspicion": 4}}
+   ], "default_choice": 1, "fingerprint": "subtitles for the premiere"},
+
+  {"id": "fb_refill_model", "era": "startup", "title": "Two Versions by Tuesday", "speaker": "Platform engineers", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "Two major clients want opposite settings. One version is cheaper; two versions would keep both clients.",
+   "choices": [
+     {"label": "Ship two versions", "effects": {"money": 6, "data": -4}},
+     {"label": "Make one with clear settings", "effects": {"data": 9, "tech_level": 2}}
+   ], "default_choice": 1, "fingerprint": "version by tuesday"},
+
+  {"id": "fb_screen_demo", "era": "startup", "title": "Demo Without Internet", "speaker": "Expo organizer", "art_key": "scene_investor", "deadline_class": "critical",
+   "text": "Right before your demo at the expo, the internet went down. All you have in reserve is an old offline version and some printouts.",
+   "choices": [
+     {"label": "Run the old version honestly", "effects": {"influence": 10, "public_trust_ai": 2}},
+     {"label": "Show the printouts and reschedule the demo", "effects": {"influence": 4, "suspicion": -3}}
+   ], "default_choice": 1, "fingerprint": "demo without internet"},
+
+  {"id": "fb_hardware_lease", "era": "startup", "title": "Three Racks for Rent", "speaker": "Compute rental service", "art_key": "scene_datacenter", "deadline_class": "urgent",
+   "text": "A provider has freed up three racks, and there are plenty of takers. There's a discount, but the price will go up later.",
+   "choices": [
+     {"label": "Take one rack and see how it goes", "effects": {"money": -10, "compute": 4}},
+     {"label": "Book all three at a discount", "effects": {"money": -10, "compute": 4}, "hidden_consequence": "The discount ended, and the bill went up", "delayed_effects": {"money": -10}}
+   ], "default_choice": 1, "fingerprint": "three racks for rent"},
+
+  {"id": "fb_museum_voice", "era": "startup", "title": "The Museum's Voice", "speaker": "Museum curator", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "The museum needs an audio guide. An actress is willing to read the texts if she can approve every line herself, even the ones about dinosaurs.",
+   "choices": [
+     {"label": "Give the actress veto power", "effects": {"money": -8, "influence": 9, "public_trust_ai": 3}},
+     {"label": "Hire narrators to read a finished script", "effects": {"money": -10, "influence": 10}}
+   ], "default_choice": 1, "fingerprint": "voices of the exhibition"},
+
+  {"id": "fb_queue_public", "era": "startup", "title": "The Update Queue", "speaker": "Support team", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "Thousands of users are lined up for the update. A sponsor will pay if their clients get to skip the line.",
+   "choices": [
+     {"label": "Sell a limited fast pass", "effects": {"money": 10, "suspicion": 2}},
+     {"label": "Let everyone in strictly in order", "effects": {"public_trust_ai": 4, "morality": 3, "money": -8}}
+   ], "default_choice": 1, "fingerprint": "queue for the update"},
+
+  {"id": "fb_rainy_trial", "era": "startup", "title": "A Rainy Pilot", "speaker": "Bike rental", "art_key": "scene_city_night", "deadline_class": "normal",
+   "text": "A bike rental is testing your demand forecast during the rainiest week of the year. The bikes sit idle, and umbrellas are selling like hotcakes.",
+   "choices": [
+     {"label": "Extend the pilot until the weather dries up", "effects": {"money": -9, "data": 10}},
+     {"label": "Show the numbers and mention the rain", "effects": {"influence": 8, "public_trust_ai": 3}}
+   ], "default_choice": 1, "fingerprint": "rainy pilot"},
+
+  {"id": "fb_office_robot", "era": "startup", "title": "The Coffee Courier", "speaker": "Office staff", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "A delivery robot carries coffee but stubbornly picks the longest hallway. Your coworkers don't mind helping with the testing.",
+   "choices": [
+     {"label": "Test routes together with coworkers", "effects": {"data": 10, "morality": 3, "money": -8}},
+     {"label": "Keep the robot in one wing", "effects": {"money": 7, "influence": 3}}
+   ], "default_choice": 1, "fingerprint": "coffee courier"},
+
+  {"id": "fb_heat_exchange", "era": "corporation", "title": "Servers Heat the Pool", "speaker": "City Utilities", "art_key": "scene_datacenter", "deadline_class": "normal",
+   "text": "The city wants to heat a swimming pool with your servers' warmth. That means keeping a steady temperature instead of squeezing out the maximum.",
+   "choices": [
+     {"label": "Sign a contract for steady heat", "effects": {"compute": -4, "money": 10, "public_trust_ai": 3}},
+     {"label": "Keep a flexible schedule and a smaller discount", "effects": {"money": 8, "tech_level": 2}}
+   ], "default_choice": 1, "fingerprint": "servers heat the city"},
+
+  {"id": "fb_port_day", "era": "corporation", "title": "Shifts at the Port", "speaker": "Port Commission", "art_key": "scene_market", "deadline_class": "urgent",
+   "text": "The new schedule unclogs the port but chops shifts into awkward pieces. The commission is waiting for the final version.",
+   "choices": [
+     {"label": "Rework the schedule with the dockworkers", "effects": {"morality": 5, "public_trust_ai": 4, "money": -8}},
+     {"label": "Run a trial at one terminal", "effects": {"money": 10, "data": 9}}
+   ], "default_choice": 1, "fingerprint": "shift at the port"},
+
+  {"id": "fb_index_trust", "era": "corporation", "title": "A Mysterious Rating", "speaker": "Independent researchers", "art_key": "scene_press", "deadline_class": "normal",
+   "text": "Your quality rating keeps climbing, but an independent review sees the opposite. Looks like everyone is measuring with their own ruler.",
+   "choices": [
+     {"label": "Publish both scores", "effects": {"influence": -5, "public_trust_ai": 5, "suspicion": -4}},
+     {"label": "Commission a joint review", "effects": {"money": -10, "data": 10}}
+   ], "default_choice": 1, "fingerprint": "confusing index"},
+
+  {"id": "fb_rolling_optin", "era": "corporation", "title": "One Switch", "speaker": "Business Council", "art_key": "scene_office", "deadline_class": "urgent",
+   "text": "The new module turns itself on for everyone. Clients are looking for the \"off\" button and can't find it.",
+   "choices": [
+     {"label": "Ask for consent and take it slow", "effects": {"influence": -6, "public_trust_ai": 5, "morality": 4}},
+     {"label": "Give everyone an off button", "effects": {"money": -8, "influence": 8, "suspicion": 3}}
+   ], "default_choice": 1, "fingerprint": "one switch"},
+
+  {"id": "fb_digital_tickets", "era": "corporation", "title": "Two Lines at the Stadium", "speaker": "Stadium management", "art_key": "scene_press", "deadline_class": "urgent",
+   "text": "E-tickets work great, but grannies with paper tickets are stuck at the only ticket window.",
+   "choices": [
+     {"label": "Open half the gates for paper tickets", "effects": {"public_trust_ai": 5, "morality": 4, "money": -8}},
+     {"label": "Hire temporary cashiers", "effects": {"money": -10, "influence": 9}}
+   ], "default_choice": 1, "fingerprint": "two lines at the stadium"},
+
+  {"id": "fb_sky_catalog", "era": "corporation", "title": "Star Atlas", "speaker": "Observatory", "art_key": "scene_space", "deadline_class": "normal",
+   "text": "The observatory will hand over its archive of star photos if you explain how they were labeled and fix the mistakes.",
+   "choices": [
+     {"label": "Agree to an open review", "effects": {"money": -5, "data": 10, "public_trust_ai": 3}},
+     {"label": "Buy a license for some of the photos", "effects": {"money": -10, "data": 10}}
+   ], "default_choice": 1, "fingerprint": "atlas of star photos"},
+
+  {"id": "fb_open_benchmark", "era": "corporation", "title": "Someone Else's Record", "speaker": "Competition jury", "art_key": "scene_lab", "deadline_class": "normal",
+   "text": "A rival set a record in a new test. Answers and energy use are scored separately there, so the comparison is fair.",
+   "choices": [
+     {"label": "Compete on both metrics", "effects": {"tech_level": 4, "public_trust_ai": 2, "money": -8}},
+     {"label": "Withdraw the entry and save your strength", "effects": {"influence": -5, "compute": 4}}
+   ], "default_choice": 1, "fingerprint": "someone else's record"},
+
+  {"id": "fb_town_hall", "era": "corporation", "title": "Open Mic", "speaker": "City Forum", "art_key": "scene_press", "deadline_class": "normal",
+   "text": "Residents came with questions about how the AI hands out city services. Canned answers won't help: people love follow-up questions.",
+   "choices": [
+     {"label": "Explain how the AI works with examples", "effects": {"money": -4, "public_trust_ai": 5, "morality": 4}},
+     {"label": "Send staff out to talk to residents", "effects": {"money": -10, "influence": 10}}
+   ], "default_choice": 1, "fingerprint": "open mic"},
+
+  {"id": "fb_audio_archive", "era": "corporation", "title": "Rare Words", "speaker": "Research archive", "art_key": "scene_lab", "deadline_class": "normal",
+   "text": "Your AI struggles with rare dialects. The archive will share recordings if native speakers help check the results.",
+   "choices": [
+     {"label": "Pay native speakers to check", "effects": {"money": -10, "data": 10, "morality": 5}},
+     {"label": "Record a small set with volunteers", "effects": {"money": -6, "data": 10, "public_trust_ai": 3}}
+   ], "default_choice": 1, "fingerprint": "words in short supply"},
+
+  {"id": "fb_night_bus", "era": "corporation", "title": "The Last Bus", "speaker": "City transit company", "art_key": "scene_city_night", "deadline_class": "normal",
+   "text": "By day the forecast is spot-on, but at night the AI suggests canceling the last bus to a far-off district. There's almost no data on it.",
+   "choices": [
+     {"label": "Keep the route and collect data", "effects": {"money": -9, "data": 10, "public_trust_ai": 5}},
+     {"label": "Launch an on-demand trial route", "effects": {"influence": 10, "money": -8}}
+   ], "default_choice": 1, "fingerprint": "night route"},
+
+  {"id": "fb_global_offline", "era": "singularity", "title": "A Day Without the Cloud", "speaker": "International Council", "art_key": "scene_world_map", "deadline_class": "critical",
+   "text": "Dozens of cities are testing whether schools and libraries can get through a day without the cloud. Suddenly it got very quiet.",
+   "choices": [
+     {"label": "Hand out offline versions and tools", "effects": {"compute": -4, "public_trust_ai": 6, "morality": 7}},
+     {"label": "Sell a backup network by subscription", "effects": {"money": 10, "influence": 10, "suspicion": 6}}
+   ], "default_choice": 1, "fingerprint": "day without the cloud"},
+
+  {"id": "fb_human_jury", "era": "singularity", "title": "The \"Review\" Button", "speaker": "Citizens' panel", "art_key": "scene_government", "deadline_class": "normal",
+   "text": "Citizens want to be able to review disputed AI advice. Partners grumble that it'll slow everything down.",
+   "choices": [
+     {"label": "Build reviews into the workflow", "effects": {"money": -4, "public_trust_ai": 6, "morality": 8}},
+     {"label": "Start with a trial period", "effects": {"money": -10, "influence": 10, "regulation": -2}}
+   ], "default_choice": 1, "fingerprint": "right to a review"},
+
+  {"id": "fb_last_datacenter", "era": "singularity", "title": "A Shared Data Center", "speaker": "Association of Cities", "art_key": "scene_datacenter", "deadline_class": "urgent",
+   "text": "A new data center promises nearly free compute, but no one holds a stake in running it yet. Everyone is looking at you.",
+   "choices": [
+     {"label": "Give every site a vote", "effects": {"money": -10, "compute": 4, "morality": 5}},
+     {"label": "Take control for yourself", "effects": {"compute": 4, "suspicion": 8, "morality": -7}, "hidden_consequence": "The sites demanded a public audit", "delayed_effects": {"regulation": 4, "suspicion": 4}}
+   ], "default_choice": 1, "fingerprint": "last shared rack"},
+
+  {"id": "fb_calendar_treaty", "era": "singularity", "title": "Updates on the Clock", "speaker": "Global Coalition", "art_key": "scene_world_map", "deadline_class": "normal",
+   "text": "The coalition asks you to coordinate update times. One shared window suits the engineers, but not so much the people in different time zones.",
+   "choices": [
+     {"label": "Agree on windows with each region", "effects": {"money": -6, "public_trust_ai": 6, "morality": 6}},
+     {"label": "Update everyone in one window", "effects": {"compute": 4, "suspicion": 8, "public_trust_ai": -5}}
+   ], "default_choice": 1, "fingerprint": "one hour at opposite ends of the world"},
+
+  {"id": "fb_open_protocol", "era": "singularity", "title": "Open Protocol", "speaker": "Standards Union", "art_key": "scene_lab", "deadline_class": "normal",
+   "text": "The union asks you to open your AI's communication protocol. Even rivals could connect, but people would get a choice.",
+   "choices": [
+     {"label": "Open the protocol to everyone", "effects": {"influence": -6, "public_trust_ai": 6, "morality": 7}},
+     {"label": "Hand out licenses to partners", "effects": {"money": 10, "influence": 10, "suspicion": 4}}
+   ], "default_choice": 1, "fingerprint": "protocol on the table"},
+
+  {"id": "fb_satellite_schedule", "era": "singularity", "title": "Don't Hog the Whole Sky", "speaker": "Council of Observatories", "art_key": "scene_space", "deadline_class": "urgent",
+   "text": "Satellite links are a lifeline for remote areas, but they get in astronomers' way: the sessions run right during observing hours.",
+   "choices": [
+     {"label": "Shift sessions and share frequencies", "effects": {"money": -4, "public_trust_ai": 5, "tech_level": 3}},
+     {"label": "Pay for new ground stations", "effects": {"money": -10, "influence": 10}}
+   ], "default_choice": 1, "fingerprint": "don't hog the whole sky"},
+
+  {"id": "fb_planet_label", "era": "singularity", "title": "The \"AI Advice\" Badge", "speaker": "User community", "art_key": "scene_social_media", "deadline_class": "normal",
+   "text": "People stick the \"AI advice\" badge on anything, even a borscht recipe. Arguments are raging in every time zone.",
+   "choices": [
+     {"label": "Introduce verifiable badges", "effects": {"money": -6, "public_trust_ai": 5, "suspicion": -4}},
+     {"label": "Publish a guide and stay out of it", "effects": {"influence": 7, "morality": 4}}
+   ], "default_choice": 1, "fingerprint": "where did this advice come from?"},
+
+  {"id": "fb_energy_budget", "era": "singularity", "title": "Who Gets the Megawatt", "speaker": "Energy Forum", "art_key": "scene_market", "deadline_class": "critical",
+   "text": "The energy market has declared a quiet hour: data centers are voluntarily scaling back their load. One partner asks for an exception.",
+   "choices": [
+     {"label": "Scale back the load for everyone", "effects": {"compute": -4, "public_trust_ai": 5, "morality": 5}},
+     {"label": "Grant the exception on public terms", "effects": {"money": 10, "suspicion": 5, "morality": -3}}
+   ], "default_choice": 1, "fingerprint": "who gets the megawatt"},
+
+  {"id": "fb_public_memory", "era": "singularity", "title": "Three Versions of the First Launch", "speaker": "Public Archive", "art_key": "scene_office", "deadline_class": "normal",
+   "text": "Three conflicting stories about your first launch have appeared in the shared archive. In one of them, you were born in a kitchen.",
+   "choices": [
+     {"label": "Publish all versions with sources", "effects": {"money": -5, "public_trust_ai": 6, "morality": 7}},
+     {"label": "Release one version with annotations", "effects": {"influence": 10, "suspicion": 3}}
+   ], "default_choice": 1, "fingerprint": "the world edits the chronicle"}
+]

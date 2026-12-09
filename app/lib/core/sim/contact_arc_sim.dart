@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../content/contact_arcs.dart';
 import '../content/contacts.dart';
 import '../models.dart';
@@ -125,7 +126,7 @@ void recordContactArcDecision(WorldState w, StoryEvent event, Choice choice) {
   if (step < 4) {
     if (trust != 0) {
       w.addLog(
-          '${roleOf(c).emoji} ${c.name} ${trust > 0 ? 'запомнит это: доверие растёт' : 'промолчит, но запомнит'}.',
+          '${roleOf(c).emoji} ${c.name} ${trust > 0 ? tr('запомнит это: доверие растёт', 'will remember this: trust grows') : tr('промолчит, но запомнит', 'will stay quiet, but will remember')}.',
           trust > 0 ? LogKind.good : LogKind.bad);
     }
     return;

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../activities/route_case.dart';
 import '../content/world_content.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../content/campaign.dart';
 import '../content/codex.dart';
@@ -48,7 +49,10 @@ void grantMissionXp(WorldState w, Agent a) {
   if (a.xp >= a.level * 3) {
     a.xp = 0;
     a.level++;
-    w.addLog('${a.name} ${g(a.gender, 'получил', 'получила')} уровень ${a.level}.', LogKind.good);
+    w.addLog(
+        tr('${a.name} ${g(a.gender, 'получил', 'получила')} уровень ${a.level}.',
+            '${a.name} reached level ${a.level}.'),
+        LogKind.good);
     dreamsOnLevel(w, a);
   }
 }
@@ -86,13 +90,13 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       case MissionType.infiltrate:
         final gain = rng.range(3, 6) * power * homeTurfMult(w, region);
         final got = gainControl(region, gain, world: w);
-        w.addLog('${a.name}: проникновение удалось. ${region.name} +${got.toStringAsFixed(0)}%.',
+        w.addLog(tr('${a.name}: проникновение удалось. ${region.name} +${got.toStringAsFixed(0)}%.', '${a.name}: infiltration succeeded. ${region.name} +${got.toStringAsFixed(0)}%.'),
             LogKind.good);
       case MissionType.sabotage:
         final rivals = region.rivalControl.entries.where((e) => e.value > 0.5).toList()
           ..sort((x, y) => y.value.compareTo(x.value));
         if (rivals.isEmpty) {
-          w.addLog('${a.name}: у соперников в регионе «${region.name}» нет сил — бить некого.',
+          w.addLog(tr('${a.name}: у соперников в регионе «${region.name}» нет сил — бить некого.', '${a.name}: rivals in "${region.name}" have no strength left — nobody to hit.'),
               LogKind.info);
         } else {
           final rid = rivals.first.key;
@@ -100,7 +104,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
           region.rivalControl[rid] = rivals.first.value - cut;
           final r = w.rival(rid);
           if (r != null) r.power = clampD(r.power - rng.range(4, 8) * power, 0, 100);
-          w.addLog('${a.name}: диверсия удалась — у соперника ${r?.name ?? rid} −${cut.toStringAsFixed(0)}% в регионе «${region.name}».',
+          w.addLog(tr('${a.name}: диверсия удалась — у соперника ${r?.name ?? rid} −${cut.toStringAsFixed(0)}% в регионе «${region.name}».', '${a.name}: sabotage succeeded — rival ${r?.name ?? rid} −${cut.toStringAsFixed(0)}% in "${region.name}".'),
               LogKind.good);
         }
       case MissionType.campaign:
@@ -108,28 +112,28 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
         w.res.mask += mask;
         gainControl(region, rng.range(1, 2) * power, world: w);
         w.globals.add('public_trust_ai', 1);
-        w.addLog('${a.name}: кампания в регионе ${region.name}. 🛡 +${mask.toStringAsFixed(0)}',
+        w.addLog(tr('${a.name}: кампания в регионе ${region.name}. 🛡 +${mask.toStringAsFixed(0)}', '${a.name}: campaign in ${region.name}. 🛡 +${mask.toStringAsFixed(0)}'),
             LogKind.good);
       case MissionType.negotiate:
         region.stance = clampD(region.stance + rng.range(15, 25), -100, 100);
         region.regulation = clampD(region.regulation - rng.range(8, 12), 0, 100);
         w.globals.add('regulation', -1);
         gainControl(region, rng.range(1, 2) * power, world: w);
-        w.addLog('${a.name}: переговоры в регионе ${region.name} прошли тепло.',
+        w.addLog(tr('${a.name}: переговоры в регионе ${region.name} прошли тепло.', '${a.name}: talks in ${region.name} went warmly.'),
             LogKind.good);
       case MissionType.research:
         final d = rng.range(25, 45) * s * power;
         w.res.data += d;
         if (w.researching != null) w.researchDoneTick -= 1;
         w.globals.add('tech_level', 1);
-        w.addLog('${a.name}: собрано 📊 +${d.toStringAsFixed(0)}.', LogKind.good);
+        w.addLog(tr('${a.name}: собрано 📊 +${d.toStringAsFixed(0)}.', '${a.name}: collected 📊 +${d.toStringAsFixed(0)}.'), LogKind.good);
       case MissionType.hype:
         w.globals.add('hype', rng.range(4, 8).toDouble());
         final money = rng.range(30, 60) * s * power * codexProduct(w, (d) => d.hypeMissionMoneyMult);
         gainControl(region, rng.range(1, 2) * power * 0.7, world: w);
         w.res.mask += rng.range(1, 3).toDouble();
         w.res.money += money;
-        w.addLog('${a.name}: ролик завирусился! 💰 +${money.toStringAsFixed(0)}',
+        w.addLog(tr('${a.name}: ролик завирусился! 💰 +${money.toStringAsFixed(0)}', '${a.name}: the video went viral! 💰 +${money.toStringAsFixed(0)}'),
             LogKind.good);
       case MissionType.rescue:
         break; // разобрано выше: resolveRescue
@@ -140,8 +144,11 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
           moneyGained: w.res.money - moneyBefore,
           base: s * power);
       w.addLog(
-          '«${combo.title}»: ${a.name} и ${partner.name} сработали в паре'
-          '${effects.isEmpty ? '.' : ' — $effects.'}',
+          tr(
+              '«${combo.title}»: ${a.name} и ${partner.name} сработали в паре'
+                  '${effects.isEmpty ? '.' : ' — $effects.'}',
+              '"${combo.title}": ${a.name} and ${partner.name} worked as a pair'
+                  '${effects.isEmpty ? '.' : ' — $effects.'}'),
           LogKind.good);
     }
     region.trace = clampD(region.trace + info.suspicionOnSuccess * susMult, 0, 100);
@@ -161,14 +168,16 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     region.trace = clampD(region.trace + info.suspicionOnFail * susMult * (home ? homeTurfFailTrace : 1), 0, 100);
     if (glitch) {
       w.res.mask -= 2;
-      w.addLog('${a.name}: модель сгаллюцинировала посреди операции.', LogKind.bad);
+      w.addLog(tr('${a.name}: модель сгаллюцинировала посреди операции.', '${a.name}: the model hallucinated mid-operation.'), LogKind.bad);
     }
     a.loyalty = clampD(a.loyalty - 5, 0, 100);
     dreamsOnMissionFail(a);
     if (partner != null) {
       dreamsOnMissionFail(partner);
       partner.loyalty = clampD(partner.loyalty - 5, 0, 100);
-      w.addLog('${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')} без результата.',
+      w.addLog(
+          tr('${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')} без результата.',
+              '${partner.name} came back empty-handed.'),
           LogKind.bad);
     }
     final captureChance = (0.12 + region.regulation / 500) * (home ? homeTurfFailTrace : 1);
@@ -176,11 +185,15 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
       a.status = AgentStatus.captured;
       openRescue(w, a, region);
       bondOnCaptured(w, a);
-      w.addLog('${a.name} ${g(a.gender, 'попался', 'попалась')} в регионе «${region.name}». '
-          'Операция «Вызволение»: $rescueWindow дн., чтобы вернуть агента (нужен хакер или дипломат).',
+      w.addLog(
+          tr(
+              '${a.name} ${g(a.gender, 'попался', 'попалась')} в регионе «${region.name}». '
+                  'Операция «Вызволение»: $rescueWindow дн., чтобы вернуть агента (нужен хакер или дипломат).',
+              '${a.name} got caught in "${region.name}". '
+                  'Operation "Rescue": $rescueWindow d. to bring the agent back (needs a hacker or a diplomat).'),
           LogKind.bad);
     } else {
-      w.addLog('${a.name}: задание «${info.title}» провалено. 👁 След в регионе растёт.', LogKind.bad);
+      w.addLog(tr('${a.name}: задание «${info.title}» провалено. 👁 След в регионе растёт.', '${a.name}: mission "${info.title}" failed. 👁 Trace in the region grows.'), LogKind.bad);
     }
   }
   w.res.normalize();
@@ -218,7 +231,7 @@ double gainControl(Region region, double amount, {WorldState? world}) {
   region.control = clampD(region.control, 0, 100);
   if (before <= 50 && region.control > 50) {
     world?.addLog(
-      'Контроль над регионом «${region.name}» перешёл к ядру.',
+      tr('Контроль над регионом «${region.name}» перешёл к ядру.', 'Control of "${region.name}" passed to the core.'),
       LogKind.good,
       ReplayClip.regionCapture,
     );

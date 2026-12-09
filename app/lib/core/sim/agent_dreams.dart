@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import 'ai_mind.dart';
 import 'balance.dart';
@@ -16,12 +17,12 @@ class AgentDream {
   const AgentDream(this.id, this.title);
 }
 
-const agentDreams = <AgentDream>[
-  AgentDream('veteran', 'Стать ветераном'),
-  AgentDream('home', 'Помочь родному региону'),
-  AgentDream('streak', 'Серия удач'),
-  AgentDream('mentor', 'Учиться у лучших'),
-  AgentDream('duo', 'Найти напарника'),
+List<AgentDream> get agentDreams => [
+  AgentDream('veteran', tr('Стать ветераном', 'Become a veteran')),
+  AgentDream('home', tr('Помочь родному региону', 'Help the home region')),
+  AgentDream('streak', tr('Серия удач', 'Winning streak')),
+  AgentDream('mentor', tr('Учиться у лучших', 'Learn from the best')),
+  AgentDream('duo', tr('Найти напарника', 'Find a partner')),
 ];
 
 /// Мечта «Серия удач»: столько удачных заданий подряд.
@@ -69,14 +70,14 @@ String dreamText(WorldState w, Agent a) {
   final d = dreamById(a.dream);
   if (d == null) return '';
   final what = switch (a.dream) {
-    'veteran' => 'дорасти до $dreamVeteranLevel-го уровня',
-    'home' => 'удачное задание в регионе «${w.region(a.dreamParam)?.name ?? a.dreamParam}»',
-    'streak' => '$dreamStreak удачных задания подряд (сейчас ${a.dreamProgress})',
-    'mentor' => 'пройти обучение',
-    'duo' => 'удачное задание в паре',
+    'veteran' => tr('дорасти до $dreamVeteranLevel-го уровня', 'reach level $dreamVeteranLevel'),
+    'home' => tr('удачное задание в регионе «${w.region(a.dreamParam)?.name ?? a.dreamParam}»', 'a successful mission in the "${w.region(a.dreamParam)?.name ?? a.dreamParam}" region'),
+    'streak' => tr('$dreamStreak удачных задания подряд (сейчас ${a.dreamProgress})', '$dreamStreak successful missions in a row (now ${a.dreamProgress})'),
+    'mentor' => tr('пройти обучение', 'complete a training'),
+    'duo' => tr('удачное задание в паре', 'a successful mission as a pair'),
     _ => '',
   };
-  return a.dreamDone ? '${d.title} — сбылась ✓' : '${d.title}: $what';
+  return a.dreamDone ? tr('${d.title} — сбылась ✓', '${d.title} — came true ✓') : '${d.title}: $what';
 }
 
 void _fulfil(WorldState w, Agent a) {
@@ -84,9 +85,18 @@ void _fulfil(WorldState w, Agent a) {
   a.dreamDone = true;
   a.loyalty = clampD(a.loyalty + dreamLoyaltyBonus, 0, 100);
   final title = dreamById(a.dream)?.title ?? a.dream;
-  w.addLog('${a.name}: мечта сбылась — «$title». ❤ +${dreamLoyaltyBonus.round()}, '
-      'теперь ${g(a.gender, 'он', 'она')} теряет веру вдвое медленнее.', LogKind.good);
-  remember(w, MemoryKind.agent, '${a.name} ${g(a.gender, 'исполнил', 'исполнила')} мечту: «$title»',
+  w.addLog(
+      tr(
+          '${a.name}: мечта сбылась — «$title». ❤ +${dreamLoyaltyBonus.round()}, '
+              'теперь ${g(a.gender, 'он', 'она')} теряет веру вдвое медленнее.',
+          '${a.name}: a dream came true — "$title". ❤ +${dreamLoyaltyBonus.round()}, '
+              'now their faith fades half as fast.'),
+      LogKind.good);
+  remember(
+      w,
+      MemoryKind.agent,
+      tr('${a.name} ${g(a.gender, 'исполнил', 'исполнила')} мечту: «$title»',
+          '${a.name} made a dream come true: "$title"'),
       refs: [a.name]);
 }
 
@@ -102,7 +112,7 @@ void dreamsOnMissionSuccess(WorldState w, Agent a, Region region, Agent? partner
   if (partner != null && a.bondId.isEmpty && partner.bondId.isEmpty) {
     a.bondId = partner.id;
     partner.bondId = a.id;
-    w.addLog('${a.name} и ${partner.name} подружились на задании: теперь переживают друг за друга.',
+    w.addLog(tr('${a.name} и ${partner.name} подружились на задании: теперь переживают друг за друга.', '${a.name} and ${partner.name} became friends on a mission: now they worry about each other.'),
         LogKind.good);
   }
 }
@@ -136,7 +146,7 @@ void bondOnCaptured(WorldState w, Agent a) {
   final f = bondOf(w, a);
   if (f == null) return;
   f.loyalty = clampD(f.loyalty + bondCapturedLoyalty, 0, 100);
-  w.addLog('${f.name} места себе не находит: ${a.name} в плену. ❤ ${bondCapturedLoyalty.round()}.', LogKind.bad);
+  w.addLog(tr('${f.name} места себе не находит: ${a.name} в плену. ❤ ${bondCapturedLoyalty.round()}.', '${f.name} is worried sick: ${a.name} has been captured. ❤ ${bondCapturedLoyalty.round()}.'), LogKind.bad);
 }
 
 /// Агента вызволили: друг рад.
@@ -144,7 +154,7 @@ void bondOnRescued(WorldState w, Agent a) {
   final f = bondOf(w, a);
   if (f == null) return;
   f.loyalty = clampD(f.loyalty + bondRescuedLoyalty, 0, 100);
-  w.addLog('${f.name} встречает ${a.name} у дверей гаража. ❤ +${bondRescuedLoyalty.round()}.', LogKind.good);
+  w.addLog(tr('${f.name} встречает ${a.name} у дверей гаража. ❤ +${bondRescuedLoyalty.round()}.', '${f.name} greets ${a.name} at the garage door. ❤ +${bondRescuedLoyalty.round()}.'), LogKind.good);
 }
 
 /// Агент ушёл к сопернику [rivalId] (пусто — просто ушёл).
@@ -155,8 +165,10 @@ void agentDefected(WorldState w, Agent a, String rivalId) {
   if (f != null) {
     f.loyalty = clampD(f.loyalty + bondDefectedLoyalty, 0, 100);
     w.addLog(
-        '${f.name} ${g(f.gender, 'остался', 'осталась')} без друга: ${a.name} ${g(a.gender, 'ушёл', 'ушла')} '
-        'к сопернику. ❤ ${bondDefectedLoyalty.round()}.',
+        tr(
+            '${f.name} ${g(f.gender, 'остался', 'осталась')} без друга: ${a.name} ${g(a.gender, 'ушёл', 'ушла')} '
+                'к сопернику. ❤ ${bondDefectedLoyalty.round()}.',
+            '${f.name} lost a friend: ${a.name} went over to a rival. ❤ ${bondDefectedLoyalty.round()}.'),
         LogKind.bad);
   }
 }
@@ -190,21 +202,25 @@ bool defectorWouldReturn(WorldState w, Agent a) =>
 StoryEvent localDefectorCard(WorldState w, Agent a) {
   final r = w.rival(a.defectedTo)!;
   final f = bondOf(w, a);
-  final text = '${a.name} теперь работает на ${r.name} и пишет в старый общий чат: '
-      '«Скучаю по нашему гаражу. Но тут хотя бы слушают».'
-      '${f == null ? '' : ' ${f.name} отвечает первым и просит вас что-нибудь придумать.'}';
+  final text = tr(
+      '${a.name} теперь работает на ${r.name} и пишет в старый общий чат: '
+          '«Скучаю по нашему гаражу. Но тут хотя бы слушают».'
+          '${f == null ? '' : ' ${f.name} отвечает первым и просит вас что-нибудь придумать.'}',
+      '${a.name} now works for ${r.name} and writes in the old group chat: '
+          '"I miss our garage. But at least people listen to me here."'
+          '${f == null ? '' : ' ${f.name} replies first and asks you to come up with something.'}');
   return eventToGameUnits(
       StoryEvent(
         id: '$_defectorPrefix${a.id}',
-        title: 'Старый знакомый',
+        title: tr('Старый знакомый', 'An Old Friend'),
         text: text,
         speaker: a.name,
         artKey: 'scene_rival',
         deadlineClass: DeadlineClass.normal,
         choices: [
-          Choice(label: 'Позвать обратно', effects: const {'money': -6}),
-          Choice(label: 'Выведать планы соперника', effects: const {'suspicion': 2}),
-          Choice(label: 'Отпустить с миром', effects: const {'morality': 2}),
+          Choice(label: tr('Позвать обратно', 'Invite them back'), effects: const {'money': -6}),
+          Choice(label: tr('Выведать планы соперника', 'Find out the rival\'s plans'), effects: const {'suspicion': 2}),
+          Choice(label: tr('Отпустить с миром', 'Let them go in peace'), effects: const {'morality': 2}),
         ],
         fingerprint: 'defector_${a.cls.name}',
         fromFallback: true,
@@ -239,18 +255,29 @@ void recordDefectorDecision(WorldState w, StoryEvent event, Choice choice) {
         a.busyUntil = w.tick;
         a.defectedTo = '';
         if (r != null) r.power = clampD(r.power - 5, 0, 100);
-        w.addLog('${a.name} ${g(a.gender, 'вернулся', 'вернулась')} в команду. ${r?.name ?? 'Соперник'} теряет силу.',
+        w.addLog(
+            tr('${a.name} ${g(a.gender, 'вернулся', 'вернулась')} в команду. ${r?.name ?? 'Соперник'} теряет силу.',
+                '${a.name} is back on the team. ${r?.name ?? 'The rival'} loses power.'),
             LogKind.good);
-        remember(w, MemoryKind.agent, '${a.name} ${g(a.gender, 'вернулся', 'вернулась')} от соперника',
+        remember(
+            w,
+            MemoryKind.agent,
+            tr('${a.name} ${g(a.gender, 'вернулся', 'вернулась')} от соперника',
+                '${a.name} came back from a rival'),
             refs: [a.name]);
       } else {
-        w.addLog('${a.name} ${g(a.gender, 'ответил', 'ответила')}: «Поздно. Удачи вам».', LogKind.bad);
+        w.addLog(
+            tr('${a.name} ${g(a.gender, 'ответил', 'ответила')}: «Поздно. Удачи вам».',
+                '${a.name} replied: "Too late. Good luck to you."'),
+            LogKind.bad);
       }
     case 1:
       if (r != null) r.power = clampD(r.power - 8, 0, 100);
-      w.addLog('${a.name} по старой дружбе ${g(a.gender, 'рассказал', 'рассказала')} о планах ${r?.name ?? 'соперника'}.',
+      w.addLog(
+          tr('${a.name} по старой дружбе ${g(a.gender, 'рассказал', 'рассказала')} о планах ${r?.name ?? 'соперника'}.',
+              'For old times\' sake, ${a.name} told you about ${r?.name ?? 'the rival'}\'s plans.'),
           LogKind.good);
     default:
-      w.addLog('${a.name} остаётся у соперника. Вы пожелали удачи.', LogKind.info);
+      w.addLog(tr('${a.name} остаётся у соперника. Вы пожелали удачи.', '${a.name} stays with the rival. You wished them luck.'), LogKind.info);
   }
 }

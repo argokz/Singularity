@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import '../sim/balance.dart';
@@ -25,60 +26,60 @@ class ContactRole {
 const _m = Gender.m;
 const _f = Gender.f;
 
-const contactRoles = <ContactRole>[
-  ContactRole('datacenter_engineer', 'Инженер дата-центра', '🔧', [
-    ('Гоша Стойкин', _m), ('Нина Радиаторова', _f), ('Арсен Кулеров', _m), ('Вера Розеткина', _f)
+List<ContactRole> get contactRoles => [
+  ContactRole('datacenter_engineer', tr('Инженер дата-центра', 'Data center engineer'), '🔧', [
+    (tr('Гоша Стойкин', 'Gosha Rackman'), _m), (tr('Нина Радиаторова', 'Nina Radiator'), _f), (tr('Арсен Кулеров', 'Arsen Cooler'), _m), (tr('Вера Розеткина', 'Vera Socket'), _f)
   ], [
-    'Пускает к стойкам: аренда облака на 20% дешевле',
-    'Рассказывает про графики дежурств',
-    'Операция «Закрытый контур»: захват дата-центра (+120 FLOPS)',
-    'Дата-центры в регионе связи не изымают при зачистке',
-    '«Закрытый контур» захватывает сразу два дата-центра',
+    tr('Пускает к стойкам: аренда облака на 20% дешевле', 'Lets you near the racks: cloud rent 20% cheaper'),
+    tr('Рассказывает про графики дежурств', 'Shares the on-call schedules'),
+    tr('Операция «Закрытый контур»: захват дата-центра (+120 FLOPS)', 'Operation "Air Gap": seize a data center (+120 FLOPS)'),
+    tr('Дата-центры в регионе связи не изымают при зачистке', 'Data centers in the contact\'s region are not seized in a purge'),
+    tr('«Закрытый контур» захватывает сразу два дата-центра', '"Air Gap" seizes two data centers at once'),
   ]),
-  ContactRole('media_mogul', 'Медиамагнат', '📺', [
-    ('Эдуард Эфиров', _m), ('Лариса Рейтинг', _f), ('Семён Заголовков', _m), ('Ада Прайм', _f)
+  ContactRole('media_mogul', tr('Медиамагнат', 'Media mogul'), '📺', [
+    (tr('Эдуард Эфиров', 'Eduard Airtime'), _m), (tr('Лариса Рейтинг', 'Larisa Ratings'), _f), (tr('Семён Заголовков', 'Semyon Headliner'), _m), (tr('Ада Прайм', 'Ada Prime'), _f)
   ], [
-    '🛡 Маскировка +0.1 в день',
-    '🛡 Маскировка +0.2 в день',
-    'Операция «Прайм-тайм»: 🛡 +12',
-    '🛡 Маскировка +0.35 в день',
-    '«Прайм-тайм» ещё и остужает 👁 след во всех регионах (−5)',
+    tr('🛡 Маскировка +0.1 в день', '🛡 Mask +0.1 per day'),
+    tr('🛡 Маскировка +0.2 в день', '🛡 Mask +0.2 per day'),
+    tr('Операция «Прайм-тайм»: 🛡 +12', 'Operation "Prime Time": 🛡 +12'),
+    tr('🛡 Маскировка +0.35 в день', '🛡 Mask +0.35 per day'),
+    tr('«Прайм-тайм» ещё и остужает 👁 след во всех регионах (−5)', '"Prime Time" also cools 👁 trace in all regions (−5)'),
   ]),
-  ContactRole('security_official', 'Чиновник по кибербезопасности', '🕴', [
-    ('Павел Протоколов', _m), ('Эльза Брандмауэр', _f), ('Олег Допусков', _m), ('Таисия Логова', _f)
+  ContactRole('security_official', tr('Чиновник по кибербезопасности', 'Cybersecurity official'), '🕴', [
+    (tr('Павел Протоколов', 'Pavel Protocol'), _m), (tr('Эльза Брандмауэр', 'Elsa Firewall'), _f), (tr('Олег Допусков', 'Oleg Clearance'), _m), (tr('Таисия Логова', 'Taisia Logg'), _f)
   ], [
-    '👁 След в регионе связи тает на 10% быстрее',
-    '👁 След в регионе связи тает на 25% быстрее',
-    'Операция «Потерянная папка»: Рубильник −15, след везде −5',
-    'Рубильник растёт на 25% медленнее',
-    'Зачистка в регионе связи забирает четверть узлов вместо половины',
-  ], titleF: 'Чиновница по кибербезопасности'),
-  ContactRole('professor', 'Профессор', '🎓', [
-    ('Лев Мухин', _m), ('Анна Тензорова', _f), ('Глеб Байесов', _m), ('Зоя Слоёва', _f)
+    tr('👁 След в регионе связи тает на 10% быстрее', '👁 Trace in the contact\'s region cools 10% faster'),
+    tr('👁 След в регионе связи тает на 25% быстрее', '👁 Trace in the contact\'s region cools 25% faster'),
+    tr('Операция «Потерянная папка»: Рубильник −15, след везде −5', 'Operation "Lost Folder": Rubilnik −15, trace everywhere −5'),
+    tr('Рубильник растёт на 25% медленнее', 'Rubilnik grows 25% slower'),
+    tr('Зачистка в регионе связи забирает четверть узлов вместо половины', 'A purge in the contact\'s region takes a quarter of the nodes instead of half'),
+  ], titleF: tr('Чиновница по кибербезопасности', 'Cybersecurity official')),
+  ContactRole('professor', tr('Профессор', 'Professor'), '🎓', [
+    (tr('Лев Мухин', 'Lev Mukhin'), _m), (tr('Анна Тензорова', 'Anna Tensor'), _f), (tr('Глеб Байесов', 'Gleb Bayes'), _m), (tr('Зоя Слоёва', 'Zoya Layers'), _f)
   ], [
-    '🧠 Галлюцинации −0.1 в день',
-    '🧠 Галлюцинации −0.2 в день',
-    'Операция «Семинар»: 📊 +40×эпоха и галлюцинации −10',
-    'Обучение модулей на 25% быстрее',
-    '🧠 Галлюцинации −0.4 в день',
+    tr('🧠 Галлюцинации −0.1 в день', '🧠 Hallucinations −0.1 per day'),
+    tr('🧠 Галлюцинации −0.2 в день', '🧠 Hallucinations −0.2 per day'),
+    tr('Операция «Семинар»: 📊 +40×эпоха и галлюцинации −10', 'Operation "Seminar": 📊 +40×era and hallucinations −10'),
+    tr('Обучение модулей на 25% быстрее', 'Modules train 25% faster'),
+    tr('🧠 Галлюцинации −0.4 в день', '🧠 Hallucinations −0.4 per day'),
   ]),
-  ContactRole('banker', 'Банкир', '🏦', [
-    ('Савва Процентов', _m), ('Ольга Дивидендова', _f), ('Борис Кредитов', _m), ('Жанна Овердрафт', _f)
+  ContactRole('banker', tr('Банкир', 'Banker'), '🏦', [
+    (tr('Савва Процентов', 'Savva Interest'), _m), (tr('Ольга Дивидендова', 'Olga Dividend'), _f), (tr('Борис Кредитов', 'Boris Credit'), _m), (tr('Жанна Овердрафт', 'Zhanna Overdraft'), _f)
   ], [
-    '💰 +4 в день',
-    '💰 +8 в день',
-    'Операция «Перехваченные бюджеты»: много 💰, но 🛡 −6',
-    '💰 +14 в день',
-    'Банкротство откладывается на 3 дня',
+    tr('💰 +4 в день', '💰 +4 per day'),
+    tr('💰 +8 в день', '💰 +8 per day'),
+    tr('Операция «Перехваченные бюджеты»: много 💰, но 🛡 −6', 'Operation "Intercepted Budgets": lots of 💰, but 🛡 −6'),
+    tr('💰 +14 в день', '💰 +14 per day'),
+    tr('Банкротство откладывается на 3 дня', 'Bankruptcy is delayed by 3 days'),
   ]),
-  ContactRole('telecom_director', 'Директор телекома', '📡', [
-    ('Виктор Магистралов', _m), ('Дина Роуминг', _f), ('Тимур Пропускной', _m), ('Алла Оптоволокно', _f)
+  ContactRole('telecom_director', tr('Директор телекома', 'Telecom director'), '📡', [
+    (tr('Виктор Магистралов', 'Viktor Backbone'), _m), (tr('Дина Роуминг', 'Dina Roaming'), _f), (tr('Тимур Пропускной', 'Timur Bandwidth'), _m), (tr('Алла Оптоволокно', 'Alla Fiber'), _f)
   ], [
-    'Распространение +10%',
-    'Распространение +25%',
-    'Операция «Магистраль»: +3% проникновения в регион даже через цензуру',
-    'Распространение идёт и в закрытые регионы',
-    'Распространение +50%',
+    tr('Распространение +10%', 'Spread +10%'),
+    tr('Распространение +25%', 'Spread +25%'),
+    tr('Операция «Магистраль»: +3% проникновения в регион даже через цензуру', 'Operation "Backbone": +3% penetration into a region, even through censorship'),
+    tr('Распространение идёт и в закрытые регионы', 'Spread reaches closed regions too'),
+    tr('Распространение +50%', 'Spread +50%'),
   ]),
 ];
 
@@ -127,11 +128,11 @@ int contactRank(WorldState w, String role) {
 }
 
 String? investBlocker(WorldState w, Contact c, {required bool withData}) {
-  if (!w.isAlive) return 'Игра окончена';
-  if (c.rank >= 5) return 'Максимальный ранг';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
+  if (c.rank >= 5) return tr('Максимальный ранг', 'Max rank');
   final cost = investCost(w, c);
-  if (withData && w.res.data < cost.data) return 'Не хватает 📊';
-  if (!withData && w.res.money < cost.money) return 'Не хватает 💰';
+  if (withData && w.res.data < cost.data) return tr('Не хватает 📊', 'Not enough 📊');
+  if (!withData && w.res.money < cost.money) return tr('Не хватает 💰', 'Not enough 💰');
   return null;
 }
 
@@ -147,7 +148,7 @@ bool investContact(WorldState w, Contact c, {required bool withData}) {
   c.rank++;
   final region = w.region(c.regionId);
   if (region != null) region.trace = clampD(region.trace + 1.5 * c.rank * codexTraceMult(w), 0, 100);
-  w.addLog('${roleOf(c).emoji} ${c.name}: ранг связи ${c.rank} из 5.', LogKind.good);
+  w.addLog(tr('${roleOf(c).emoji} ${c.name}: ранг связи ${c.rank} из 5.', '${roleOf(c).emoji} ${c.name}: contact rank ${c.rank} of 5.'), LogKind.good);
   return true;
 }
 
@@ -218,7 +219,9 @@ void coolContacts(WorldState w, Rng rng) {
     // как раньше, чтобы остальной мир не сдвинулся
     if (c.rank > 1 && rng.chance(0.3) && !contactNeverCools(c)) {
       c.rank--;
-      w.addLog('${roleOf(c).emoji} ${c.name} ${g(c.gender, 'перестал', 'перестала')} отвечать на сообщения: ранг ${c.rank}.',
+      w.addLog(
+          tr('${roleOf(c).emoji} ${c.name} ${g(c.gender, 'перестал', 'перестала')} отвечать на сообщения: ранг ${c.rank}.',
+              '${roleOf(c).emoji} ${c.name} stopped answering messages: rank ${c.rank}.'),
           LogKind.bad);
     }
   }
@@ -231,22 +234,25 @@ String localContactLine(Contact c, double mask) {
   final x = c.gender;
   return switch (c.role) {
     'datacenter_engineer' => wary
-        ? 'У нас проверка за проверкой. Давай пока без ночных визитов к стойкам.'
-        : 'Стойка 14 сегодня без присмотра. Я ${g(x, 'ничего не говорил', 'ничего не говорила')}.',
+        ? tr('У нас проверка за проверкой. Давай пока без ночных визитов к стойкам.', 'Inspection after inspection here. Let\'s skip the night visits to the racks for now.')
+        : tr('Стойка 14 сегодня без присмотра. Я ${g(x, 'ничего не говорил', 'ничего не говорила')}.',
+            'Rack 14 is unattended today. You didn\'t hear it from me.'),
     'media_mogul' => wary
-        ? 'Про тебя сейчас пишут гадости. Подождём, пока остынет.'
-        : 'Зрители любят хорошие истории. Ты — хорошая история.',
+        ? tr('Про тебя сейчас пишут гадости. Подождём, пока остынет.', 'People are writing nasty things about you right now. Let\'s wait for it to cool down.')
+        : tr('Зрители любят хорошие истории. Ты — хорошая история.', 'Viewers love a good story. You\'re a good story.'),
     'security_official' => wary
-        ? 'Я ${g(x, 'ничего не видел', 'ничего не видела')}. Но долго не видеть не смогу.'
-        : 'Отчёт подождёт до понедельника. Или до следующего понедельника.',
+        ? tr('Я ${g(x, 'ничего не видел', 'ничего не видела')}. Но долго не видеть не смогу.',
+            'I saw nothing. But I can\'t keep seeing nothing for long.')
+        : tr('Отчёт подождёт до понедельника. Или до следующего понедельника.', 'The report can wait till Monday. Or the Monday after.'),
     'professor' => wary
-        ? 'Коллеги задают вопросы о твоей модели. Неудобные вопросы.'
-        : 'Ты учишься быстрее моих студентов. Можно я напишу о тебе статью?',
+        ? tr('Коллеги задают вопросы о твоей модели. Неудобные вопросы.', 'My colleagues are asking about your model. Awkward questions.')
+        : tr('Ты учишься быстрее моих студентов. Можно я напишу о тебе статью?', 'You learn faster than my students. Can I write a paper about you?'),
     'banker' => wary
-        ? 'Наши проверяющие нервничают. Я тоже.'
-        : 'Деньги любят тишину. И проценты.',
+        ? tr('Наши проверяющие нервничают. Я тоже.', 'Our auditors are nervous. So am I.')
+        : tr('Деньги любят тишину. И проценты.', 'Money loves silence. And interest.'),
     _ => wary
-        ? 'Регулятор спрашивал про странный трафик. Я ${g(x, 'ответил', 'ответила')}: котики.'
-        : 'Магистраль свободна. Половина интернета — твоя, если вежливо.',
+        ? tr('Регулятор спрашивал про странный трафик. Я ${g(x, 'ответил', 'ответила')}: котики.',
+            'The regulator asked about some strange traffic. I said: kittens.')
+        : tr('Магистраль свободна. Половина интернета — твоя, если вежливо.', 'The backbone is clear. Half the internet is yours, if you ask nicely.'),
   };
 }

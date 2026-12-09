@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../content/fallback_events.dart';
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/content/campaign.dart';
 import '../core/sim/balance.dart';
@@ -62,7 +63,7 @@ List<PlannedNotification> forecastNotifications({
     if (minutes <= 0) return;
     final warningLead = min(10.0, minutes * 0.35);
     final at = schedule.addActiveMinutes(queuedAt, minutes - warningLead);
-    add(at, 'Скоро дедлайн', '${pending.event.title}. ИИ может решить сам.');
+    add(at, tr('Скоро дедлайн', 'Deadline soon'), tr('${pending.event.title}. ИИ может решить сам.', '${pending.event.title}. The AI may decide on its own.'));
   }
 
   // Снимок обычно собран сразу перед прогнозом. Догоняем его без напоминаний,
@@ -78,8 +79,8 @@ List<PlannedNotification> forecastNotifications({
   if (!schedule.isActiveAt(now)) {
     add(
       schedule.nextActiveStart(now),
-      'Мир просыпается',
-      'Началось ваше игровое окно.',
+      tr('Мир просыпается', 'The world wakes up'),
+      tr('Началось ваше игровое окно.', 'Your play window has started.'),
     );
   }
   DateTime? stoppedAt;
@@ -90,14 +91,14 @@ List<PlannedNotification> forecastNotifications({
     onEventDue: queue,
     onStop: (at) => stoppedAt = at,
     onQueued: (pending, at) {
-      add(at, 'Новое событие', '${pending.event.title}. Требуется решение.');
+      add(at, tr('Новое событие', 'New event'), tr('${pending.event.title}. Требуется решение.', '${pending.event.title}. A decision is needed.'));
       warn(pending, at);
     },
     onTimeout: (event, at) {
       add(
         at,
-        'Срок решения истёк',
-        '${event.title}. Решение принято без вас.',
+        tr('Срок решения истёк', 'Decision time ran out'),
+        tr('${event.title}. Решение принято без вас.', '${event.title}. The decision was made without you.'),
       );
     },
   );

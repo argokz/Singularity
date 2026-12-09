@@ -1,5 +1,6 @@
 import '../content/countries.dart';
 import '../content/products.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart' show ActionResult;
@@ -48,20 +49,20 @@ int productCooldownLeft(WorldState w) {
 
 /// Почему нельзя запустить продукт [id] (null — можно).
 String? productBlocker(WorldState w, String id) {
-  if (!productSlotOpen(w)) return 'Витрина откроется в эпоху «Стартап»';
+  if (!productSlotOpen(w)) return tr('Витрина откроется в эпоху «Стартап»', 'The showcase opens in the Startup era');
   final p = productById(id);
-  if (p == null) return 'Такого продукта нет';
-  if (w.product == id && activeProduct(w) != null) return 'Этот продукт уже работает';
+  if (p == null) return tr('Такого продукта нет', 'No such product');
+  if (w.product == id && activeProduct(w) != null) return tr('Этот продукт уже работает', 'This product is already running');
   final wait = productCooldownLeft(w);
-  if (wait > 0) return 'Сменить продукт можно через $wait дн.';
+  if (wait > 0) return tr('Сменить продукт можно через $wait дн.', 'You can switch products in $wait d.');
   final cost = productSwitchCost(w);
-  if (w.res.money < cost) return 'Не хватает 💰 на перезапуск';
+  if (w.res.money < cost) return tr('Не хватает 💰 на перезапуск', 'Not enough 💰 to relaunch');
   return null;
 }
 
 /// Запустить (или сменить) флагманский продукт.
 ActionResult launchProduct(WorldState w, String id) {
-  if (!w.isAlive) return const ActionResult.fail('Игра окончена');
+  if (!w.isAlive) return ActionResult.fail(tr('Игра окончена', 'Game over'));
   final blocker = productBlocker(w, id);
   if (blocker != null) return ActionResult.fail(blocker);
   final p = productById(id)!;
@@ -73,8 +74,8 @@ ActionResult launchProduct(WorldState w, String id) {
   w.productSince = w.tick;
   w.addLog(
       before == null
-          ? 'Флагманский продукт запущен: ${p.emoji} «${p.title}».'
-          : 'Продукт сменён: «${before.title}» → ${p.emoji} «${p.title}» (💰 −${cost.round()}).',
+          ? tr('Флагманский продукт запущен: ${p.emoji} «${p.title}».', 'Flagship product launched: ${p.emoji} "${p.title}".')
+          : tr('Продукт сменён: «${before.title}» → ${p.emoji} «${p.title}» (💰 −${cost.round()}).', 'Product switched: "${before.title}" → ${p.emoji} "${p.title}" (💰 −${cost.round()}).'),
       LogKind.good);
   return ActionResult.ok(p.id);
 }
@@ -150,7 +151,7 @@ void _review(WorldState w, Product p, Rng rng) {
   final city = rng.pick(w.homeCountry.cities);
   final text = rng.pick(pool);
   final thanks = kind == LogKind.good ? ' ${thanksFor(w.country)}' : '';
-  w.addLog('Отзыв о «${p.title}» ${productStars(r)}: «$text$thanks» — пользователь из города $city.',
+  w.addLog(tr('Отзыв о «${p.title}» ${productStars(r)}: «$text$thanks» — пользователь из города $city.', 'Review of "${p.title}" ${productStars(r)}: "$text$thanks" — a user from $city.'),
       kind);
 }
 
@@ -172,7 +173,7 @@ String productEffectNow(WorldState w, {bool numbers = true}) {
     if (inc.money > 0) f('💰', n(inc.money)),
     if (data > 0) f('📊', n(data)),
     if (p.maskPerDay != 0) f('🛡', (p.maskPerDay * m).toStringAsFixed(2)),
-    if (p.hypePerDay != 0) f('хайп', (p.hypePerDay * m).toStringAsFixed(1)),
+    if (p.hypePerDay != 0) f(tr('хайп', 'hype'), (p.hypePerDay * m).toStringAsFixed(1)),
     if (p.tracePerDay > 0) f('👁', (p.tracePerDay * m).toStringAsFixed(2)),
     if (p.hallucinationPerDay != 0) f('🧠', p.hallucinationPerDay.toStringAsFixed(2)),
   ].join(' · ');

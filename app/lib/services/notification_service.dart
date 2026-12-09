@@ -5,6 +5,8 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/l10n.dart';
+
 /// Одно запланированное уведомление.
 class PlannedNotification {
   final int id;
@@ -23,11 +25,11 @@ class NotificationService {
   Future<void> _operations = Future<void>.value();
   bool get ready => _ready;
 
-  static const _details = NotificationDetails(
+  static NotificationDetails get _details => NotificationDetails(
     android: AndroidNotificationDetails(
       'decisions',
-      'Решения',
-      channelDescription: 'Событие ждёт вашего решения',
+      tr('Решения', 'Decisions'),
+      channelDescription: tr('Событие ждёт вашего решения', 'An event awaits your decision'),
       importance: Importance.high,
       priority: Priority.high,
     ),

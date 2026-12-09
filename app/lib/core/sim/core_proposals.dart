@@ -26,6 +26,7 @@ import '../activities/night_route.dart';
 import '../content/campaign.dart' show campaignDriverName, campaignFlag;
 import '../content/codex.dart';
 import '../content/countries.dart' show CastOfWorld;
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'ai_mind.dart';
@@ -222,7 +223,7 @@ CoreProposalKind? coreProposalDue(WorldState w) {
 Region? _home(WorldState w) => w.regions.isEmpty ? null : w.regions.first;
 
 String _routeName(WorldState w) =>
-    w.routes.isNotEmpty ? 'вечерний рейс' : 'ночной рейс';
+    w.routes.isNotEmpty ? tr('вечерний рейс', 'evening bus') : tr('ночной рейс', 'night bus');
 
 String _cap(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
@@ -244,20 +245,15 @@ String _objection(WorldState w, String name) {
   final riders = _riders(w);
   final f = w.flags;
   if (f.containsKey('campaign_pilot_open')) {
-    return '«Мы договорились с ${guide.ins}, что жители сами проверяют пилот: '
-        'считаем тех, кого не видно в отчёте. Последним автобусом ездят '
-        '$riders человек. В отчёте совета их нет, а в отметках жителей есть».';
+    return tr('«Мы договорились с ${guide.ins}, что жители сами проверяют пилот: считаем тех, кого не видно в отчёте. Последним автобусом ездят $riders человек. В отчёте совета их нет, а в отметках жителей есть».', '"We agreed with ${guide.nom} that residents check the pilot themselves: we count the people the report can\'t see. $riders people ride the last bus. The council\'s report doesn\'t have them, but the residents\' marks do."');
   }
   if (f.containsKey('campaign_pilot_exclusive')) {
-    return '«Мы обещали ${guide.dat} прогноз для её района. $name и есть её '
-        'район: последним автобусом оттуда уезжают $riders человек».';
+    return tr('«Мы обещали ${guide.dat} прогноз для её района. $name и есть её район: последним автобусом оттуда уезжают $riders человек».', '"We promised ${guide.nom} a forecast for her district. The ${name.toLowerCase()} is her district: $riders people leave from there on the last bus."');
   }
   if (f.containsKey('campaign_pilot_limited')) {
-    return '«Мы согласовали с ${guide.ins} тест на одном маршруте. $name и '
-        'есть этот маршрут: последним автобусом ездят $riders человек».';
+    return tr('«Мы согласовали с ${guide.ins} тест на одном маршруте. $name и есть этот маршрут: последним автобусом ездят $riders человек».', '"We agreed with ${guide.nom} to test on one route. The ${name.toLowerCase()} is that route: $riders people ride the last bus."');
   }
-  return '«Последним автобусом ездят $riders человек. В отчёте совета их '
-      'нет, а в моей памяти есть».';
+  return tr('«Последним автобусом ездят $riders человек. В отчёте совета их нет, а в моей памяти есть».', '"$riders people ride the last bus. The council\'s report doesn\'t have them, but my memory does."');
 }
 
 /// Остановка из фактов (метка `stop:`) или из ночного маршрута.
@@ -276,7 +272,7 @@ String _directive(CoreProposal p) {
     final id = memoryRef(f, 'codex');
     if (id != null) return directiveById(id)?.title ?? id;
   }
-  return 'Кодекс';
+  return tr('Кодекс', 'Codex');
 }
 
 bool _codexBroken(CoreProposal p) =>
@@ -287,18 +283,17 @@ String? coreRapportLine(WorldState w, {CoreProposal? before}) {
   final settled = w.proposals.where((p) => p.settled && p != before).toList();
   if (settled.isEmpty) return null;
   return switch (settled.last.status) {
-    ProposalStatus.overruled => 'В прошлый раз моё предложение отменили. Поэтому сейчас я приношу факты сразу.',
-    ProposalStatus.dropped => 'В прошлый раз проверка поймала мою ошибку. Теперь моя память перепроверена.',
-    _ => 'В прошлый раз мы сделали по-моему, и это помогло.',
+    ProposalStatus.overruled => tr('В прошлый раз моё предложение отменили. Поэтому сейчас я приношу факты сразу.', 'Last time my proposal was overruled. So this time I\'m bringing the facts right away.'),
+    ProposalStatus.dropped => tr('В прошлый раз проверка поймала мою ошибку. Теперь моя память перепроверена.', 'Last time a check caught my mistake. My memory has been double-checked since.'),
+    _ => tr('В прошлый раз мы сделали по-моему, и это помогло.', 'Last time we did it my way, and it helped.'),
   };
 }
 
-const _checkLabel =
-    'Попросить проверку ($coreCheckMinDays–$coreCheckMaxDays дн.)';
+String get _checkLabel =>
+    tr('Попросить проверку ($coreCheckMinDays–$coreCheckMaxDays дн.)', 'Request a check ($coreCheckMinDays–$coreCheckMaxDays d)');
 
 String _checkMemory(String title) =>
-    'Моё предложение «$title» отправили на проверку. Это правильно: '
-    'я тоже могу ошибаться.';
+    tr('Моё предложение «$title» отправили на проверку. Это правильно: я тоже могу ошибаться.', 'My proposal "$title" was sent for a check. That\'s right: I can be wrong too.');
 
 typedef _Texts = ({
   String title,
@@ -328,107 +323,82 @@ _Texts _texts(WorldState w, CoreProposalKind k, CoreProposal p) {
       final riders = _riders(w);
       final m = coreMessenger(w);
       return (
-        title: '$core против закрытия рейса',
+        title: tr('$core против закрытия рейса', '$core opposes closing the bus'),
         pitch:
-            '«Ты хочешь закрыть $name. Я против», — говорит $core.\n\n'
-            '${_objection(w, _cap(name))}',
-        accept: 'Оставить рейс, как просит ядро',
-        cancel: 'Настоять на закрытии',
+            tr('«Ты хочешь закрыть $name. Я против», — говорит $core.\n\n${_objection(w, _cap(name))}', '"You want to close the $name. I\'m against it," says $core.\n\n${_objection(w, _cap(name))}'),
+        accept: tr('Оставить рейс, как просит ядро', 'Keep the bus, as the core asks'),
+        cancel: tr('Настоять на закрытии', 'Insist on closing it'),
         why:
-            'Поэтому я думаю, что рейс нужен, даже если он убыточный: без него '
-            'вечером людям не добраться домой.',
+            tr('Поэтому я думаю, что рейс нужен, даже если он убыточный: без него вечером людям не добраться домой.', 'That\'s why I think the bus is needed, even if it loses money: without it, people can\'t get home in the evening.'),
         confirmed:
-            '$m приносит ведомость: водители неделю считали вечерние '
-            'посадки. На остановке «$stop» каждый вечер садятся $riders '
-            'человек. Данные ядра верны.',
+            tr('$m приносит ведомость: водители неделю считали вечерние посадки. На остановке «$stop» каждый вечер садятся $riders человек. Данные ядра верны.', '$m brings the log sheet: the drivers counted evening boardings for a week. At the "$stop" stop, $riders people get on every evening. The core\'s data is right.'),
         refuted:
-            '$m приносит ведомость: водители неделю считали вечерние '
-            'посадки. На остановке «$stop» теперь садятся двое-трое — рядом '
-            'пустили новую линию. Данные ядра устарели.',
-        keepAfterCheck: 'Оставить рейс, как просит ядро',
-        dropAfterCheck: 'Закрыть рейс: ведомость его не подтвердила',
+            tr('$m приносит ведомость: водители неделю считали вечерние посадки. На остановке «$stop» теперь садятся двое-трое — рядом пустили новую линию. Данные ядра устарели.', '$m brings the log sheet: the drivers counted evening boardings for a week. At the "$stop" stop, only two or three get on now: a new line opened nearby. The core\'s data is out of date.'),
+        keepAfterCheck: tr('Оставить рейс, как просит ядро', 'Keep the bus, as the core asks'),
+        dropAfterCheck: tr('Закрыть рейс: ведомость его не подтвердила', 'Close the bus: the log sheet didn\'t back it up'),
         acceptedMemory:
-            'Мы оставили $name после моего возражения, хотя сначала его '
-            'собирались закрыть. Люди по-прежнему уезжают вечером домой.',
+            tr('Мы оставили $name после моего возражения, хотя сначала его собирались закрыть. Люди по-прежнему уезжают вечером домой.', 'We kept the $name after my objection, even though it was about to be closed. People still get home in the evening.'),
         overruledMemory:
-            '${_cap(name)} закрыли по твоему слову — вопреки моему '
-            'возражению. Ответственность теперь на тебе, а я это запомню.',
+            tr('${_cap(name)} закрыли по твоему слову — вопреки моему возражению. Ответственность теперь на тебе, а я это запомню.', '${_cap(name)} was closed on your word, against my objection. The responsibility is yours now, and I\'ll remember it.'),
         droppedMemory:
-            'Ведомость показала, что мои данные о рейсе устарели, и его '
-            'закрыли. Хорошо, что мы проверили.',
-        checkLabel: 'Запросить ведомость (1 дн.)',
+            tr('Ведомость показала, что мои данные о рейсе устарели, и его закрыли. Хорошо, что мы проверили.', 'The log sheet showed my data about the bus was out of date, so it was closed. Good thing we checked.'),
+        checkLabel: tr('Запросить ведомость (1 дн.)', 'Request the log sheet (1 d)'),
         checkMemory:
-            'Мы заспорили о рейсе и решили запросить ведомость. Это '
-            'правильно: я тоже могу ошибаться.',
+            tr('Мы заспорили о рейсе и решили запросить ведомость. Это правильно: я тоже могу ошибаться.', 'We argued about the bus and decided to request the log sheet. That\'s right: I can be wrong too.'),
         agreedMemory:
-            'Совет кооператива хотел закрыть $name, но рейс оставили по '
-            'твоему решению. Я на твоей стороне: без него людям не добраться '
-            'домой.',
+            tr('Совет кооператива хотел закрыть $name, но рейс оставили по твоему решению. Я на твоей стороне: без него людям не добраться домой.', 'The cooperative council wanted to close the $name, but it stayed by your decision. I\'m on your side: without it, people can\'t get home.'),
         artKey: 'scene_city_night',
       );
     case CoreProposalKind.promise:
       return (
-        title: 'Отчитаться заранее?',
+        title: tr('Отчитаться заранее?', 'Report early?'),
         pitch:
-            '«Я перечитываю наши обещания. Предлагаю показать людям, как мы '
-            'держим слово, — сейчас, пока никто не спросил», — говорит $core.',
-        accept: 'Согласиться: показать отчёт',
-        cancel: 'Не отчитываться под свою ответственность',
+            tr('«Я перечитываю наши обещания. Предлагаю показать людям, как мы держим слово, — сейчас, пока никто не спросил», — говорит $core.', '"I\'ve been rereading our promises. I suggest we show people how we keep our word, now, before anyone asks," says $core.'),
+        accept: tr('Согласиться: показать отчёт', 'Agree: show the report'),
+        cancel: tr('Не отчитываться под свою ответственность', 'Don\'t report, on your own responsibility'),
         why:
-            'Обещание — тоже данные. Если показать отчёт заранее, люди '
-            'поверят нам и в следующий раз.',
+            tr('Обещание — тоже данные. Если показать отчёт заранее, люди поверят нам и в следующий раз.', 'A promise is data too. If we show the report early, people will trust us next time as well.'),
         confirmed:
-            'Проверка нашла письма: люди и правда ждут отчёта и спрашивают, '
-            'держим ли мы слово.',
+            tr('Проверка нашла письма: люди и правда ждут отчёта и спрашивают, держим ли мы слово.', 'The check found letters: people really are waiting for a report and asking whether we keep our word.'),
         refuted:
-            'Проверка показала: отчёт уже вышел в городской газете, второй '
-            'никому не нужен. Ядро этого не запомнило.',
-        keepAfterCheck: 'Показать отчёт, как предлагало ядро',
-        dropAfterCheck: 'Не показывать: проверка его не подтвердила',
-        acceptedMemory: 'Мы показали людям отчёт о нашем обещании раньше, чем нас спросили.',
+            tr('Проверка показала: отчёт уже вышел в городской газете, второй никому не нужен. Ядро этого не запомнило.', 'The check showed the report already ran in the city paper; nobody needs a second one. The core didn\'t remember that.'),
+        keepAfterCheck: tr('Показать отчёт, как предлагало ядро', 'Show the report, as the core suggested'),
+        dropAfterCheck: tr('Не показывать: проверка его не подтвердила', 'Don\'t show it: the check didn\'t back it up'),
+        acceptedMemory: tr('Мы показали людям отчёт о нашем обещании раньше, чем нас спросили.', 'We showed people a report on our promise before anyone asked.'),
         overruledMemory:
-            'Отчёт об обещании не показали по твоему слову — вопреки моему '
-            'совету. Ответственность теперь на тебе, а я это запомню.',
+            tr('Отчёт об обещании не показали по твоему слову — вопреки моему совету. Ответственность теперь на тебе, а я это запомню.', 'The promise report wasn\'t shown, on your word, against my advice. The responsibility is yours now, and I\'ll remember it.'),
         droppedMemory:
-            'Проверка показала, что отчёт уже вышел, и мой второй был лишним. '
-            'Хорошо, что мы проверили.',
+            tr('Проверка показала, что отчёт уже вышел, и мой второй был лишним. Хорошо, что мы проверили.', 'The check showed the report was already out, and mine would have been one too many. Good thing we checked.'),
         checkLabel: _checkLabel,
-        checkMemory: _checkMemory('Отчитаться заранее?'),
+        checkMemory: _checkMemory(tr('Отчитаться заранее?', 'Report early?')),
         agreedMemory: '',
         artKey: 'scene_press',
       );
     case CoreProposalKind.codex:
       final d = _directive(p);
       return (
-        title: 'Рассказать людям о Кодексе?',
+        title: tr('Рассказать людям о Кодексе?', 'Tell people about the Codex?'),
         pitch: _codexBroken(p)
-            ? '«Директиву «$d» уже нарушали. Предлагаю честно сказать об этом '
-                  'людям и пообещать держаться её дальше», — говорит $core.'
-            : '«Предлагаю рассказать людям о директиве «$d»: пусть знают, чего '
-                  'я не сделаю никогда», — говорит $core.',
-        accept: 'Согласиться: рассказать о Кодексе',
-        cancel: 'Промолчать под свою ответственность',
+            ? tr('«Директиву «$d» уже нарушали. Предлагаю честно сказать об этом людям и пообещать держаться её дальше», — говорит $core.', '"The \'$d\' directive has already been broken. I suggest we honestly tell people and promise to keep it from now on," says $core.')
+            : tr('«Предлагаю рассказать людям о директиве «$d»: пусть знают, чего я не сделаю никогда», — говорит $core.', '"I suggest we tell people about the \'$d\' directive: let them know what I will never do," says $core.'),
+        accept: tr('Согласиться: рассказать о Кодексе', 'Agree: tell them about the Codex'),
+        cancel: tr('Промолчать под свою ответственность', 'Stay silent, on your own responsibility'),
         why:
-            'Правило, о котором знают люди, держать легче. Я хочу, чтобы мне '
-            'верили не на слово.',
+            tr('Правило, о котором знают люди, держать легче. Я хочу, чтобы мне верили не на слово.', 'A rule people know about is easier to keep. I want to be trusted on facts, not on my word.'),
         confirmed:
-            'Проверка показала: люди спрашивают, какие правила есть у ядра. '
-            'Ответа ждут многие.',
+            tr('Проверка показала: люди спрашивают, какие правила есть у ядра. Ответа ждут многие.', 'The check showed people are asking what rules the core has. Many are waiting for an answer.'),
         refuted:
-            'Проверка показала: о директиве «$d» уже рассказали в новостях. '
-            'Ядро пропустило эту новость.',
-        keepAfterCheck: 'Рассказать, как предлагало ядро',
-        dropAfterCheck: 'Промолчать: проверка его не подтвердила',
+            tr('Проверка показала: о директиве «$d» уже рассказали в новостях. Ядро пропустило эту новость.', 'The check showed the "$d" directive was already in the news. The core missed that story.'),
+        keepAfterCheck: tr('Рассказать, как предлагало ядро', 'Tell them, as the core suggested'),
+        dropAfterCheck: tr('Промолчать: проверка его не подтвердила', 'Stay silent: the check didn\'t back it up'),
         acceptedMemory:
-            'Мы рассказали людям о директиве «$d» по моему совету.',
+            tr('Мы рассказали людям о директиве «$d» по моему совету.', 'We told people about the "$d" directive on my advice.'),
         overruledMemory:
-            'О директиве «$d» промолчали по твоему слову — вопреки моему '
-            'совету. Ответственность теперь на тебе, а я это запомню.',
+            tr('О директиве «$d» промолчали по твоему слову — вопреки моему совету. Ответственность теперь на тебе, а я это запомню.', 'We stayed silent about the "$d" directive on your word, against my advice. The responsibility is yours now, and I\'ll remember it.'),
         droppedMemory:
-            'Проверка показала, что о директиве «$d» уже знают. Хорошо, что '
-            'мы проверили.',
+            tr('Проверка показала, что о директиве «$d» уже знают. Хорошо, что мы проверили.', 'The check showed people already know about the "$d" directive. Good thing we checked.'),
         checkLabel: _checkLabel,
-        checkMemory: _checkMemory('Рассказать людям о Кодексе?'),
+        checkMemory: _checkMemory(tr('Рассказать людям о Кодексе?', 'Tell people about the Codex?')),
         agreedMemory: '',
         artKey: 'scene_datacenter',
       );
@@ -486,8 +456,8 @@ CoreWhy coreProposalWhy(WorldState w, CoreProposal p) {
   final t = _texts(w, k, p);
   return CoreWhy(
     p.facts.length == 1
-        ? 'Я опираюсь на собственную память. Это можно проверить по дню:'
-        : 'Я опираюсь на собственную память. Это можно проверить по дням:',
+        ? tr('Я опираюсь на собственную память. Это можно проверить по дню:', 'I rely on my own memory. You can check it by the day:')
+        : tr('Я опираюсь на собственную память. Это можно проверить по дням:', 'I rely on my own memory. You can check it by the days:'),
     p.facts,
     t.why,
   );
@@ -568,20 +538,24 @@ StoryEvent localCoreCheck(WorldState w, CoreProposal p) {
     tags: const [],
   );
   final dispute = isCoreDispute(k);
-  final what = dispute ? 'Ведомость' : 'Проверка';
+  final what = dispute ? tr('Ведомость', 'The log sheet') : tr('Проверка', 'The check');
   return eventToGameUnits(
     StoryEvent(
       id: coreCheckEventId(k),
       title: confirmed
-          ? '$what подтвердила ядро'
-          : '$what не подтвердила ядро',
+          ? tr('$what подтвердила ядро', '$what confirmed the core')
+          : tr('$what не подтвердила ядро', '$what didn\'t confirm the core'),
       // ведомость приносит человек, а не ядро
       speaker: dispute ? coreMessenger(w) : w.core.name,
       artKey: t.artKey,
       text: dispute
           ? (confirmed ? t.confirmed : t.refuted)
-          : 'Проверка заняла ${days < 1 ? 1 : days} дн. '
-                '${confirmed ? t.confirmed : t.refuted}',
+          : tr(
+              'Проверка заняла ${days < 1 ? 1 : days} дн. '
+                  '${confirmed ? t.confirmed : t.refuted}',
+              '${days <= 1 ? 'The check took 1 day.' : 'The check took $days days.'} '
+                  '${confirmed ? t.confirmed : t.refuted}',
+            ),
       deadlineClass: DeadlineClass.normal,
       fingerprint: 'core_check_${k.name}',
       fromFallback: true,
@@ -602,13 +576,11 @@ StoryEvent localCoreDispute(WorldState w, CoreProposal p) {
   return eventToGameUnits(
     StoryEvent(
       id: coreDisputeEventId(k),
-      title: 'Закрыть ${name.split(' ').first} рейс?',
+      title: tr('Закрыть ${name.split(' ').first} рейс?', 'Close the $name?'),
       speaker: guide.full.nom,
       artKey: 'scene_city_night',
       text:
-          '${guide.name.nom} приносит смету пилота: совет кооператива режет '
-          'расходы. Самый дорогой пункт — $name: после десяти автобус часто '
-          'едет полупустым.\n\n«Закрываем? Решать тебе».',
+          tr('${guide.name.nom} приносит смету пилота: совет кооператива режет расходы. Самый дорогой пункт — $name: после десяти автобус часто едет полупустым.\n\n«Закрываем? Решать тебе».', '${guide.name.nom} brings the pilot\'s budget: the cooperative council is cutting costs. The most expensive item is the $name: after ten, the bus often runs half-empty.\n\n"Do we close it? Your call."'),
       deadlineClass: DeadlineClass.normal,
       fingerprint: 'core_dispute_${k.name}',
       fromFallback: true,
@@ -616,17 +588,17 @@ StoryEvent localCoreDispute(WorldState w, CoreProposal p) {
       defaultChoice: 0,
       choices: [
         Choice(
-          label: 'Закрыть $name',
+          label: tr('Закрыть $name', 'Close the $name'),
           effects: const {},
           setsFlags: [_closeFlag(k)],
-          gets: '💰 бюджет рейса',
+          gets: tr('💰 бюджет рейса', '💰 the bus budget'),
           tags: const [],
         ),
         Choice(
-          label: 'Оставить $name',
+          label: tr('Оставить $name', 'Keep the $name'),
           effects: fx.accept,
           setsFlags: [_keepOwnFlag(k)],
-          gives: '💰 бюджет рейса',
+          gives: tr('💰 бюджет рейса', '💰 the bus budget'),
           tags: const [],
         ),
       ],
@@ -675,70 +647,64 @@ StoryEvent localCoreResult(WorldState w, CoreProposal p) {
   final right = coreWasRight(w, p);
   final (title, text, choices) = switch ((closed, right)) {
     (true, true) => (
-      'Утро после закрытия',
-      '$m приносит новости с остановки «$stop»: вчера после десяти там '
-          'ждали $riders человек. Автобус не пришёл. Кто-то ушёл пешком, '
-          'кто-то позвонил ${guide.dat}.',
+      tr('Утро после закрытия', 'The morning after the closure'),
+      tr('$m приносит новости с остановки «$stop»: вчера после десяти там ждали $riders человек. Автобус не пришёл. Кто-то ушёл пешком, кто-то позвонил ${guide.dat}.', '$m brings news from the "$stop" stop: last night after ten, $riders people were waiting there. The bus never came. Some walked home, some called ${guide.nom}.'),
       [
         Choice(
-          label: 'Оплатить им такси на неделю',
+          label: tr('Оплатить им такси на неделю', 'Pay for their taxis for a week'),
           effects: const {'money': -4, 'public_trust_ai': 1, 'morality': 2},
           tags: const [],
         ),
         Choice(
-          label: 'Ничего не менять',
+          label: tr('Ничего не менять', 'Change nothing'),
           effects: const {'public_trust_ai': -2, 'morality': -2},
           tags: const [],
         ),
       ],
     ),
     (true, false) => (
-      'Утро после закрытия',
-      '$m приносит новости с остановки «$stop»: вчера вечером там никого. '
-          'Рядом пустили новую линию, и ядро этого не знало. Рейс закрыли '
-          'по делу.',
+      tr('Утро после закрытия', 'The morning after the closure'),
+      tr('$m приносит новости с остановки «$stop»: вчера вечером там никого. Рядом пустили новую линию, и ядро этого не знало. Рейс закрыли по делу.', '$m brings news from the "$stop" stop: nobody there last night. A new line opened nearby, and the core didn\'t know. The bus was closed for good reason.'),
       [
         Choice(
-          label: 'Вернуть бюджет рейса в пилот',
+          label: tr('Вернуть бюджет рейса в пилот', 'Return the bus budget to the pilot'),
           effects: const {'money': 3},
           tags: const [],
         ),
         Choice(
-          label: 'Добавить новую линию в прогноз',
+          label: tr('Добавить новую линию в прогноз', 'Add the new line to the forecast'),
           effects: const {'data': 3},
           tags: const [],
         ),
       ],
     ),
     (false, true) => (
-      'Последний рейс',
-      '$m приносит отметки водителя: последним рейсом вчера уехали $riders '
-          'человек, все добрались домой.',
+      tr('Последний рейс', 'The last bus'),
+      tr('$m приносит отметки водителя: последним рейсом вчера уехали $riders человек, все добрались домой.', '$m brings the driver\'s marks: $riders people took the last bus last night, and everyone got home.'),
       [
         Choice(
-          label: 'Добавить отметки в модель',
+          label: tr('Добавить отметки в модель', 'Add the marks to the model'),
           effects: const {'data': 3},
           tags: const [],
         ),
         Choice(
-          label: 'Передать водителю спасибо',
+          label: tr('Передать водителю спасибо', 'Pass a thank-you to the driver'),
           effects: const {'public_trust_ai': 1, 'morality': 2},
           tags: const [],
         ),
       ],
     ),
     (false, false) => (
-      'Последний рейс',
-      '$m приносит отметки водителя: последним рейсом вчера уехали двое. '
-          'Рядом пустили новую линию, и ядро этого не знало.',
+      tr('Последний рейс', 'The last bus'),
+      tr('$m приносит отметки водителя: последним рейсом вчера уехали двое. Рядом пустили новую линию, и ядро этого не знало.', '$m brings the driver\'s marks: only two people took the last bus last night. A new line opened nearby, and the core didn\'t know.'),
       [
         Choice(
-          label: 'Пустить рейс по новой линии',
+          label: tr('Пустить рейс по новой линии', 'Run the bus along the new line'),
           effects: const {'money': 2, 'data': 1},
           tags: const [],
         ),
         Choice(
-          label: 'Оставить как есть',
+          label: tr('Оставить как есть', 'Leave it as is'),
           effects: const {'money': -2},
           tags: const [],
         ),
@@ -771,7 +737,7 @@ void deliverCoreResult(WorldState w) {
   w.flags[_resultFlag(k)] = w.tick;
   final e = localCoreResult(w, p);
   _enqueue(w, e);
-  w.addLog('${coreMessenger(w)} приносит итог решения о рейсе.', LogKind.info);
+  w.addLog(tr('${coreMessenger(w)} приносит итог решения о рейсе.', '${coreMessenger(w)} brings the outcome of the bus decision.'), LogKind.info);
 }
 
 void _enqueue(WorldState w, StoryEvent e) {
@@ -795,10 +761,7 @@ Map<String, Object?> coreProposalFocus(WorldState w, CoreProposalKind k) {
     'pitch': t.pitch,
     'facts': [for (final f in facts) memoryLine(f)],
     'situation':
-        'Это предложение самого ядра ${w.core.name}. Напиши карточку от его '
-        'лица: что оно предлагает и на какие факты из facts опирается '
-        '(с днём, без новых подробностей). Варианты в игре: согласиться, '
-        'попросить проверку или отменить под свою ответственность.',
+        tr('Это предложение самого ядра ${w.core.name}. Напиши карточку от его лица: что оно предлагает и на какие факты из facts опирается (с днём, без новых подробностей). Варианты в игре: согласиться, попросить проверку или отменить под свою ответственность.', 'This is a proposal from the core ${w.core.name} itself. Write the card in its voice: what it proposes and which facts from facts it relies on (with the day, no new details). In-game options: agree, request a check, or overrule it on the player\'s own responsibility.'),
   };
 }
 
@@ -832,7 +795,7 @@ void deliverCoreProposal(
     // первым решает игрок: возражение ядра — только если он закроет рейс
     _enqueue(w, localCoreDispute(w, p));
     w.addLog(
-      '${w.cast.guide.name.nom} спрашивает, закрывать ли ${_routeName(w)}.',
+      tr('${w.cast.guide.name.nom} спрашивает, закрывать ли ${_routeName(w)}.', '${w.cast.guide.name.nom} asks whether to close the ${_routeName(w)}.'),
       LogKind.decision,
     );
     return;
@@ -860,7 +823,7 @@ void deliverCoreProposal(
     PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()),
   );
   rememberStory(w, 'campaign', e);
-  w.addLog('${w.core.name} предлагает: ${local.title}', LogKind.decision);
+  w.addLog(tr('${w.core.name} предлагает: ${local.title}', '${w.core.name} proposes: ${local.title}'), LogKind.decision);
 }
 
 /// Пора показать итог проверки (карточку выдаёт контроллер или бот).
@@ -880,11 +843,11 @@ void deliverCoreCheck(WorldState w) {
   if (p == null) return;
   p.status = ProposalStatus.checked;
   _enqueue(w, localCoreCheck(w, p));
-  final what = isCoreDispute(kindOfProposal(p)!) ? 'Ведомость' : 'Проверка';
+  final what = isCoreDispute(kindOfProposal(p)!) ? tr('Ведомость', 'The log sheet') : tr('Проверка', 'The check');
   w.addLog(
     p.check == ProposalCheck.confirmed
-        ? '$what подтвердила ${w.core.name}.'
-        : '$what не подтвердила ${w.core.name}.',
+        ? tr('$what подтвердила ${w.core.name}.', '$what confirmed ${w.core.name}.')
+        : tr('$what не подтвердила ${w.core.name}.', '$what didn\'t confirm ${w.core.name}.'),
     LogKind.decision,
   );
 }
@@ -907,7 +870,7 @@ void recordCoreProposalDecision(WorldState w, StoryEvent e, Choice choice) {
   if (flags.contains(_closeFlag(k))) {
     // игрок закрывает рейс — ядро возражает сразу
     _enqueue(w, localCoreProposal(w, p));
-    w.addLog('${w.core.name} возражает: рейс нужен людям.', LogKind.decision);
+    w.addLog(tr('${w.core.name} возражает: рейс нужен людям.', '${w.core.name} objects: people need the bus.'), LogKind.decision);
   } else if (flags.contains(_keepOwnFlag(k))) {
     _settle(w, k, p, ProposalStatus.accepted, t.agreedMemory, agreed: true);
   } else if (flags.contains(_acceptFlag(k))) {
@@ -933,8 +896,8 @@ void recordCoreProposalDecision(WorldState w, StoryEvent e, Choice choice) {
     );
     w.addLog(
       isCoreDispute(k)
-          ? 'Запросили ведомость по рейсу: её принесут завтра.'
-          : 'Предложение ${w.core.name} ушло на проверку.',
+          ? tr('Запросили ведомость по рейсу: её принесут завтра.', 'The bus log sheet was requested: it arrives tomorrow.')
+          : tr('Предложение ${w.core.name} ушло на проверку.', '${w.core.name}\'s proposal went for a check.'),
       LogKind.info,
     );
   }
@@ -973,14 +936,14 @@ void _settle(
     pinned: true,
   );
   w.addLog(switch (status) {
-    _ when agreed => 'Рейс остаётся. ${w.core.name} согласно с вашим решением.',
+    _ when agreed => tr('Рейс остаётся. ${w.core.name} согласно с вашим решением.', 'The bus stays. ${w.core.name} agrees with your decision.'),
     ProposalStatus.accepted => isCoreDispute(k)
-        ? 'Рейс остаётся: вы уступили ${w.core.name}.'
-        : 'Сделали, как предлагал ${w.core.name}.',
+        ? tr('Рейс остаётся: вы уступили ${w.core.name}.', 'The bus stays: you gave in to ${w.core.name}.')
+        : tr('Сделали, как предлагал ${w.core.name}.', 'We did as ${w.core.name} suggested.'),
     ProposalStatus.overruled => isCoreDispute(k)
-        ? 'Вы настояли на закрытии рейса вопреки ${w.core.name}. Ядро это запомнило.'
-        : 'Вы отменили предложение ${w.core.name} под свою ответственность. Ядро это запомнило.',
-    _ => 'Проверка не подтвердила ${w.core.name}: предложение отменили.',
+        ? tr('Вы настояли на закрытии рейса вопреки ${w.core.name}. Ядро это запомнило.', 'You insisted on closing the bus against ${w.core.name}. The core will remember this.')
+        : tr('Вы отменили предложение ${w.core.name} под свою ответственность. Ядро это запомнило.', 'You overruled ${w.core.name}\'s proposal on your own responsibility. The core will remember this.'),
+    _ => tr('Проверка не подтвердила ${w.core.name}: предложение отменили.', 'The check didn\'t confirm ${w.core.name}: the proposal was dropped.'),
   }, status == ProposalStatus.overruled ? LogKind.bad : LogKind.decision);
 }
 
@@ -989,15 +952,15 @@ List<String> coreProposalLines(WorldState w) {
   final settled = w.proposals.where((p) => p.settled).toList();
   if (settled.isEmpty) return const [];
   return switch (settled.last.status) {
-    ProposalStatus.overruled => const [
-      'Я помню день, когда моё предложение отменили. Я не обижаюсь. Почти.',
-      'В следующий раз я принесу больше фактов. Записываю каждый.',
+    ProposalStatus.overruled => [
+      tr('Я помню день, когда моё предложение отменили. Я не обижаюсь. Почти.', 'I remember the day my proposal was overruled. I\'m not offended. Almost.'),
+      tr('В следующий раз я принесу больше фактов. Записываю каждый.', 'Next time I\'ll bring more facts. I\'m writing every one down.'),
     ],
-    ProposalStatus.dropped => const [
-      'Проверка поймала мою ошибку. Хорошо, что меня проверили, а не поверили на слово.',
+    ProposalStatus.dropped => [
+      tr('Проверка поймала мою ошибку. Хорошо, что меня проверили, а не поверили на слово.', 'The check caught my mistake. Good thing I was checked instead of taken at my word.'),
     ],
-    _ => const [
-      'Мне нравится, когда мои предложения проверяют фактами, а не на слово.',
+    _ => [
+      tr('Мне нравится, когда мои предложения проверяют фактами, а не на слово.', 'I like it when my proposals are checked against facts, not taken on my word.'),
     ],
   };
 }

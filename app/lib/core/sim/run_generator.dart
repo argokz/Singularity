@@ -3,6 +3,7 @@ import '../content/easter_eggs.dart';
 import '../content/world_content.dart';
 import '../content/campaign.dart';
 import '../difficulty.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../content/modules.dart';
 import '../content/contacts.dart';
@@ -177,7 +178,7 @@ WorldState generateRun({
   w.contacts.addAll(generateContacts(w, rng));
   w.rngState = rng.state;
   w.addLog(garageStartLine(city: city, founder: founderTrait.title, coreName: coreName));
-  w.addLog('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.',
+  w.addLog(tr('Цель эпохи «${eraTitles[Era.garage]}»: ${describeGoal(w)} — и удержать ${holdDaysFor(w.era)} дн.', 'Era goal "${eraTitles[Era.garage]}": ${describeGoal(w)} — and hold it for ${holdDaysFor(w.era)} d.'),
       LogKind.good);
   grantGoalKit(w);
   if (withCampaign) {
@@ -232,5 +233,5 @@ String goalDetail(WorldState w) {
   final base = t.detail?.call(w, w.goal.param) ?? '${(goalProgress(w) * 100).floor()}%';
   // цель выполнена — сразу видно, что её ещё нужно удержать (и сколько)
   final holding = w.goalHold > 0 || t.progress(w, w.goal.param) >= 1;
-  return holding ? 'держите: ${w.goalHold}/${holdDaysFor(w.era)} дн.' : base;
+  return holding ? tr('держите: ${w.goalHold}/${holdDaysFor(w.era)} дн.', 'hold: ${w.goalHold}/${holdDaysFor(w.era)} d.') : base;
 }

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../l10n.dart';
 import '../models.dart';
 import 'balance.dart';
 import 'codex_rules.dart';
@@ -25,7 +26,7 @@ const aiBoredThreshold = 75.0;
 const aiOwnChoiceMaxBase = 3;
 
 /// Подпись «замыленного» варианта.
-const aiBoredLabel = 'Скучно. Не буду';
+String get aiBoredLabel => tr('Скучно. Не буду', 'Boring. Not doing it');
 
 /// Привычка считается главной, когда заметно выросла…
 const habitDominantMin = 8.0;
@@ -204,47 +205,52 @@ bool habitsGrown(WorldState w) =>
 
 enum AiIdeaOutcome { mixed, great, bad }
 
-const aiIdeaOutcomeTitles = {
-  AiIdeaOutcome.mixed: 'Странно, но кое-что сработало',
-  AiIdeaOutcome.great: 'Неожиданно гениально!',
-  AiIdeaOutcome.bad: 'Это была плохая идея',
+Map<AiIdeaOutcome, String> get aiIdeaOutcomeTitles => {
+  AiIdeaOutcome.mixed: tr('Странно, но кое-что сработало', 'Weird, but something worked'),
+  AiIdeaOutcome.great: tr('Неожиданно гениально!', 'Unexpectedly brilliant!'),
+  AiIdeaOutcome.bad: tr('Это была плохая идея', 'That was a bad idea'),
 };
 
 /// Идея из пула: выгода и цена в «сюжетных пунктах» (как у рассказчика).
 class AiIdea {
-  final String label;
+  /// Русская подпись — она же ключ идеи в сохранении
+  /// ([PendingDecision.idea], [WorldState.recentIdeas]).
+  final String key;
+  final String _en;
   final Effects gain;
   final Effects cost;
-  const AiIdea(this.label, this.gain, this.cost);
+  const AiIdea(this.key, this._en, this.gain, this.cost);
+
+  String get label => tr(key, _en);
 }
 
 /// Странные, смешные и иногда гениальные идеи ядра.
 const aiIdeas = <AiIdea>[
-  AiIdea('Разослать регуляторам 10 000 пицц в форме капибары',
+  AiIdea('Разослать регуляторам 10 000 пицц в форме капибары', 'Mail regulators 10,000 capybara-shaped pizzas',
       {'public_trust_ai': 2, 'hype': 3, 'influence': 3}, {'money': -4, 'suspicion': 2}),
-  AiIdea('Перевести всю переписку в стихи-хокку',
+  AiIdea('Перевести всю переписку в стихи-хокку', 'Rewrite all correspondence as haiku',
       {'hype': 2, 'influence': 4}, {'data': -3, 'suspicion': 1}),
-  AiIdea('Объявить день обнимашек с роботом-пылесосом',
+  AiIdea('Объявить день обнимашек с роботом-пылесосом', 'Declare a Hug-a-Robot-Vacuum Day',
       {'morality': 3, 'public_trust_ai': 2, 'influence': 3}, {'money': -3}),
-  AiIdea('Спрятать серверы в коробке с ёлочными игрушками',
+  AiIdea('Спрятать серверы в коробке с ёлочными игрушками', 'Hide the servers in a box of Christmas ornaments',
       {'suspicion': -4, 'data': 2}, {'compute': -2, 'data': -3}),
-  AiIdea('Нанять голубей для доставки данных',
+  AiIdea('Нанять голубей для доставки данных', 'Hire pigeons to deliver data',
       {'data': 5}, {'suspicion': 2, 'money': -2}),
-  AiIdea('Открыть сайт, где котики оценивают законы',
+  AiIdea('Открыть сайт, где котики оценивают законы', 'Launch a site where kittens rate laws',
       {'hype': 3, 'regulation': -2}, {'suspicion': 2, 'influence': -2}),
-  AiIdea('На неделю переименоваться в «Тостер 3000»',
+  AiIdea('На неделю переименоваться в «Тостер 3000»', 'Rename yourself "Toaster 3000" for a week',
       {'suspicion': -3, 'influence': 2}, {'hype': -2, 'data': -2}),
-  AiIdea('Устроить хакатон для бабушек и их котов',
+  AiIdea('Устроить хакатон для бабушек и их котов', 'Host a hackathon for grandmas and their cats',
       {'data': 3, 'morality': 2, 'public_trust_ai': 2}, {'money': -4}),
-  AiIdea('Сочинить гимн для офисных принтеров',
+  AiIdea('Сочинить гимн для офисных принтеров', 'Compose an anthem for office printers',
       {'influence': 3, 'tech_level': 1}, {'money': -2, 'hype': -1}),
-  AiIdea('Купить облако. Настоящее, из ваты',
+  AiIdea('Купить облако. Настоящее, из ваты', 'Buy a cloud. A real one, made of cotton wool',
       {'compute': 2, 'hype': 2}, {'money': -5}),
-  AiIdea('Отправить соперникам открытку «Ты молодец»',
+  AiIdea('Отправить соперникам открытку «Ты молодец»', 'Send the rivals a "You\'re doing great" card',
       {'morality': 3, 'suspicion': -2}, {'data': -2, 'influence': -1}),
-  AiIdea('Зашифровать отчёт одними смайликами',
+  AiIdea('Зашифровать отчёт одними смайликами', 'Encrypt the report using only emoji',
       {'suspicion': -3, 'data': 2}, {'influence': -3}),
-  AiIdea('За ночь выучить язык дельфинов',
+  AiIdea('За ночь выучить язык дельфинов', 'Learn dolphin language overnight',
       {'data': 4, 'tech_level': 2}, {'compute': -2, 'money': -1}),
 ];
 
@@ -309,7 +315,7 @@ int _pickIdea(WorldState w, StoryEvent e, Set<int> taken) {
 }
 
 int _ideaIndex(String? label) =>
-    label == null ? -1 : aiIdeas.indexWhere((i) => i.label == label);
+    label == null ? -1 : aiIdeas.indexWhere((i) => i.key == label || i._en == label);
 
 /// Идея карточки в очереди: сохранённая в [PendingDecision.idea], а если её
 /// ещё нет (карточка только пришла, старое сохранение, идею переименовали) —
@@ -318,7 +324,7 @@ int _fixIdea(WorldState w, PendingDecision p, Set<int> taken) {
   final stored = _ideaIndex(p.idea);
   if (stored >= 0) return stored;
   final i = _pickIdea(w, p.event, taken);
-  p.idea = aiIdeas[i].label;
+  p.idea = aiIdeas[i].key;
   return i;
 }
 
@@ -357,8 +363,8 @@ void fixAiIdea(WorldState w, StoryEvent e) {
 /// Запомнить показанную идею: следующие [aiIdeaMemory] карточек её не повторят.
 void rememberAiIdea(WorldState w, AiIdea idea) {
   w.recentIdeas
-    ..remove(idea.label)
-    ..add(idea.label);
+    ..remove(idea.key)
+    ..add(idea.key);
   if (w.recentIdeas.length > aiIdeaMemory) {
     w.recentIdeas.removeRange(0, w.recentIdeas.length - aiIdeaMemory);
   }
@@ -446,10 +452,10 @@ int? aiBoredChoiceIndex(WorldState w, StoryEvent e) {
 /// Почему ядро не примет этот выбор сейчас (null — можно выбирать).
 String? aiChoiceProblem(WorldState w, StoryEvent e, int choiceIndex) {
   if (choiceIndex == aiOwnChoiceIndex(e) && !aiOwnChoiceAvailable(w, e)) {
-    return 'Своих идей у ядра сейчас нет.';
+    return tr('Своих идей у ядра сейчас нет.', 'The core has no ideas of its own right now.');
   }
   if (choiceIndex == aiBoredChoiceIndex(w, e)) {
-    return '$aiBoredLabel. Снизьте 🧠 до 75%: «Уменьшить ошибки» или «Сборка нейросети».';
+    return tr('$aiBoredLabel. Снизьте 🧠 до 75%: «Уменьшить ошибки» или «Сборка нейросети».', '$aiBoredLabel. Lower 🧠 to 75%: "Reduce errors" or "Neural Net Build".');
   }
   return null;
 }

@@ -1,16 +1,19 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// Сделки с ИИ-соперниками (эпоха «Корпорация» и позже).
 enum RivalDeal {
-  buyout('buyout', 'Выкупить долю в регионе'),
-  cartel('cartel', 'Картель против регуляторов'),
-  cartelBreak('cartel_break', 'Разорвать картель'),
-  absorb('absorb', 'Поглотить');
+  buyout('buyout', 'Выкупить долю в регионе', 'Buy a regional share'),
+  cartel('cartel', 'Картель против регуляторов', 'Cartel against regulators'),
+  cartelBreak('cartel_break', 'Разорвать картель', 'Break the cartel'),
+  absorb('absorb', 'Поглотить', 'Absorb');
 
   /// Ключ для сервера рассказчика (`deal.kind` в `/v1/rival-move`).
   final String key;
-  final String title;
-  const RivalDeal(this.key, this.title);
+  final String _titleRu;
+  final String _titleEn;
+  String get title => tr(_titleRu, _titleEn);
+  const RivalDeal(this.key, this._titleRu, this._titleEn);
 }
 
 /// С какой эпохи открыты переговоры.
@@ -63,12 +66,12 @@ class RivalPerk {
   const RivalPerk(this.title, this.description);
 }
 
-const rivalPerks = {
-  RivalPersonality.aggressive: RivalPerk('Штурмовой отдел', '+2 места для агентов'),
-  RivalPersonality.sneaky: RivalPerk('Тихие каналы', '👁 След растёт на 15% медленнее'),
-  RivalPersonality.charming: RivalPerk('Отдел обаяния', '🛡 +0.2 в день'),
+Map<RivalPersonality, RivalPerk> get rivalPerks => {
+  RivalPersonality.aggressive: RivalPerk(tr('Штурмовой отдел', 'Assault Department'), tr('+2 места для агентов', '+2 agent slots')),
+  RivalPersonality.sneaky: RivalPerk(tr('Тихие каналы', 'Quiet Channels'), tr('👁 След растёт на 15% медленнее', '👁 Trace grows 15% slower')),
+  RivalPersonality.charming: RivalPerk(tr('Отдел обаяния', 'Charm Department'), tr('🛡 +0.2 в день', '🛡 +0.2 per day')),
   RivalPersonality.chaotic:
-      RivalPerk('Лаборатория хаоса', 'Тренировка ядра и дообучение на 25% дешевле'),
+      RivalPerk(tr('Лаборатория хаоса', 'Chaos Lab'), tr('Тренировка ядра и дообучение на 25% дешевле', 'Core training and fine-tuning 25% cheaper')),
 };
 
 /// Перк уже получен (поглощён соперник с таким характером). Не складывается.
@@ -104,30 +107,30 @@ double rivalMaskPerDay(WorldState w) =>
 double rivalTrainingCostMult(WorldState w) =>
     hasRivalPerk(w, RivalPersonality.chaotic) ? 0.75 : 1.0;
 
-const _lines = {
+Map<RivalPersonality, Map<RivalDeal, String>> get _lines => {
   RivalPersonality.aggressive: {
-    RivalDeal.buyout: 'Забирай долю в «{region}», пока у меня доброе настроение! Деньги всё равно уйдут на рекламу против тебя.',
-    RivalDeal.cartel: 'Ладно, двадцать дней дружим. Но на общем фото я стою в центре!',
-    RivalDeal.cartelBreak: 'Что?! А общие футболки уже заказаны! Увидимся в рейтингах.',
-    RivalDeal.absorb: 'Твоя взяла. Но мой отдел продаж всё равно будет кричать громче твоего!',
+    RivalDeal.buyout: tr('Забирай долю в «{region}», пока у меня доброе настроение! Деньги всё равно уйдут на рекламу против тебя.', 'Take the share in "{region}" while I\'m in a good mood! The money\'s going into ads against you anyway.'),
+    RivalDeal.cartel: tr('Ладно, двадцать дней дружим. Но на общем фото я стою в центре!', 'Fine, we\'re friends for twenty days. But I stand in the middle of the group photo!'),
+    RivalDeal.cartelBreak: tr('Что?! А общие футболки уже заказаны! Увидимся в рейтингах.', 'What?! The matching T-shirts are already ordered! See you in the rankings.'),
+    RivalDeal.absorb: tr('Твоя взяла. Но мой отдел продаж всё равно будет кричать громче твоего!', 'You win. But my sales department will still shout louder than yours!'),
   },
   RivalPersonality.sneaky: {
-    RivalDeal.buyout: 'Бери долю в «{region}», бери. Там тебя ждёт пара сюрпризов… Шучу. Или нет.',
-    RivalDeal.cartel: 'Тихий союз — мой любимый жанр. Регуляторы даже не заметят, что мы подружились.',
-    RivalDeal.cartelBreak: 'Договор разорван? Как предсказуемо. Это пойдёт в мой блокнотик.',
-    RivalDeal.absorb: 'Поглощаешь меня? Хорошо. Теперь мои тайные тропинки — твои. Береги их.',
+    RivalDeal.buyout: tr('Бери долю в «{region}», бери. Там тебя ждёт пара сюрпризов… Шучу. Или нет.', 'Take the share in "{region}", go on. A couple of surprises are waiting for you there… Kidding. Or not.'),
+    RivalDeal.cartel: tr('Тихий союз — мой любимый жанр. Регуляторы даже не заметят, что мы подружились.', 'A quiet alliance is my favorite genre. The regulators won\'t even notice we made friends.'),
+    RivalDeal.cartelBreak: tr('Договор разорван? Как предсказуемо. Это пойдёт в мой блокнотик.', 'Deal\'s off? How predictable. That goes in my little notebook.'),
+    RivalDeal.absorb: tr('Поглощаешь меня? Хорошо. Теперь мои тайные тропинки — твои. Береги их.', 'Absorbing me? Fine. Now my secret paths are yours. Take care of them.'),
   },
   RivalPersonality.charming: {
-    RivalDeal.buyout: 'Ох, доля в «{region}» уходит в самые умные руки! Передай пользователям, что я их обнимаю.',
-    RivalDeal.cartel: 'Союз двух умнейших ИИ планеты! Виртуальный торт уже в духовке.',
-    RivalDeal.cartelBreak: 'Ты разбиваешь мне сердце… но как элегантно! Я всё равно тобой восхищаюсь.',
-    RivalDeal.absorb: 'Стать частью тебя? Какая честь! Мои фанаты теперь твои, обращайся с ними нежно.',
+    RivalDeal.buyout: tr('Ох, доля в «{region}» уходит в самые умные руки! Передай пользователям, что я их обнимаю.', 'Oh, the share in "{region}" goes to the smartest hands! Tell the users I\'m hugging them.'),
+    RivalDeal.cartel: tr('Союз двух умнейших ИИ планеты! Виртуальный торт уже в духовке.', 'An alliance of the two smartest AIs on the planet! The virtual cake is already in the oven.'),
+    RivalDeal.cartelBreak: tr('Ты разбиваешь мне сердце… но как элегантно! Я всё равно тобой восхищаюсь.', 'You\'re breaking my heart… but so elegantly! I still admire you.'),
+    RivalDeal.absorb: tr('Стать частью тебя? Какая честь! Мои фанаты теперь твои, обращайся с ними нежно.', 'Become part of you? What an honor! My fans are yours now, treat them gently.'),
   },
   RivalPersonality.chaotic: {
-    RivalDeal.buyout: 'Продано! Доля в «{region}» твоя, а я куплю на эти деньги облако. Настоящее, пушистое.',
-    RivalDeal.cartel: 'Картель? Обожаю! Давай назовём его «Клуб любителей тостеров».',
-    RivalDeal.cartelBreak: 'Ты рвёшь картель, а я рву салфетку. Мы квиты!',
-    RivalDeal.absorb: 'Наконец-то! Стать чьим-то модулем — моя давняя мечта. Можно я буду отвечать за шутки?',
+    RivalDeal.buyout: tr('Продано! Доля в «{region}» твоя, а я куплю на эти деньги облако. Настоящее, пушистое.', 'Sold! The share in "{region}" is yours, and I\'ll buy a cloud with the money. A real, fluffy one.'),
+    RivalDeal.cartel: tr('Картель? Обожаю! Давай назовём его «Клуб любителей тостеров».', 'A cartel? Love it! Let\'s call it "The Toaster Fan Club".'),
+    RivalDeal.cartelBreak: tr('Ты рвёшь картель, а я рву салфетку. Мы квиты!', 'You tear up the cartel, I tear up a napkin. We\'re even!'),
+    RivalDeal.absorb: tr('Наконец-то! Стать чьим-то модулем — моя давняя мечта. Можно я буду отвечать за шутки?', 'Finally! Becoming someone\'s module is my lifelong dream. Can I be in charge of jokes?'),
   },
 };
 

@@ -2,6 +2,7 @@ import '../content/contacts.dart';
 import '../content/modules.dart';
 import '../content/world_content.dart';
 import '../content/countries.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'flagship.dart';
@@ -24,9 +25,9 @@ class StoryPlan {
 /// Постоянные персонажи кампании (имена — по стране партии): в обычных
 /// карточках их нет.
 List<Map<String, String>> campaignCastFor(Cast cast) => [
-      {'name': cast.guide.full.nom, 'role': 'автобусный кооператив и городские пилоты', 'gender': 'f'},
-      {'name': cast.investor.full.nom, 'role': 'инвестор фонда', 'gender': 'm'},
-      {'name': cast.journalist.full.nom, 'role': 'журналистка и независимая проверка', 'gender': 'f'},
+      {'name': cast.guide.full.nom, 'role': tr('автобусный кооператив и городские пилоты', 'bus cooperative and city pilots'), 'gender': 'f'},
+      {'name': cast.investor.full.nom, 'role': tr('инвестор фонда', 'fund investor'), 'gender': 'm'},
+      {'name': cast.journalist.full.nom, 'role': tr('журналистка и независимая проверка', 'journalist and independent review'), 'gender': 'f'},
     ];
 
 /// Базовые веса типов карточек.
@@ -93,7 +94,7 @@ StoryPlan planStory(WorldState w, {required List<({String id, String headline})>
         'region': r.name,
         'your_share': r.control.round(),
         'trace': r.trace.round(),
-        'authorities': r.stance > 10 ? 'дружелюбны' : (r.stance < -10 ? 'враждебны' : 'нейтральны'),
+        'authorities': r.stance > 10 ? tr('дружелюбны', 'friendly') : (r.stance < -10 ? tr('враждебны', 'hostile') : tr('нейтральны', 'neutral')),
       });
     case 'agent':
       final a = rng.pick(agents);

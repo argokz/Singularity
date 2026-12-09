@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import 'schedule.dart';
 
@@ -50,11 +51,11 @@ List<RecapPanel> localRecapPanels(WorldState w) {
       };
   final panels = [
     for (final l in picked)
-      RecapPanel(scene(l), 'День ${l.tick}', w.core.name,
+      RecapPanel(scene(l), tr('День ${l.tick}', 'Day ${l.tick}'), w.core.name,
           l.text.length > 110 ? '${l.text.substring(0, 109)}…' : l.text),
   ];
   while (panels.length < 3) {
-    panels.add(RecapPanel('scene_garage', 'Тем временем', w.core.name, 'Сервер гудит. Мир пока не знает, что его ждёт.'));
+    panels.add(RecapPanel('scene_garage', tr('Тем временем', 'Meanwhile'), w.core.name, tr('Сервер гудит. Мир пока не знает, что его ждёт.', 'The server hums. The world doesn\'t know yet what\'s coming.')));
   }
   return panels;
 }

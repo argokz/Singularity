@@ -38,27 +38,40 @@ enum CouncilBill {
     'Закон об аудите ИИ',
     'Каждую модель в регионе будут проверять перед запуском, а журналы — хранить три года.',
     false,
+    'AI Audit Act',
+    'Every model in the region will be checked before launch, and its logs kept for three years.',
   ),
   computeTax(
     'Налог на вычисления',
     'Дата-центры заплатят разовый сбор с каждой мощности, работающей в регионе.',
     false,
+    'Compute Tax',
+    'Data centers will pay a one-off levy on every bit of compute running in the region.',
   ),
   openData(
     'Открытые данные городов',
     'Транспорт, погода и очереди в поликлиниках станут открытыми для всех сервисов.',
     true,
+    'Open City Data',
+    'Transit, weather and clinic queues will be open to every service.',
   ),
   aiClinics(
     'ИИ-помощники в поликлиниках',
     'Поликлиники смогут записывать пациентов через ИИ-сервисы.',
     true,
+    'AI Helpers in Clinics',
+    'Clinics will be able to book patients through AI services.',
   );
 
-  final String title;
-  final String text;
+  final String _title;
+  final String _text;
   final bool wantPass;
-  const CouncilBill(this.title, this.text, this.wantPass);
+  final String _titleEn;
+  final String _textEn;
+  const CouncilBill(this._title, this._text, this.wantPass, this._titleEn, this._textEn);
+
+  String get title => tr(_title, _titleEn);
+  String get text => tr(_text, _textEn);
 
   /// Позиция ядра словами.
   String get goal => wantPass ? tr('закон прошёл', 'the bill passes') : tr('закон провалился', 'the bill fails');
@@ -68,16 +81,24 @@ enum CouncilBill {
 /// эпохой, как у карточек рассказчика).
 enum CouncilCard {
   lobby('Лобби', 'Нанять лоббистов в совете.', 2, Habit.ambition,
-      money: 6, trace: 4, sideNote: '👁 след в регионе растёт'),
+      money: 6, trace: 4, note: '👁 след в регионе растёт',
+      en: ('Lobby', 'Hire lobbyists on the council.', '👁 trace in the region grows')),
   coalition('Коалиция', 'Договориться с местной компанией.', 1, Habit.ambition,
-      data: 6, stance: 6, sideNote: 'власти региона теплеют'),
+      data: 6, stance: 6, note: 'власти региона теплеют',
+      en: ('Coalition', 'Strike a deal with a local company.', 'regional authorities warm up')),
   leak('Утечка', 'Слить журналистам скандал соперника.', 2, Habit.cunning,
-      trace: 6, morality: -6, sideNote: '☯ доброта падает, 👁 след растёт'),
+      trace: 6, morality: -6, note: '☯ доброта падает, 👁 след растёт',
+      en: ('Leak', "Leak a rival's scandal to journalists.", '☯ kindness drops, 👁 trace grows')),
   hearings('Открытые слушания', 'Выступить перед жителями и ответить на вопросы.', 1, Habit.care,
-      money: 2, morality: 4, sideNote: '☯ доброта растёт; голос — только если ядро не злое');
+      money: 2, morality: 4, note: '☯ доброта растёт; голос — только если ядро не злое',
+      en: ('Public hearings', 'Face the residents and answer their questions.',
+          "☯ kindness grows; the vote counts only if the core isn't evil"));
 
-  final String title;
-  final String text;
+  final String _title;
+  final String _text;
+
+  /// Английские название, описание и примечание.
+  final (String, String, String) en;
   final int votes;
 
   /// Какую черту характера ядра учит карта.
@@ -87,10 +108,11 @@ enum CouncilCard {
   final double trace;
   final double stance;
   final double morality;
-  final String sideNote;
+  /// Примечание к цене (по-русски; на экран — [sideNote]).
+  final String note;
   const CouncilCard(
-    this.title,
-    this.text,
+    this._title,
+    this._text,
     this.votes,
     this.habit, {
     this.money = 0,
@@ -98,8 +120,13 @@ enum CouncilCard {
     this.trace = 0,
     this.stance = 0,
     this.morality = 0,
-    required this.sideNote,
+    required this.note,
+    required this.en,
   });
+
+  String get title => tr(_title, en.$1);
+  String get text => tr(_text, en.$2);
+  String get sideNote => tr(note, en.$3);
 
   double moneyCost(WorldState w) => money * 5 * eraScale(w.era);
   double dataCost(WorldState w) => data * 5 * eraScale(w.era);
@@ -126,10 +153,10 @@ int councilCardVotes(WorldState w, CouncilCard c) =>
 /// Почему карту нельзя разыграть, или null.
 String? councilCardBlocker(WorldState w, Region r, CouncilCard c) {
   if (c == CouncilCard.leak && !r.rivalControl.values.any((v) => v >= 5)) {
-    return 'В регионе нет соперника, о котором можно что-то слить';
+    return tr('В регионе нет соперника, о котором можно что-то слить', 'There\'s no rival in the region to leak dirt on');
   }
-  if (c.moneyCost(w) > w.res.money) return 'Не хватает 💰';
-  if (c.dataCost(w) > w.res.data) return 'Не хватает 📊';
+  if (c.moneyCost(w) > w.res.money) return tr('Не хватает 💰', 'Not enough 💰');
+  if (c.dataCost(w) > w.res.data) return tr('Не хватает 📊', 'Not enough 📊');
   return null;
 }
 
@@ -157,7 +184,7 @@ void deliverCouncil(WorldState w) {
   final e = localCouncilCard(w, s);
   w.pending.add(PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()));
   rememberStory(w, 'region', e);
-  w.addLog('🏛 Совет региона «${r.name}» голосует: «${bill.title}».', LogKind.info);
+  w.addLog(tr('🏛 Совет региона «${r.name}» голосует: «${bill.title}».', '🏛 The ${r.name} regional council votes on "${bill.title}".'), LogKind.info);
 }
 
 CouncilBill councilBillOf(CouncilSession s) =>
@@ -169,22 +196,27 @@ StoryEvent localCouncilCard(WorldState w, CouncilSession s) {
   final base = councilBaseVotes(w, r);
   return StoryEvent(
     id: councilEventId(s),
-    title: '${bill.title}: голосует «${r.name}»',
-    speaker: 'Совет региона «${r.name}»',
+    title: tr('${bill.title}: голосует «${r.name}»', '${bill.title}: ${r.name} votes'),
+    speaker: tr('Совет региона «${r.name}»', '${r.name} regional council'),
     artKey: 'scene_government',
-    text: '${bill.text}\n\nВам нужно, чтобы ${bill.goal}. Сейчас за вашу позицию '
-        '$base из $councilSeats голосов, для победы нужно $councilMajority.\n\n'
-        'Перед голосованием можно разыграть до $councilMaxCards карт: лобби, '
-        'коалицию, утечку или открытые слушания.',
+    text: tr(
+        '${bill.text}\n\nВам нужно, чтобы ${bill.goal}. Сейчас за вашу позицию '
+            '$base из $councilSeats голосов, для победы нужно $councilMajority.\n\n'
+            'Перед голосованием можно разыграть до $councilMaxCards карт: лобби, '
+            'коалицию, утечку или открытые слушания.',
+        '${bill.text}\n\nYour goal: ${bill.goal}. Right now $base of $councilSeats votes '
+            'back your position; you need $councilMajority to win.\n\n'
+            'Before the vote you can play up to $councilMaxCards cards: lobby, '
+            'coalition, leak or public hearings.'),
     deadlineClass: DeadlineClass.normal,
     fingerprint: '$councilPrefix${bill.name}',
     fromFallback: true,
     defaultChoice: 0,
     choices: [
       Choice(
-        label: 'Голосовать без подготовки',
+        label: tr('Голосовать без подготовки', 'Vote without preparing'),
         effects: const {},
-        gets: base >= councilMajority ? 'перевес уже за вами' : 'шанса нет: голосов мало',
+        gets: base >= councilMajority ? tr('перевес уже за вами', 'you already have the edge') : tr('шанса нет: голосов мало', 'no chance: too few votes'),
         tags: const [],
       ),
     ],
@@ -197,10 +229,10 @@ StoryEvent localCouncilCard(WorldState w, CouncilSession s) {
   final s = w.council;
   final r = councilRegion(w);
   if (!w.isAlive || s == null || r == null) {
-    return (ok: false, message: 'Заседание уже прошло.', won: null);
+    return (ok: false, message: tr('Заседание уже прошло.', 'The session is already over.'), won: null);
   }
   if (cards.length > councilMaxCards) {
-    return (ok: false, message: 'На заседании — не больше $councilMaxCards карт.', won: null);
+    return (ok: false, message: tr('На заседании — не больше $councilMaxCards карт.', 'No more than $councilMaxCards cards per session.'), won: null);
   }
   for (final c in cards) {
     if (councilCardBlocker(w, r, c) case final why?) {
@@ -224,8 +256,8 @@ StoryEvent localCouncilCard(WorldState w, CouncilSession s) {
   final bill = councilBillOf(s);
   final won = votes >= councilMajority;
   final outcome = _outcome(w, r, bill, won);
-  final verdict = (bill.wantPass == won) ? 'принят' : 'провален';
-  final message = 'Закон «${bill.title}» $verdict: $votes из $councilSeats голосов за вашу позицию. $outcome';
+  final verdict = (bill.wantPass == won) ? tr('принят', 'passed') : tr('провален', 'failed');
+  final message = tr('Закон «${bill.title}» $verdict: $votes из $councilSeats голосов за вашу позицию. $outcome', 'The "${bill.title}" bill $verdict: $votes of $councilSeats votes for your position. $outcome');
   w.res.normalize();
   w.pending.removeWhere((p) => p.event.id == councilEventId(s));
   w.council = null;
@@ -236,8 +268,8 @@ StoryEvent localCouncilCard(WorldState w, CouncilSession s) {
     w,
     MemoryKind.decision,
     won
-        ? 'Совет региона «${r.name}» решил в нашу пользу: закон «${bill.title}» $verdict.'
-        : 'Совет региона «${r.name}» решил против нас: закон «${bill.title}» $verdict.',
+        ? tr('Совет региона «${r.name}» решил в нашу пользу: закон «${bill.title}» $verdict.', 'The ${r.name} regional council ruled in our favor: the "${bill.title}" bill $verdict.')
+        : tr('Совет региона «${r.name}» решил против нас: закон «${bill.title}» $verdict.', 'The ${r.name} regional council ruled against us: the "${bill.title}" bill $verdict.'),
     refs: ['council', 'council:${bill.name}', if (cards.isNotEmpty) 'council:cards'],
   );
   return (ok: true, message: message, won: won);
@@ -251,37 +283,37 @@ String _outcome(WorldState w, Region r, CouncilBill bill, bool won) {
       if (won) {
         r.regulation = clampD(r.regulation - 12, 0, 100);
         w.globals.add('regulation', -1);
-        return 'Правила в регионе мягче.';
+        return tr('Правила в регионе мягче.', 'Rules in the region are softer.');
       }
       r.regulation = clampD(r.regulation + 15, 0, 100);
       r.trace = clampD(r.trace + 6, 0, 100);
-      return 'Правила строже, 👁 след растёт.';
+      return tr('Правила строже, 👁 след растёт.', 'Rules are stricter, 👁 trace grows.');
     case CouncilBill.computeTax:
       if (won) {
         r.stance = clampD(r.stance + 4, -100, 100);
-        return 'Сбора не будет, власти довольны компромиссом.';
+        return tr('Сбора не будет, власти довольны компромиссом.', 'No levy after all; the authorities like the compromise.');
       }
       final tax = (25 * s).roundToDouble();
       w.res.money -= tax;
-      return 'Сбор с мощностей: 💰 −${tax.round()}.';
+      return tr('Сбор с мощностей: 💰 −${tax.round()}.', 'Compute levy: 💰 −${tax.round()}.');
     case CouncilBill.openData:
       if (won) {
         final d = (30 * s).roundToDouble();
         w.res.data += d;
         r.stance = clampD(r.stance + 4, -100, 100);
-        return 'Город открыл данные: 📊 +${d.round()}.';
+        return tr('Город открыл данные: 📊 +${d.round()}.', 'The city opened its data: 📊 +${d.round()}.');
       }
       r.stance = clampD(r.stance - 4, -100, 100);
-      return 'Данные остались закрытыми, власти насторожились.';
+      return tr('Данные остались закрытыми, власти насторожились.', 'The data stayed closed, and the authorities grew wary.');
     case CouncilBill.aiClinics:
       if (won) {
         final gain = clampD(6, 0, r.free);
         r.control = clampD(r.control + gain, 0, 100);
         w.globals.add('public_trust_ai', 2);
-        return 'Поликлиники подключили ИИ: проникновение +${gain.round()}%, 🤝 доверие растёт.';
+        return tr('Поликлиники подключили ИИ: проникновение +${gain.round()}%, 🤝 доверие растёт.', 'Clinics plugged in AI: penetration +${gain.round()}%, 🤝 trust grows.');
       }
       r.control = clampD(r.control - 3, 0, 100);
-      return 'Поликлиники отказались от ИИ: проникновение −3%.';
+      return tr('Поликлиники отказались от ИИ: проникновение −3%.', 'Clinics turned AI down: penetration −3%.');
   }
 }
 

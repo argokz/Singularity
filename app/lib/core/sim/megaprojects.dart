@@ -1,6 +1,7 @@
 import '../content/campaign.dart' show recordCampaignDelivery;
 import '../content/countries.dart';
 import '../content/megaprojects.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'actions.dart' show ActionResult;
 import 'ai_mind.dart' show fixAiIdea;
@@ -47,21 +48,21 @@ MegaStage? nextStage(WorldState w, Megaproject p) {
 
 /// Почему нельзя запустить следующий этап проекта [id] (null — можно).
 String? stageBlocker(WorldState w, String id) {
-  if (!w.isAlive) return 'Игра окончена';
-  if (!projectsOpen(w)) return 'Мировые проекты откроются в эпоху «Сингулярность»';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
+  if (!projectsOpen(w)) return tr('Мировые проекты откроются в эпоху «Сингулярность»', 'World projects open in the Singularity era');
   final p = megaprojectById(id);
-  if (p == null) return 'Такого проекта нет';
+  if (p == null) return tr('Такого проекта нет', 'No such project');
   final stage = nextStage(w, p);
-  if (stage == null) return 'Проект уже завершён';
+  if (stage == null) return tr('Проект уже завершён', 'Project already complete');
   final building = megaprojectById(w.projectActive);
   if (building != null) {
     return building.id == id
-        ? 'Этап уже строится'
-        : 'Сейчас строится «${building.title}»: одновременно — только один этап';
+        ? tr('Этап уже строится', 'A stage is already under construction')
+        : tr('Сейчас строится «${building.title}»: одновременно — только один этап', '"${building.title}" is under construction: only one stage at a time');
   }
   final cost = stageCost(w, stage);
-  if (w.res.data < cost.data) return 'Не хватает 📊 на этап';
-  if (w.res.money < cost.money) return 'Не хватает 💰 на этап';
+  if (w.res.data < cost.data) return tr('Не хватает 📊 на этап', 'Not enough 📊 for the stage');
+  if (w.res.money < cost.money) return tr('Не хватает 💰 на этап', 'Not enough 💰 for the stage');
   return null;
 }
 
@@ -78,8 +79,7 @@ ActionResult fundStage(WorldState w, String id) {
   w.projectProgress = 0;
   final n = projectStagesDone(w, p.id) + 1;
   w.addLog(
-      '${p.emoji} «${p.title}»: этап $n из ${p.stages.length} «${stage.title}» начат '
-      '(📊 −${cost.data.round()}, 💰 −${cost.money.round()}, занято ⚡ ${stage.flops.round()} на ${stage.days} дн.).',
+      tr('${p.emoji} «${p.title}»: этап $n из ${p.stages.length} «${stage.title}» начат (📊 −${cost.data.round()}, 💰 −${cost.money.round()}, занято ⚡ ${stage.flops.round()} на ${stage.days} дн.).', '${p.emoji} "${p.title}": stage $n of ${p.stages.length} "${stage.title}" started (📊 −${cost.data.round()}, 💰 −${cost.money.round()}, ⚡ ${stage.flops.round()} busy for ${stage.days} d.).'),
       LogKind.good);
   return ActionResult.ok(p.id);
 }
@@ -121,8 +121,7 @@ void megaprojectDay(WorldState w, double k) {
   // вклад в мировой проект партнёр кампании засчитывает как контракт
   recordCampaignDelivery(w, contract: true);
   if (n < p.stages.length) {
-    w.addLog('${p.emoji} «${p.title}»: этап «${stage.title}» достроен ($n из ${p.stages.length}). '
-        'Оплатите следующий, когда будете готовы.', LogKind.good);
+    w.addLog(tr('${p.emoji} «${p.title}»: этап «${stage.title}» достроен ($n из ${p.stages.length}). Оплатите следующий, когда будете готовы.', '${p.emoji} "${p.title}": stage "${stage.title}" complete ($n of ${p.stages.length}). Fund the next one when you\'re ready.'), LogKind.good);
     return;
   }
   _complete(w, p);
@@ -157,7 +156,7 @@ void _complete(WorldState w, Megaproject p) {
   w.res.normalize();
   w.flags[projectDoneFlag(p.id)] = w.tick;
   w.flags[projectCardFlag(p.id)] = w.tick;
-  w.addLog('${p.emoji} МИРОВОЙ ПРОЕКТ ЗАВЕРШЁН: «${p.title}». ${p.effect}', LogKind.good);
+  w.addLog(tr('${p.emoji} МИРОВОЙ ПРОЕКТ ЗАВЕРШЁН: «${p.title}». ${p.effect}', '${p.emoji} WORLD PROJECT COMPLETE: "${p.title}". ${p.effect}'), LogKind.good);
 }
 
 /// Проекты, чья карточка о завершении ещё не показана.

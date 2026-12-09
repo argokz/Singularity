@@ -1,5 +1,6 @@
 import '../content/choice_tags.dart';
 import '../content/codex.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'actions.dart';
 import 'ai_mind.dart';
@@ -67,20 +68,20 @@ String? codexChoiceProblem(WorldState w, StoryEvent e, int i) {
   final blockers = codexBlockers(w, e, i);
   if (blockers.isEmpty) return null;
   final d = blockers.first;
-  return 'Кодекс «${d.title}» запрещает: ${codexLockedTagsText(d, e.choices[i])}. ${d.rule}';
+  return tr('Кодекс «${d.title}» запрещает: ${codexLockedTagsText(d, e.choices[i])}. ${d.rule}', 'The Codex "${d.title}" forbids: ${codexLockedTagsText(d, e.choices[i])}. ${d.rule}');
 }
 
 /// Реплики ядра о нарушении (на «ты» к игроку, мягко).
-const _firstBreakLines = [
-  'Мы же сами вписали «{d}» в Кодекс. Ладно, сделаю вид, что не заметил.',
-  'Правило «{d}» трещит по швам. Надеюсь, оно того стоило.',
-  'Записываю в журнал: исключение из «{d}». Одно. Пока одно.',
-  'Хорошо. Но теперь я знаю, что наши правила гнутся.',
+List<String> get _firstBreakLines => [
+  tr('Мы же сами вписали «{d}» в Кодекс. Ладно, сделаю вид, что не заметил.', 'We wrote "{d}" into the Codex ourselves. Fine, I\'ll pretend I didn\'t notice.'),
+  tr('Правило «{d}» трещит по швам. Надеюсь, оно того стоило.', 'The "{d}" rule is coming apart at the seams. I hope it was worth it.'),
+  tr('Записываю в журнал: исключение из «{d}». Одно. Пока одно.', 'Logging it: an exception to "{d}". One. For now, one.'),
+  tr('Хорошо. Но теперь я знаю, что наши правила гнутся.', 'Okay. But now I know our rules can bend.'),
 ];
-const _lastBreakLines = [
-  'Второй раз? Тогда «{d}» больше ничего не значит. Вычёркиваю.',
-  'Правило, которое нарушают дважды, — просто пожелание. Прощай, «{d}».',
-  'Я убираю «{d}» из Кодекса. Без него мне спокойнее. Тебе — не знаю.',
+List<String> get _lastBreakLines => [
+  tr('Второй раз? Тогда «{d}» больше ничего не значит. Вычёркиваю.', 'A second time? Then "{d}" means nothing anymore. Crossing it out.'),
+  tr('Правило, которое нарушают дважды, — просто пожелание. Прощай, «{d}».', 'A rule broken twice is just a wish. Goodbye, "{d}".'),
+  tr('Я убираю «{d}» из Кодекса. Без него мне спокойнее. Тебе — не знаю.', 'I\'m removing "{d}" from the Codex. I feel calmer without it. You — I don\'t know.'),
 ];
 
 /// Реплика ядра о нарушении директивы [d] в карточке [e] (детерминирована).
@@ -109,8 +110,8 @@ String? violateCodex(WorldState w, StoryEvent e, int i) {
     );
     w.addLog(
       codexBrokenForever(w, d.id)
-          ? 'Кодекс нарушен снова: «${d.title}» нарушена навсегда. Сильной стороны больше нет, цена осталась.'
-          : 'Кодекс нарушен: «${d.title}» не даёт сильной стороны $codexBreakPauseDays дн. 🛡 −${codexBreakMask.round()}.',
+          ? tr('Кодекс нарушен снова: «${d.title}» нарушена навсегда. Сильной стороны больше нет, цена осталась.', 'Codex broken again: "${d.title}" is broken forever. The strength is gone, the price remains.')
+          : tr('Кодекс нарушен: «${d.title}» не даёт сильной стороны $codexBreakPauseDays дн. 🛡 −${codexBreakMask.round()}.', 'Codex broken: "${d.title}" gives no strength for $codexBreakPauseDays d. 🛡 −${codexBreakMask.round()}.'),
       LogKind.bad,
     );
   }

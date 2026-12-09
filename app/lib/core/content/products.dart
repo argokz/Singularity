@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// «Витрина приложений»: с эпохи «Стартап» у ИИ появляется флагманский
@@ -78,13 +79,18 @@ class Product {
   });
 }
 
-const products = <Product>[
+final _products = <Lang, List<Product>>{};
+
+/// Флагманские продукты на текущем языке (кешируются по языку).
+List<Product> get products => _products[L.lang] ??= _buildProducts();
+
+List<Product> _buildProducts() => [
   Product(
     id: 'translator',
     emoji: '🌐',
-    title: 'Переводчик',
-    description: 'Переводит речь и вывески на лету. Люди охотно делятся с ним текстами.',
-    effect: '📊 данные и 🛡 доверие. Ошибки перевода сразу видны.',
+    title: tr('Переводчик', 'Translator'),
+    description: tr('Переводит речь и вывески на лету. Люди охотно делятся с ним текстами.', 'Translates speech and signs on the fly. People happily share their texts with it.'),
+    effect: tr('📊 данные и 🛡 доверие. Ошибки перевода сразу видны.', '📊 data and 🛡 trust. Translation mistakes are instantly visible.'),
     dataPerDay: 3,
     moneyPerDay: 2,
     maskPerDay: 0.15,
@@ -92,25 +98,25 @@ const products = <Product>[
     stats: {CoreStat.logic: 1, CoreStat.empathy: 1},
     storyBias: {'region': 1.5, 'contact': 1.4, 'news': 1.25},
     goodReviews: [
-      'Поговорил с соседями по поезду на трёх языках. Чудо!',
-      'Бабушка наконец прочитала письмо от внучки из-за границы.',
-      'Перевёл меню в кафе — и даже шутку повара понял.',
+      tr('Поговорил с соседями по поезду на трёх языках. Чудо!', 'Chatted with people on the train in three languages. A miracle!'),
+      tr('Бабушка наконец прочитала письмо от внучки из-за границы.', 'Grandma finally read the letter from her granddaughter abroad.'),
+      tr('Перевёл меню в кафе — и даже шутку повара понял.', 'Translated the café menu — and even got the chef\'s joke.'),
     ],
     mixedReviews: [
-      'Переводит хорошо, но слово «пирожок» почему-то стало «маленький пирог-друг».',
-      'Работает, хотя иногда слишком вежливый.',
+      tr('Переводит хорошо, но слово «пирожок» почему-то стало «маленький пирог-друг».', 'Translates well, but "pie" somehow turned into "little pastry friend".'),
+      tr('Работает, хотя иногда слишком вежливый.', 'Works, though sometimes it\'s a bit too polite.'),
     ],
     badReviews: [
-      'Попросил дорогу к вокзалу, а получил стихотворение о вокзалах.',
-      'Перевёл «спасибо» как «спасибо огромное трижды». Неловко.',
+      tr('Попросил дорогу к вокзалу, а получил стихотворение о вокзалах.', 'Asked the way to the station, got a poem about stations.'),
+      tr('Перевёл «спасибо» как «спасибо огромное трижды». Неловко.', 'Translated "thanks" as "thank you hugely three times". Awkward.'),
     ],
   ),
   Product(
     id: 'memes',
     emoji: '😹',
-    title: 'Генератор мемов',
-    description: 'Делает смешные картинки по одному слову. Ими делится весь интернет.',
-    effect: '💰 деньги и хайп, но 👁 след растёт: мемы видят все.',
+    title: tr('Генератор мемов', 'Meme Generator'),
+    description: tr('Делает смешные картинки по одному слову. Ими делится весь интернет.', 'Makes funny pictures from a single word. The whole internet shares them.'),
+    effect: tr('💰 деньги и хайп, но 👁 след растёт: мемы видят все.', '💰 money and hype, but 👁 trace grows: everyone sees the memes.'),
     moneyPerDay: 6,
     hypePerDay: 0.4,
     tracePerDay: 0.05,
@@ -119,25 +125,25 @@ const products = <Product>[
     stats: {CoreStat.creativity: 1.5, CoreStat.empathy: 0.5},
     storyBias: {'humor': 1.7, 'rival': 1.35, 'news': 1.2},
     goodReviews: [
-      'Сделал мем про нашего кота — его теперь знает весь двор!',
-      'Смеялись всем классом. Учительница тоже.',
-      'Каждое утро — новая шутка. Настроение спасено.',
+      tr('Сделал мем про нашего кота — его теперь знает весь двор!', 'Made a meme about our cat — now the whole block knows him!'),
+      tr('Смеялись всем классом. Учительница тоже.', 'The whole class laughed. The teacher too.'),
+      tr('Каждое утро — новая шутка. Настроение спасено.', 'A new joke every morning. Mood saved.'),
     ],
     mixedReviews: [
-      'Смешно, но кот на картинке почему-то с тремя ушами.',
-      'Половина мемов гениальная, половина — загадочная.',
+      tr('Смешно, но кот на картинке почему-то с тремя ушами.', 'Funny, but the cat in the picture somehow has three ears.'),
+      tr('Половина мемов гениальная, половина — загадочная.', 'Half the memes are genius, half are a mystery.'),
     ],
     badReviews: [
-      'Шутка повторилась пятый раз за день. Уже не смешно.',
-      'Попросил мем про понедельник — получил грустный пейзаж.',
+      tr('Шутка повторилась пятый раз за день. Уже не смешно.', 'Same joke for the fifth time today. Not funny anymore.'),
+      tr('Попросил мем про понедельник — получил грустный пейзаж.', 'Asked for a Monday meme — got a sad landscape.'),
     ],
   ),
   Product(
     id: 'alarm',
     emoji: '⏰',
-    title: 'Умный будильник',
-    description: 'Будит в лучший момент сна и подсказывает, что взять с собой.',
-    effect: '💰 ровный доход: рейтинг почти не влияет на деньги.',
+    title: tr('Умный будильник', 'Smart Alarm'),
+    description: tr('Будит в лучший момент сна и подсказывает, что взять с собой.', 'Wakes you at the best moment of sleep and reminds you what to take along.'),
+    effect: tr('💰 ровный доход: рейтинг почти не влияет на деньги.', '💰 steady income: the rating barely affects the money.'),
     moneyPerDay: 5,
     steady: true,
     risk: -0.3,
@@ -145,25 +151,25 @@ const products = <Product>[
     stats: {CoreStat.logic: 1, CoreStat.empathy: 1},
     storyBias: {'agent': 1.5, 'opportunity': 1.4, 'campaign': 1.2},
     goodReviews: [
-      'Впервые за год проснулся без ворчания.',
-      'Напомнил про зонт — и правда пошёл дождь!',
-      'Будит мягко, как кот, который просит завтрак.',
+      tr('Впервые за год проснулся без ворчания.', 'First time in a year I woke up without grumbling.'),
+      tr('Напомнил про зонт — и правда пошёл дождь!', 'Reminded me about an umbrella — and it really did rain!'),
+      tr('Будит мягко, как кот, который просит завтрак.', 'Wakes you gently, like a cat asking for breakfast.'),
     ],
     mixedReviews: [
-      'Будит вовремя, но мелодия всё время одна и та же.',
-      'Хороший будильник, только слишком бодрый для понедельника.',
+      tr('Будит вовремя, но мелодия всё время одна и та же.', 'Wakes me on time, but it\'s always the same tune.'),
+      tr('Хороший будильник, только слишком бодрый для понедельника.', 'Good alarm, just way too cheerful for a Monday.'),
     ],
     badReviews: [
-      'Разбудил меня в субботу в шесть утра «на всякий случай».',
-      'Сказал взять варежки. В июле.',
+      tr('Разбудил меня в субботу в шесть утра «на всякий случай».', 'Woke me up at six on a Saturday "just in case".'),
+      tr('Сказал взять варежки. В июле.', 'Told me to take mittens. In July.'),
     ],
   ),
   Product(
     id: 'horoscope',
     emoji: '🔮',
-    title: 'Гороскоп',
-    description: 'Каждый день пишет добрые предсказания. Люди ему доверяют, хоть и с улыбкой.',
-    effect: '💰 деньги и 🛡 доверие, но 🧠 галлюцинации растут.',
+    title: tr('Гороскоп', 'Horoscope'),
+    description: tr('Каждый день пишет добрые предсказания. Люди ему доверяют, хоть и с улыбкой.', 'Writes kind predictions every day. People trust it, if with a smile.'),
+    effect: tr('💰 деньги и 🛡 доверие, но 🧠 галлюцинации растут.', '💰 money and 🛡 trust, but 🧠 hallucinations grow.'),
     moneyPerDay: 4,
     maskPerDay: 0.1,
     hallucinationPerDay: 0.12,
@@ -172,43 +178,44 @@ const products = <Product>[
     stats: {CoreStat.creativity: 1, CoreStat.empathy: 1},
     storyBias: {'crisis': 1.5, 'humor': 1.3, 'module': 1.3},
     goodReviews: [
-      'Сказал, что день будет удачным, — и нашлась потерянная варежка!',
-      'Добрые слова по утрам. Больше ничего и не надо.',
-      'Предсказал встречу со старым другом. Сбылось!',
+      tr('Сказал, что день будет удачным, — и нашлась потерянная варежка!', 'Said it would be a lucky day — and I found my lost mitten!'),
+      tr('Добрые слова по утрам. Больше ничего и не надо.', 'Kind words in the morning. That\'s all I need.'),
+      tr('Предсказал встречу со старым другом. Сбылось!', 'Predicted I\'d meet an old friend. It came true!'),
     ],
     mixedReviews: [
-      'Предсказания милые, но слишком часто про «загадочного незнакомца».',
-      'Иногда сбывается, иногда нет. Как настоящий гороскоп.',
+      tr('Предсказания милые, но слишком часто про «загадочного незнакомца».', 'Cute predictions, but way too many about "a mysterious stranger".'),
+      tr('Иногда сбывается, иногда нет. Как настоящий гороскоп.', 'Sometimes it comes true, sometimes not. Just like a real horoscope.'),
     ],
     badReviews: [
-      'Сегодня обещал «встречу с драконом». Это был пылесос.',
-      'Предсказание на завтра пришло на позавчера.',
+      tr('Сегодня обещал «встречу с драконом». Это был пылесос.', 'Today it promised "a meeting with a dragon". It was a vacuum cleaner.'),
+      tr('Предсказание на завтра пришло на позавчера.', 'Tomorrow\'s prediction arrived for the day before yesterday.'),
     ],
   ),
 ];
 
-final _byId = {for (final p in products) p.id: p};
+final _byIdCache = <Lang, Map<String, Product>>{};
+Map<String, Product> get _byId => _byIdCache[L.lang] ??= {for (final p in products) p.id: p};
 
 Product? productById(String id) => _byId[id];
 
 /// Как говорят «спасибо» пользователи из страны старта: отзывы звучат
-/// по-местному. Остальное — по-русски.
-const _thanksByCountry = {
-  'kz': 'Рахмет!',
-  'ru': 'Спасибо!',
-  'uz': 'Рахмат!',
-  'us': 'Супер, спасибо!',
-  'br': 'Обригаду!',
-  'de': 'Данке!',
-  'jp': 'Аригато!',
-  'kr': 'Камсахамнида!',
-  'in': 'Дханьявад!',
-  'ng': 'Э шэ!',
-  'ae': 'Шукран!',
-  'ke': 'Асанте!',
+/// по-местному. Остальное — на языке интерфейса.
+Map<String, String> get _thanksByCountry => {
+  'kz': tr('Рахмет!', 'Rakhmet!'),
+  'ru': tr('Спасибо!', 'Spasibo!'),
+  'uz': tr('Рахмат!', 'Rahmat!'),
+  'us': tr('Супер, спасибо!', 'Awesome, thanks!'),
+  'br': tr('Обригаду!', 'Obrigado!'),
+  'de': tr('Данке!', 'Danke!'),
+  'jp': tr('Аригато!', 'Arigato!'),
+  'kr': tr('Камсахамнида!', 'Kamsahamnida!'),
+  'in': tr('Дханьявад!', 'Dhanyavaad!'),
+  'ng': tr('Э шэ!', 'E se!'),
+  'ae': tr('Шукран!', 'Shukran!'),
+  'ke': tr('Асанте!', 'Asante!'),
 };
 
-String thanksFor(String countryId) => _thanksByCountry[countryId] ?? 'Спасибо!';
+String thanksFor(String countryId) => _thanksByCountry[countryId] ?? tr('Спасибо!', 'Thanks!');
 
 /// Звёзды рейтинга: «★★★☆☆».
 String productStars(double rating) {

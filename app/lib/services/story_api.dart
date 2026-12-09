@@ -317,10 +317,13 @@ class StoryApi {
         for (final c in w.contacts)
           if (c.arcOutcome.isNotEmpty) arcOutcomeStory(c),
         for (final a in w.agents)
-          if (a.dreamDone) '${a.name} (агент) ${g(a.gender, 'исполнил', 'исполнила')} мечту «${dreamById(a.dream)?.title ?? a.dream}»',
+          if (a.dreamDone)
+            tr('${a.name} (агент) ${g(a.gender, 'исполнил', 'исполнила')} мечту «${dreamById(a.dream)?.title ?? a.dream}»',
+                '${a.name} (agent) fulfilled the dream "${dreamById(a.dream)?.title ?? a.dream}"'),
         for (final a in w.agents)
           if (a.status == AgentStatus.defected && a.defectedTo.isNotEmpty)
-            '${a.name} (агент) ${g(a.gender, 'ушёл', 'ушла')} к сопернику ${w.rival(a.defectedTo)?.name ?? ''}',
+            tr('${a.name} (агент) ${g(a.gender, 'ушёл', 'ушла')} к сопернику ${w.rival(a.defectedTo)?.name ?? ''}',
+                '${a.name} (agent) defected to the rival ${w.rival(a.defectedTo)?.name ?? ''}'),
       ].take(8).toList();
 
   static Map<String, dynamic> worldSummary(WorldState w) => {
@@ -391,7 +394,7 @@ class StoryApi {
         'goal_progress': (goalProgress(w) * 100).round(),
         'ticks_left': w.goal.deadlineTick - w.tick,
         'start_city': w.startCity,
-        'founder': w.founderTrait,
+        'founder': L.en ? founderLabel(w.founderTrait) : w.founderTrait,
         'pending_echoes': w.echoes.map((e) => e.summary).take(5).toList(),
         // «Кодекс ИИ»: принципы, на которых рассказчик строит дилеммы
         if (w.codex.isNotEmpty)
@@ -621,7 +624,7 @@ class StoryApi {
   }
 
   static ({String title, List<(String, String)> lines}) _hubScene(Map<String, dynamic> j) => (
-        title: (j['title'] as String?) ?? 'Серверная',
+        title: (j['title'] as String?) ?? tr('Серверная', 'Server Room'),
         lines: [
           for (final l in ((j['lines'] as List?) ?? const []).whereType<Map>())
             ((l['speaker'] as String?) ?? '', (l['text'] as String?) ?? ''),
@@ -709,7 +712,7 @@ class StoryApi {
         .toList();
     if (opts.length != 3) return null;
     return TuringRound(
-      j['judge_name'] as String? ?? 'Судья',
+      j['judge_name'] as String? ?? tr('Судья', 'Judge'),
       j['judge_persona'] as String? ?? '',
       j['question'] as String? ?? '',
       opts,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/rng.dart';
 import '../core/sim/balance.dart';
@@ -39,122 +40,135 @@ class FallbackEvents {
     return eventToGameUnits(e, w.era);
   }
 
-  static const _topics = [
+  static List<
+    ({
+      String title,
+      String speaker,
+      String art,
+      String problem,
+      String safe,
+      Map<String, double> safeFx,
+      String risk,
+      Map<String, double> riskFx,
+      int def,
+    })
+  >
+  get _topics => [
     (
-      title: 'Перебои с мощностью',
-      speaker: 'Облачный провайдер',
+      title: tr('Перебои с мощностью', 'Compute outages'),
+      speaker: tr('Облачный провайдер', 'Cloud provider'),
       art: 'scene_datacenter',
-      problem: 'Облако отменило вашу бронь: серверы простаивают, а работы полно.',
-      safe: 'Перенести расчёты на резерв',
+      problem: tr('Облако отменило вашу бронь: серверы простаивают, а работы полно.', 'The cloud cancelled your booking: the servers sit idle and there\'s plenty of work.'),
+      safe: tr('Перенести расчёты на резерв', 'Move the jobs to the backup'),
       safeFx: {'money': -4.0, 'compute': 3.0},
-      risk: 'Купить мощность по срочной цене',
+      risk: tr('Купить мощность по срочной цене', 'Buy compute at the rush price'),
       riskFx: {'money': -8.0, 'compute': 4.0, 'suspicion': 2.0},
       def: 0,
     ),
     (
-      title: 'Спорные данные',
-      speaker: 'Редакторы каталога',
+      title: tr('Спорные данные', 'Disputed data'),
+      speaker: tr('Редакторы каталога', 'Catalog editors'),
       art: 'scene_lab',
-      problem: 'В новой партии данных попались карточки, где источники спорят друг с другом.',
-      safe: 'Проверить источники выборочно',
+      problem: tr('В новой партии данных попались карточки, где источники спорят друг с другом.', 'The new data batch has cards where the sources argue with each other.'),
+      safe: tr('Проверить источники выборочно', 'Spot-check the sources'),
       safeFx: {'money': -5.0, 'data': 6.0, 'public_trust_ai': 2.0},
-      risk: 'Подключить всю партию сразу',
+      risk: tr('Подключить всю партию сразу', 'Plug in the whole batch at once'),
       riskFx: {'data': 10.0, 'suspicion': 6.0, 'public_trust_ai': -3.0},
       def: 1,
     ),
     (
-      title: 'Разговор в прямом эфире',
-      speaker: 'Местная студия',
+      title: tr('Разговор в прямом эфире', 'Live on air'),
+      speaker: tr('Местная студия', 'Local studio'),
       art: 'scene_press',
-      problem: 'Студия зовёт вас рассказать, как работает ИИ. Ведущий обещает лёгкие вопросы, но это не точно.',
-      safe: 'Показать проверенные результаты',
+      problem: tr('Студия зовёт вас рассказать, как работает ИИ. Ведущий обещает лёгкие вопросы, но это не точно.', 'A studio invites you to explain how AI works. The host promises easy questions, but no guarantees.'),
+      safe: tr('Показать проверенные результаты', 'Show verified results'),
       safeFx: {'money': -3.0, 'influence': 6.0, 'public_trust_ai': 3.0},
-      risk: 'Показать недоделанную функцию',
+      risk: tr('Показать недоделанную функцию', 'Show an unfinished feature'),
       riskFx: {'influence': 10.0, 'hype': 5.0, 'suspicion': 6.0},
       def: 0,
     ),
     (
-      title: 'Выбор поставщика',
-      speaker: 'Союз поставщиков',
+      title: tr('Выбор поставщика', 'Choosing a supplier'),
+      speaker: tr('Союз поставщиков', 'Suppliers\' union'),
       art: 'scene_market',
       problem:
-          'Поставщик даёт скидку, если вы откажетесь от других партнёров. Скидка заманчивая, а условия мелким шрифтом.',
-      safe: 'Взять двух независимых поставщиков',
+          tr('Поставщик даёт скидку, если вы откажетесь от других партнёров. Скидка заманчивая, а условия мелким шрифтом.', 'A supplier offers a discount if you drop your other partners. The discount is tempting, the terms are in fine print.'),
+      safe: tr('Взять двух независимых поставщиков', 'Take two independent suppliers'),
       safeFx: {'money': -6.0, 'compute': 3.0, 'public_trust_ai': 2.0},
-      risk: 'Подписать договор только с ним',
+      risk: tr('Подписать договор только с ним', 'Sign an exclusive deal'),
       riskFx: {'money': 8.0, 'compute': 3.0, 'suspicion': 5.0},
       def: 1,
     ),
     (
-      title: 'Двойные уведомления',
-      speaker: 'Служба поддержки',
+      title: tr('Двойные уведомления', 'Double notifications'),
+      speaker: tr('Служба поддержки', 'Support desk'),
       art: 'scene_social_media',
       problem:
-          'После обновления каждый пользователь получает по два уведомления. Один уже успел поссориться сам с собой.',
-      safe: 'Откатить обновление и проверить рассылку',
+          tr('После обновления каждый пользователь получает по два уведомления. Один уже успел поссориться сам с собой.', 'After the update every user gets two notifications. One user already managed to argue with themselves.'),
+      safe: tr('Откатить обновление и проверить рассылку', 'Roll back the update and check the mailer'),
       safeFx: {'money': -5.0, 'suspicion': -4.0, 'public_trust_ai': 4.0},
-      risk: 'Отложить починку на потом',
+      risk: tr('Отложить починку на потом', 'Put off the fix for later'),
       riskFx: {'influence': 9.0, 'hype': 3.0, 'suspicion': 7.0},
       def: 0,
     ),
     (
-      title: 'Совет просит отчёт',
-      speaker: 'Совет по технологиям',
+      title: tr('Совет просит отчёт', 'The council wants a report'),
+      speaker: tr('Совет по технологиям', 'Technology council'),
       art: 'scene_government',
-      problem: 'У соседнего сервиса нашли глупые рекомендации, и совет просит отчёт у вас. Лучше не стать следующим.',
-      safe: 'Прислать отчёт с примерами ошибок',
+      problem: tr('У соседнего сервиса нашли глупые рекомендации, и совет просит отчёт у вас. Лучше не стать следующим.', 'A neighboring service was caught giving silly recommendations, and the council wants a report from you. Better not be next.'),
+      safe: tr('Прислать отчёт с примерами ошибок', 'Send a report with examples of errors'),
       safeFx: {'data': -4.0, 'suspicion': -4.0, 'public_trust_ai': 4.0},
-      risk: 'Показать только удачные примеры',
+      risk: tr('Показать только удачные примеры', 'Show only the good examples'),
       riskFx: {'influence': 8.0, 'suspicion': 8.0, 'morality': -5.0},
       def: 1,
     ),
     (
-      title: 'Незнакомый диалект',
-      speaker: 'Городская библиотека',
+      title: tr('Незнакомый диалект', 'An unfamiliar dialect'),
+      speaker: tr('Городская библиотека', 'City library'),
       art: 'scene_school',
-      problem: 'Библиотека собрала добровольцев, чтобы ваш ИИ лучше понимал местные словечки.',
-      safe: 'Заплатить добровольцам за проверку',
+      problem: tr('Библиотека собрала добровольцев, чтобы ваш ИИ лучше понимал местные словечки.', 'The library gathered volunteers to help your AI understand local slang.'),
+      safe: tr('Заплатить добровольцам за проверку', 'Pay the volunteers to review'),
       safeFx: {'money': -7.0, 'data': 9.0, 'public_trust_ai': 3.0},
-      risk: 'Выпустить сырую версию и ждать отзывов',
+      risk: tr('Выпустить сырую версию и ждать отзывов', 'Release a raw version and wait for feedback'),
       riskFx: {'influence': 7.0, 'data': 10.0, 'suspicion': 5.0},
       def: 0,
     ),
     (
-      title: 'Общественный пилот',
-      speaker: 'Комиссия пилотных проектов',
+      title: tr('Общественный пилот', 'Community pilot'),
+      speaker: tr('Комиссия пилотных проектов', 'Pilot project committee'),
       art: 'scene_office',
-      problem: 'Организаторы готовы доверить ИИ пробный проект в городской службе.',
-      safe: 'Запустить короткий тест с сотрудниками',
+      problem: tr('Организаторы готовы доверить ИИ пробный проект в городской службе.', 'The organizers are ready to trust an AI with a trial project in a city service.'),
+      safe: tr('Запустить короткий тест с сотрудниками', 'Run a short test with staff'),
       safeFx: {'money': -5.0, 'influence': 7.0, 'morality': 4.0},
-      risk: 'Пообещать запуск во всех отделениях',
+      risk: tr('Пообещать запуск во всех отделениях', 'Promise a launch at every branch'),
       riskFx: {'money': 10.0, 'influence': 8.0, 'suspicion': 7.0},
       def: 1,
     ),
   ];
 
-  static const _conditions = [
+  static List<({String text, DeadlineClass deadline})> get _conditions => [
     (
-      text: 'Итоги обещали выложить на всеобщее обозрение.',
+      text: tr('Итоги обещали выложить на всеобщее обозрение.', 'The results were promised to go public.'),
       deadline: DeadlineClass.normal,
     ),
     (
-      text: 'Ответ нужен прямо сейчас: заседание уже началось.',
+      text: tr('Ответ нужен прямо сейчас: заседание уже началось.', 'The answer is needed right now: the meeting has already started.'),
       deadline: DeadlineClass.critical,
     ),
     (
-      text: 'Скоро городская ярмарка, и внимания будет больше обычного.',
+      text: tr('Скоро городская ярмарка, и внимания будет больше обычного.', 'The city fair is coming soon, and there\'ll be more attention than usual.'),
       deadline: DeadlineClass.urgent,
     ),
     (
-      text: 'В смете запас на один день, не больше.',
+      text: tr('В смете запас на один день, не больше.', 'The budget has one day of slack, no more.'),
       deadline: DeadlineClass.normal,
     ),
     (
-      text: 'Организаторы оставили запасной план на случай сбоя.',
+      text: tr('Организаторы оставили запасной план на случай сбоя.', 'The organizers kept a backup plan in case of failure.'),
       deadline: DeadlineClass.normal,
     ),
     (
-      text: 'К обсуждению подключились независимые эксперты.',
+      text: tr('К обсуждению подключились независимые эксперты.', 'Independent experts have joined the discussion.'),
       deadline: DeadlineClass.urgent,
     ),
   ];
@@ -213,7 +227,7 @@ class FallbackEvents {
           label: topic.risk,
           effects: effects,
           hiddenConsequence: picked.condition == 5
-              ? 'Эксперты попросили объяснить спорное решение.'
+              ? tr('Эксперты попросили объяснить спорное решение.', 'The experts asked you to explain a controversial decision.')
               : '',
           delayedEffects: picked.condition == 5 ? {'suspicion': 5} : const {},
         ),

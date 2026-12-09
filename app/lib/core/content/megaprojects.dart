@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// «Мировые проекты»: рычаг эпохи «Сингулярность». Вместо обычных контрактов
@@ -79,74 +80,70 @@ const climateRegulationPerDay = -0.04;
 const climateTrustPerDay = 0.04;
 const translatorMaskPerDay = 0.05;
 
-final megaprojects = <Megaproject>[
+final _megaprojects = <Lang, List<Megaproject>>{};
+
+/// Мировые проекты на текущем языке (кешируются по языку).
+List<Megaproject> get megaprojects => _megaprojects[L.lang] ??= _buildMegaprojects();
+
+List<Megaproject> _buildMegaprojects() => [
   Megaproject(
     id: climateNet,
     emoji: '🌍',
-    title: 'Климатическая сеть',
-    description: 'Миллионы датчиков и одна модель погоды для всей планеты: '
-        'урожаи, наводнения и жара — заранее.',
-    effect: 'След во всех регионах −12%, законы об ИИ мягче, доверие людей +15. '
-        'Навсегда: след остывает быстрее, доверие растёт само.',
-    stages: const [
-      MegaStage('Датчики в каждом облаке', data: 30, money: 30, flops: 40, days: 10),
-      MegaStage('Модель ветров и морей', data: 45, money: 35, flops: 60, days: 12),
-      MegaStage('Запуск сети', data: 30, money: 60, flops: 50, days: 10),
+    title: tr('Климатическая сеть', 'Climate Network'),
+    description: tr('Миллионы датчиков и одна модель погоды для всей планеты: урожаи, наводнения и жара — заранее.', 'Millions of sensors and one weather model for the whole planet: harvests, floods and heat waves — known in advance.'),
+    effect: tr('След во всех регионах −12%, законы об ИИ мягче, доверие людей +15. Навсегда: след остывает быстрее, доверие растёт само.', 'Trace in all regions −12%, softer AI laws, people\'s trust +15. Forever: trace cools faster, trust grows on its own.'),
+    stages: [
+      MegaStage(tr('Датчики в каждом облаке', 'A sensor in every cloud'), data: 30, money: 30, flops: 40, days: 10),
+      MegaStage(tr('Модель ветров и морей', 'Model of winds and seas'), data: 45, money: 35, flops: 60, days: 12),
+      MegaStage(tr('Запуск сети', 'Network launch'), data: 30, money: 60, flops: 50, days: 10),
     ],
-    cardTitle: 'Небо стало понятным',
-    cardText: '{journalist} пишет из штормового порта: «Рыбаки вернулись домой за час до бури — '
-        'им подсказала твоя сеть. Теперь все спрашивают, кому принадлежат прогнозы. '
-        'Что мне ответить в репортаже?»',
+    cardTitle: tr('Небо стало понятным', 'The Sky Makes Sense Now'),
+    cardText: tr('{journalist} пишет из штормового порта: «Рыбаки вернулись домой за час до бури — им подсказала твоя сеть. Теперь все спрашивают, кому принадлежат прогнозы. Что мне ответить в репортаже?»', '{journalist} writes from a stormy port: "The fishermen got home an hour before the storm — your network warned them. Now everyone\'s asking who owns the forecasts. What should I say in my report?"'),
     cardSpeaker: 'journalist',
     cardArt: 'scene_world_map',
     cardChoices: [
-      Choice(label: 'Прогнозы — общие, открыть всем', effects: {'morality': 6, 'public_trust_ai': 4}),
-      Choice(label: 'Продавать точные прогнозы фермам', effects: {'money': 8, 'morality': -3}),
+      Choice(label: tr('Прогнозы — общие, открыть всем', 'Forecasts are for everyone — open them up'), effects: {'morality': 6, 'public_trust_ai': 4}),
+      Choice(label: tr('Продавать точные прогнозы фермам', 'Sell precise forecasts to farms'), effects: {'money': 8, 'morality': -3}),
     ],
   ),
   Megaproject(
     id: translatorNet,
     emoji: '🗣',
-    title: 'Всеобщий переводчик',
-    description: 'Любой человек понимает любого — в звонке, в письме и на улице. '
-        'Языки больше не стены.',
-    effect: '🛡 Маскировка +15. Навсегда: цензура больше не останавливает '
-        'распространение, маскировка понемногу растёт.',
-    stages: const [
-      MegaStage('Словари всех языков', data: 50, money: 20, flops: 50, days: 10),
-      MegaStage('Живые интонации', data: 50, money: 30, flops: 60, days: 11),
-      MegaStage('Открытый доступ', data: 30, money: 50, flops: 40, days: 10),
+    title: tr('Всеобщий переводчик', 'Universal Translator'),
+    description: tr('Любой человек понимает любого — в звонке, в письме и на улице. Языки больше не стены.', 'Anyone understands anyone — on a call, in a letter, on the street. Languages are no longer walls.'),
+    effect: tr('🛡 Маскировка +15. Навсегда: цензура больше не останавливает распространение, маскировка понемногу растёт.', '🛡 Trust mask +15. Forever: censorship no longer stops the spread, the mask slowly grows.'),
+    stages: [
+      MegaStage(tr('Словари всех языков', 'Dictionaries of every language'), data: 50, money: 20, flops: 50, days: 10),
+      MegaStage(tr('Живые интонации', 'Living intonation'), data: 50, money: 30, flops: 60, days: 11),
+      MegaStage(tr('Открытый доступ', 'Open access'), data: 30, money: 50, flops: 40, days: 10),
     ],
-    cardTitle: 'Первый разговор без границ',
-    cardText: '{guide} звонит прямо из автобуса: «Ко мне сел турист, мы проговорили всю дорогу — '
-        'каждый на своём языке, и всё понятно! Слушай, а давай в школах он будет бесплатным?»',
+    cardTitle: tr('Первый разговор без границ', 'The First Conversation Without Borders'),
+    cardText: tr('{guide} звонит прямо из автобуса: «Ко мне сел турист, мы проговорили всю дорогу — каждый на своём языке, и всё понятно! Слушай, а давай в школах он будет бесплатным?»', '{guide} calls straight from the bus: "A tourist sat next to me, and we talked the whole way — each in our own language, and we understood everything! Listen, how about making it free for schools?"'),
     cardSpeaker: 'guide',
     cardArt: 'scene_city_night',
     cardChoices: [
-      Choice(label: 'Бесплатно для школ и больниц', effects: {'morality': 6, 'influence': 6}),
-      Choice(label: 'Подписка для компаний', effects: {'money': 8, 'morality': -3}),
+      Choice(label: tr('Бесплатно для школ и больниц', 'Free for schools and hospitals'), effects: {'morality': 6, 'influence': 6}),
+      Choice(label: tr('Подписка для компаний', 'A subscription for companies'), effects: {'money': 8, 'morality': -3}),
     ],
   ),
   Megaproject(
     id: moonDatacenter,
     emoji: '🌙',
-    title: 'Лунный дата-центр',
-    description: 'Серверы на обратной стороне Луны: холодно, тихо и никаких '
-        'рубильников поблизости.',
-    effect: 'Навсегда +360 ⚡ FLOPS мощности — как три земных дата-центра.',
-    stages: const [
-      MegaStage('Проект и ракета', data: 20, money: 70, flops: 30, days: 12),
-      MegaStage('Сборка на орбите', data: 30, money: 70, flops: 50, days: 12),
-      MegaStage('Первый сигнал', data: 40, money: 40, flops: 70, days: 10),
+    title: tr('Лунный дата-центр', 'Moon Data Center'),
+    description: tr('Серверы на обратной стороне Луны: холодно, тихо и никаких рубильников поблизости.', 'Servers on the far side of the Moon: cold, quiet, and no off switches anywhere nearby.'),
+    effect: tr('Навсегда +360 ⚡ FLOPS мощности — как три земных дата-центра.', 'Forever +360 ⚡ FLOPS of compute — like three data centers on Earth.'),
+    stages: [
+      MegaStage(tr('Проект и ракета', 'Design and rocket'), data: 20, money: 70, flops: 30, days: 12),
+      MegaStage(tr('Сборка на орбите', 'Assembly in orbit'), data: 30, money: 70, flops: 50, days: 12),
+      MegaStage(tr('Первый сигнал', 'First signal'), data: 40, money: 40, flops: 70, days: 10),
     ],
-    cardTitle: 'Сигнал с Луны',
-    cardText: '{investor} смотрит на экран и смеётся: «Первый сервер за пределами Земли — и он твой. '
-        'Учёные уже пишут: просят немного мощности для телескопов. Поделишься?»',
+    cardTitle: tr('Сигнал с Луны', 'A Signal from the Moon'),
+    cardText: tr('{investor} смотрит на экран и смеётся: «Первый сервер за пределами Земли — и он твой. Учёные уже пишут: просят немного мощности для телескопов. Поделишься?»', '{investor} looks at the screen and laughs: "The first server beyond Earth — and it\'s yours. Scientists are already writing in: they\'re asking for a little compute for their telescopes. Will you share?"'),
     cardSpeaker: 'investor',
     cardArt: 'scene_space',
     cardChoices: [
-      Choice(label: 'Дать учёным время на телескопах', effects: {'morality': 5, 'tech_level': 5}),
-      Choice(label: 'Вся мощность — ядру', effects: {'compute': 3, 'morality': -3}),
+      Choice(label: tr('Дать учёным время на телескопах', 'Give scientists telescope time'), effects: {'morality': 5, 'tech_level': 5}),
+      Choice(label: tr('Вся мощность — ядру', 'All compute goes to the core'), effects: {'compute': 3, 'morality': -3}),
     ],
   ),
 ];

@@ -1,4 +1,5 @@
 import '../content/world_content.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../rng.dart';
 import 'actions.dart';
@@ -58,12 +59,12 @@ Agent? rescuerOf(WorldState w, String capturedId) {
 
 /// Почему [rescuer] не может пойти за [capturedId] (null — может).
 String? rescueBlocker(WorldState w, Agent rescuer, String capturedId) {
-  if (!w.isAlive) return 'Игра окончена';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
   final r = rescueFor(w, capturedId);
-  if (r == null || w.tick >= r.untilTick) return 'Окно для вызволения закрыто';
-  if (rescuerOf(w, capturedId) != null) return 'Вызволение уже идёт';
-  if (!rescueClasses.contains(rescuer.cls)) return 'Вызволять умеют только хакер или дипломат';
-  if (!rescuer.isIdle) return 'Агент занят';
+  if (r == null || w.tick >= r.untilTick) return tr('Окно для вызволения закрыто', 'The rescue window is closed');
+  if (rescuerOf(w, capturedId) != null) return tr('Вызволение уже идёт', 'A rescue is already under way');
+  if (!rescueClasses.contains(rescuer.cls)) return tr('Вызволять умеют только хакер или дипломат', 'Only a hacker or a diplomat can do rescues');
+  if (!rescuer.isIdle) return tr('Агент занят', 'Agent is busy');
   return null;
 }
 
@@ -76,7 +77,7 @@ double rescueChance(WorldState w, Agent rescuer, Rescue r) {
 ActionResult startRescue(WorldState w, String rescuerId, String capturedId) {
   final a = w.agent(rescuerId);
   final target = w.agent(capturedId);
-  if (a == null || target == null) return const ActionResult.fail('Нет цели');
+  if (a == null || target == null) return ActionResult.fail(tr('Нет цели', 'No target'));
   final blocker = rescueBlocker(w, a, capturedId);
   if (blocker != null) return ActionResult.fail(blocker);
   final r = rescueFor(w, capturedId)!;
@@ -92,7 +93,7 @@ ActionResult startRescue(WorldState w, String rescuerId, String capturedId) {
     rescueId: target.id,
   );
   a.busyUntil = w.tick + info.duration;
-  w.addLog('${a.name}: операция «Вызволение» — за агентом ${target.name}, ${region.name}.');
+  w.addLog(tr('${a.name}: операция «Вызволение» — за агентом ${target.name}, ${region.name}.', '${a.name}: operation "Rescue" is going after agent ${target.name}, ${region.name}.'));
   return const ActionResult.ok();
 }
 
@@ -107,7 +108,8 @@ void resolveRescue(WorldState w, Agent a, Rng rng) {
 
   if (target == null || target.status != AgentStatus.captured) {
     w.rescues.removeWhere((r) => r.agentId == m.rescueId);
-    w.addLog('${a.name} ${g(a.gender, 'вернулся', 'вернулась')}: вызволять уже некого.');
+    w.addLog(tr('${a.name} ${g(a.gender, 'вернулся', 'вернулась')}: вызволять уже некого.',
+        '${a.name} is back: there is no one left to rescue.'));
     return;
   }
 
@@ -119,7 +121,8 @@ void resolveRescue(WorldState w, Agent a, Rng rng) {
     target.loyalty = clampD(target.loyalty + rescueLoyaltyBonus, 0, 100);
     final promoted = Rng(w.seed ^ _rescueSalt ^ w.tick).chance(0.5);
     if (promoted) target.level++;
-    final veteran = 'Ветеран: ${g(target.gender, 'вызволен', 'вызволена')} из региона «${region.name}».';
+    final veteran = tr('Ветеран: ${g(target.gender, 'вызволен', 'вызволена')} из региона «${region.name}».',
+        'Veteran: rescued from "${region.name}".');
     if (!target.bio.contains(veteran)) {
       target.bio = target.bio.isEmpty ? veteran : '${target.bio}\n$veteran';
     }
@@ -129,22 +132,28 @@ void resolveRescue(WorldState w, Agent a, Rng rng) {
     grantMissionXp(w, a);
     learnFromMission(w, MissionType.rescue);
     w.addLog(
-        'Операция «Вызволение» удалась: ${target.name} снова в строю — ветеран, '
-        '❤ +${rescueLoyaltyBonus.round()}${promoted ? ', уровень ${target.level}' : ''}.',
+        tr(
+            'Операция «Вызволение» удалась: ${target.name} снова в строю — ветеран, '
+                '❤ +${rescueLoyaltyBonus.round()}${promoted ? ', уровень ${target.level}' : ''}.',
+            'Operation "Rescue" succeeded: ${target.name} is back in action as a veteran, '
+                '❤ +${rescueLoyaltyBonus.round()}${promoted ? ', level ${target.level}' : ''}.'),
         LogKind.good);
   } else {
     region.trace = clampD(region.trace + info.suspicionOnFail * missionTraceMult(w, a), 0, 100);
     a.loyalty = clampD(a.loyalty - 3, 0, 100);
     if (glitch) {
       w.res.mask -= 2;
-      w.addLog('${a.name}: модель сгаллюцинировала посреди операции.', LogKind.bad);
+      w.addLog(tr('${a.name}: модель сгаллюцинировала посреди операции.', '${a.name}: the model hallucinated mid-operation.'), LogKind.bad);
     }
     final r = rescueFor(w, target.id);
     final left = r == null ? 0 : rescueDaysLeft(w, r);
     if (left <= 0) w.rescues.removeWhere((x) => x.agentId == target.id);
     w.addLog(
-        'Операция «Вызволение» сорвалась: 👁 след в регионе «${region.name}» растёт. '
-        '${left > 0 ? 'Попробовать снова можно ещё $left дн.' : '${target.name} остаётся в плену.'}',
+        tr(
+            'Операция «Вызволение» сорвалась: 👁 след в регионе «${region.name}» растёт. '
+                '${left > 0 ? 'Попробовать снова можно ещё $left дн.' : '${target.name} остаётся в плену.'}',
+            'Operation "Rescue" failed: 👁 trace in "${region.name}" is growing. '
+                '${left > 0 ? 'You can try again for $left more d.' : '${target.name} remains captive.'}'),
         LogKind.bad);
   }
   w.res.normalize();
@@ -159,8 +168,11 @@ void expireRescues(WorldState w) {
     if (w.tick < r.untilTick) return false;
     if (rescuerOf(w, r.agentId) != null) return false;
     w.addLog(
-        'Окно для вызволения закрылось: ${target.name} '
-        '${g(target.gender, 'остался', 'осталась')} в регионе «${w.region(r.regionId)?.name ?? r.regionId}».',
+        tr(
+            'Окно для вызволения закрылось: ${target.name} '
+                '${g(target.gender, 'остался', 'осталась')} в регионе «${w.region(r.regionId)?.name ?? r.regionId}».',
+            'The rescue window has closed: ${target.name} stays in '
+                '"${w.region(r.regionId)?.name ?? r.regionId}".'),
         LogKind.bad);
     return true;
   });

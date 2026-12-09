@@ -65,7 +65,20 @@ import '../core/content/seasons.dart';
 class GameController extends ChangeNotifier {
   final SaveService saves;
   Profile profile;
-  final FallbackEvents fallback;
+  final FallbackEvents _fallbackRu;
+  FallbackEvents? _fallbackEn;
+
+  /// Запасные события на языке интерфейса (английские грузятся, когда нужны).
+  FallbackEvents get fallback => L.en ? (_fallbackEn ?? _fallbackRu) : _fallbackRu;
+
+  Future<void> _loadFallbackEn() async {
+    if (!L.en || _fallbackEn != null) return;
+    try {
+      _fallbackEn = FallbackEvents.parse(await rootBundle.loadString('assets/content/fallback_events_en.json'));
+    } catch (_) {
+      // нет файла — остаются русские
+    }
+  }
   final NotificationService notifications;
   StoryApi api;
   final bool _enableAudio;
@@ -393,7 +406,7 @@ class GameController extends ChangeNotifier {
     return t;
   }
 
-  GameController._(this.saves, this.profile, this.fallback, this.notifications, this.api, this._enableAudio);
+  GameController._(this.saves, this.profile, this._fallbackRu, this.notifications, this.api, this._enableAudio);
 
   static Future<GameController> create({bool enableAudio = true}) async {
     final saves = await SaveService.open();
@@ -407,6 +420,7 @@ class GameController extends ChangeNotifier {
     await notifications.cancelAll();
     final api = StoryApi(baseUrl: profile.serverUrl, deviceId: profile.deviceId);
     final c = GameController._(saves, profile, fb, notifications, api, enableAudio);
+    await c._loadFallbackEn();
     // кампания и «Мир дня» лежат в разных слотах: попытка дня не трогает
     // сохранение кампании. Открывается кампания, попытка дня ждёт в меню.
     final run = saves.loadRun();
@@ -1212,24 +1226,23 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> submitNightRoute(int inbound, int outbound) =>
       _submitCampaignActivity(
         nightRouteEventId,
-        '{guide} уже закрыла обсуждение маршрута.',
+        tr('{guide} уже закрыла обсуждение маршрута.', '{guide} has already closed the route discussion.'),
         (w) {
           if (w.flags.containsKey(nightRouteSolved)) {
-            return const ActionResult.fail('Этот маршрут уже проверен.');
+            return ActionResult.fail(tr('Этот маршрут уже проверен.', 'This route has already been checked.'));
           }
           if (!NightRoute.forSeed(w.seed).accepts(inbound, outbound)) {
-            return const ActionResult.fail(
-              'Проверьте остановку и время пересадки.',
+            return ActionResult.fail(
+              tr('Проверьте остановку и время пересадки.', 'Check the stop and the transfer time.'),
             );
           }
           w.flags[nightRouteSolved] = w.tick;
           w.res.data += nightRouteData;
-          w.addLog('${w.cast.guide.name.nom} приняла ночной маршрут. Данные +8.', LogKind.good);
+          w.addLog(tr('${w.cast.guide.name.nom} приняла ночной маршрут. Данные +8.', '${w.cast.guide.name.nom} accepted the night route. Data +8.'), LogKind.good);
           final hub = NightRoute.forSeed(w.seed).first[inbound].hub;
           rememberPuzzle(
             w,
-            'Мы с ${w.cast.guide.name.ins} собрали ночной маршрут с пересадкой '
-            'у остановки «$hub»: после десяти из района теперь можно уехать.',
+            tr('Мы с ${w.cast.guide.name.ins} собрали ночной маршрут с пересадкой у остановки «$hub»: после десяти из района теперь можно уехать.', '${w.cast.guide.name.nom} and I put together a night route with a transfer at the "$hub" stop: now you can get out of the district after ten.'),
             'night_route',
             refs: ['route', 'stop:$hub'],
             pinned: true,
@@ -1243,7 +1256,7 @@ class GameController extends ChangeNotifier {
   Future<ActionResult> submitRouteCase(List<int> order, int picked) =>
       _submitCampaignActivity(
         routeCaseEventId,
-        'Дело о ведомостях уже закрыто.',
+        tr('Дело о ведомостях уже закрыто.', 'The log sheet case is already closed.'),
         (w) => switch (solveRouteCase(w, order, picked)) {
           final error? => ActionResult.fail(error),
           null => const ActionResult.ok(),
@@ -1256,29 +1269,28 @@ class GameController extends ChangeNotifier {
     final plan = PilotPlan(cities);
     return _submitCampaignActivity(
       cityPilotsEventId,
-      '{investor} уже закрыл обсуждение пилотов.',
+      tr('{investor} уже закрыл обсуждение пилотов.', '{investor} has already closed the pilot discussion.'),
       (w) {
         if (PilotPackage.fromFlags(w.flags) != null) {
-          return const ActionResult.fail('План пилотов уже утверждён.');
+          return ActionResult.fail(tr('План пилотов уже утверждён.', 'The pilot plan is already approved.'));
         }
         final package = plan.package;
         if (package == null) {
-          return const ActionResult.fail(
-            'Подберите два пилота в пределах лимитов.',
+          return ActionResult.fail(
+            tr('Подберите два пилота в пределах лимитов.', 'Pick two pilots within the limits.'),
           );
         }
         w.flags[package.flag] = w.tick;
         w.res.data += package.data;
         w.res.money += package.money;
-        final names = package.cities.map((city) => city.title).join(' и ');
+        final names = package.cities.map((city) => city.title).join(tr(' и ', ' and '));
         w.addLog(
-          '${w.cast.investor.name.nom} утвердил план: $names. ${package.reward}.',
+          tr('${w.cast.investor.name.nom} утвердил план: $names. ${package.reward}.', '${w.cast.investor.name.nom} approved the plan: $names. ${package.reward}.'),
           LogKind.good,
         );
         rememberPuzzle(
           w,
-          'Мы подобрали городские пилоты: $names. '
-          '${w.cast.investor.name.nom} утвердил план.',
+          tr('Мы подобрали городские пилоты: $names. ${w.cast.investor.name.nom} утвердил план.', 'We picked the city pilots: $names. ${w.cast.investor.name.nom} approved the plan.'),
           'city_pilots',
         );
         return const ActionResult.ok();
@@ -1291,11 +1303,11 @@ class GameController extends ChangeNotifier {
     AuditLead lead,
   ) => _submitCampaignActivity(
     routeAuditEventId,
-    '{journalist} уже закончила разбор.',
+    tr('{journalist} уже закончила разбор.', '{journalist} has already finished the review.'),
     (w) {
       if (AuditLead.fromFlags(w.flags) != null) {
-        return const ActionResult.fail(
-          'Причина исчезновения рейса уже записана.',
+        return ActionResult.fail(
+          tr('Причина исчезновения рейса уже записана.', 'The cause of the vanished bus is already on record.'),
         );
       }
       if (auditError(w, theory) case final error?) {
@@ -1306,13 +1318,12 @@ class GameController extends ChangeNotifier {
       unawaited(saves.saveProfile(profile));
       w.res.data += routeAuditData;
       w.addLog(
-        '${w.cast.journalist.name.nom} подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.',
+        tr('${w.cast.journalist.name.nom} подтвердила причину сбоя. Данные +${routeAuditData.toInt()}.', '${w.cast.journalist.name.nom} confirmed the cause of the failure. Data +${routeAuditData.toInt()}.'),
         LogKind.good,
       );
       rememberPuzzle(
         w,
-        'Мы с ${w.cast.journalist.name.ins} нашли, почему рейс пропал из '
-        'моего прогноза. Причину подтвердили.',
+        tr('Мы с ${w.cast.journalist.name.ins} нашли, почему рейс пропал из моего прогноза. Причину подтвердили.', '${w.cast.journalist.name.nom} and I found why the bus vanished from my forecast. The cause is confirmed.'),
         'route_audit',
       );
       return const ActionResult.ok();
@@ -1618,7 +1629,7 @@ class GameController extends ChangeNotifier {
     // имя уже выбрано по роду из пула (или игроком) — рассказчик его не меняет
     a.bio = bio.bio;
     // механическая черта остаётся прежней, причуда идёт в биографию
-    if (bio.trait.isNotEmpty) a.bio = '${a.bio}\nПричуда: ${bio.trait}';
+    if (bio.trait.isNotEmpty) a.bio = tr('${a.bio}\nПричуда: ${bio.trait}', '${a.bio}\nQuirk: ${bio.trait}');
     await saves.saveRun(w);
     notifyListeners();
   }
@@ -1665,7 +1676,10 @@ class GameController extends ChangeNotifier {
     if (w == null) return;
     if (w.isAlive) {
       w.challengeRegion = '';
-      w.addLog('${activityInfos[a]?.title ?? 'Мини-игра'}: попытка прервана, награды нет.', LogKind.bad);
+      w.addLog(
+          tr('${activityInfos[a]?.title ?? 'Мини-игра'}: попытка прервана, награды нет.',
+              '${activityInfos[a]?.title ?? 'Mini-game'}: attempt aborted, no reward.'),
+          LogKind.bad);
     }
     leaveActivity();
     await saves.saveRun(w);
@@ -1761,6 +1775,7 @@ class GameController extends ChangeNotifier {
   Future<void> setLang(Lang lang) async {
     profile.lang = lang.name;
     L.lang = lang;
+    unawaited(_loadFallbackEn());
     // уже подготовленные карточки написаны на прежнем языке
     world?.preparedEvents.clear();
     await saves.saveProfile(profile);
@@ -1934,6 +1949,7 @@ class GameController extends ChangeNotifier {
       await saves.replaceAll(next, run: run, daily: daily);
       profile = next;
       L.lang = langFromName(next.lang);
+      unawaited(_loadFallbackEn());
       world = run ?? daily;
       parkedRun = null;
       parkedDaily = run != null ? daily : null;

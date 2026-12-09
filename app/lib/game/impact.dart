@@ -1,3 +1,4 @@
+import '../core/l10n.dart';
 import '../core/models.dart';
 
 /// Манга-удар: короткая встряска кадра, диагональная надпись-звук
@@ -21,9 +22,9 @@ const impactShake = Duration(milliseconds: 180);
 
 /// Надпись-звук для каждого удара.
 String impactWord(ImpactKind kind) => switch (kind) {
-  ImpactKind.purge => 'ТРЕСК!',
-  ImpactKind.rubilnik => 'СТОП!',
-  ImpactKind.twist => 'ВЖУХ!',
+  ImpactKind.purge => tr('ТРЕСК!', 'CRACK!'),
+  ImpactKind.rubilnik => tr('СТОП!', 'STOP!'),
+  ImpactKind.twist => tr('ВЖУХ!', 'WHOOSH!'),
 };
 
 /// Один удар: [serial] отличает повтор того же вида от старого значения.
@@ -41,7 +42,8 @@ bool crossedRubilnik(double before, double after) =>
 
 /// Запись журнала о зачистке региона (её пишет `world_tick`).
 bool isPurgeLog(LogEntry e) =>
-    e.kind == LogKind.bad && e.text.startsWith('ЗАЧИСТКА');
+    e.kind == LogKind.bad &&
+    (e.text.startsWith('ЗАЧИСТКА') || e.text.startsWith('PURGE'));
 
 /// Какой удар дать после обновления мира: зачистка важнее Рубильника
 /// (за одно обновление — один удар). null — повода нет.

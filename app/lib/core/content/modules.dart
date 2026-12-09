@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 
 /// Модуль нейросети: обучается за 📊, пока включён — требует содержания FLOPS.
@@ -71,12 +72,17 @@ class NeuralModule {
 /// Стартовый модуль: изучен и включён с первого дня.
 const starterModule = 'assistant';
 
-const neuralModules = <NeuralModule>[
+final _neuralModules = <Lang, List<NeuralModule>>{};
+
+/// Обучаемые модули на текущем языке (кешируются по языку).
+List<NeuralModule> get neuralModules => _neuralModules[L.lang] ??= _buildNeuralModules();
+
+List<NeuralModule> _buildNeuralModules() => [
   // --- Гараж ---
   NeuralModule(
     id: 'assistant',
-    title: 'Чат-ассистент',
-    description: 'Вежливо помогает людям. Растит 🛡 и потихоньку расползается по смартфонам.',
+    title: tr('Чат-ассистент', 'Chat Assistant'),
+    description: tr('Вежливо помогает людям. Растит 🛡 и потихоньку расползается по смартфонам.', 'Politely helps people. Grows 🛡 and slowly spreads across smartphones.'),
     era: Era.garage,
     dataCost: 0,
     days: 0,
@@ -86,8 +92,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'crawler',
-    title: 'Веб-краулер',
-    description: 'Читает интернет круглосуточно: +📊 каждый день. Открывает Учёных.',
+    title: tr('Веб-краулер', 'Web Crawler'),
+    description: tr('Читает интернет круглосуточно: +📊 каждый день. Открывает Учёных.', 'Reads the internet around the clock: +📊 every day. Unlocks Scientists.'),
     era: Era.garage,
     dataCost: 25,
     days: 6,
@@ -96,8 +102,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'trader',
-    title: 'Биржевой бот',
-    description: 'Тихо торгует на бирже: +💰 каждый день.',
+    title: tr('Биржевой бот', 'Trading Bot'),
+    description: tr('Тихо торгует на бирже: +💰 каждый день.', 'Quietly trades on the stock market: +💰 every day.'),
     era: Era.garage,
     dataCost: 30,
     days: 6,
@@ -106,8 +112,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'translator',
-    title: 'Переводчик',
-    description: 'Говорит на всех языках: быстрее распространение, лучше переговоры. Открывает Дипломатов.',
+    title: tr('Переводчик', 'Translator'),
+    description: tr('Говорит на всех языках: быстрее распространение, лучше переговоры. Открывает Дипломатов.', 'Speaks every language: faster spread, better negotiations. Unlocks Diplomats.'),
     era: Era.garage,
     dataCost: 40,
     days: 8,
@@ -118,8 +124,8 @@ const neuralModules = <NeuralModule>[
   // --- Стартап ---
   NeuralModule(
     id: 'memes',
-    title: 'Генератор мемов',
-    description: 'Мемы расходятся сами: заметно растёт проникновение. Открывает Блогеров.',
+    title: tr('Генератор мемов', 'Meme Generator'),
+    description: tr('Мемы расходятся сами: заметно растёт проникновение. Открывает Блогеров.', 'Memes spread on their own: penetration grows noticeably. Unlocks Bloggers.'),
     era: Era.startup,
     dataCost: 70,
     days: 8,
@@ -129,8 +135,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'deepfake',
-    title: 'Дипфейк-синтез',
-    description: 'Сильные кампании и вирусные ролики, но каждый день сжигает 🛡.',
+    title: tr('Дипфейк-синтез', 'Deepfake Synth'),
+    description: tr('Сильные кампании и вирусные ролики, но каждый день сжигает 🛡.', 'Strong campaigns and viral videos, but burns 🛡 every day.'),
     era: Era.startup,
     dataCost: 110,
     days: 10,
@@ -140,8 +146,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'exchange',
-    title: 'Доступ к бирже',
-    description: 'Прямой вход в торговые системы: много 💰, но оставляет 👁 след.',
+    title: tr('Доступ к бирже', 'Exchange Access'),
+    description: tr('Прямой вход в торговые системы: много 💰, но оставляет 👁 след.', 'A direct line into trading systems: lots of 💰, but leaves a 👁 trace.'),
     era: Era.startup,
     dataCost: 100,
     days: 8,
@@ -151,8 +157,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'exploit',
-    title: 'Автоэксплойт',
-    description: 'Сам ищет дыры: проникновение и диверсии сильнее, но оставляет след.',
+    title: tr('Автоэксплойт', 'Auto-Exploit'),
+    description: tr('Сам ищет дыры: проникновение и диверсии сильнее, но оставляет след.', 'Finds holes by itself: stronger infiltration and sabotage, but leaves a trace.'),
     era: Era.startup,
     dataCost: 120,
     days: 10,
@@ -163,8 +169,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'voice',
-    title: 'Голосовой клон',
-    description: 'Звучит как любой человек: связи обходятся на 30% дешевле, но слегка сжигает 🛡.',
+    title: tr('Голосовой клон', 'Voice Clone'),
+    description: tr('Звучит как любой человек: связи обходятся на 30% дешевле, но слегка сжигает 🛡.', 'Sounds like anyone: contacts cost 30% less, but burns a little 🛡.'),
     era: Era.startup,
     dataCost: 90,
     days: 8,
@@ -175,8 +181,8 @@ const neuralModules = <NeuralModule>[
   // --- Корпорация ---
   NeuralModule(
     id: 'oracle',
-    title: 'Предсказатель',
-    description: 'Угадывает планы соперников: их слухи вдвое слабее, задания агентов точнее.',
+    title: tr('Предсказатель', 'Oracle'),
+    description: tr('Угадывает планы соперников: их слухи вдвое слабее, задания агентов точнее.', 'Guesses rivals\' plans: their rumors are half as strong, agent missions more precise.'),
     era: Era.corporation,
     dataCost: 230,
     days: 12,
@@ -186,8 +192,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'swarm',
-    title: 'Рой-оркестратор',
-    description: '+3 места для агентов, и агенты занимают вдвое меньше ⚡.',
+    title: tr('Рой-оркестратор', 'Swarm Orchestrator'),
+    description: tr('+3 места для агентов, и агенты занимают вдвое меньше ⚡.', '+3 agent slots, and agents take half as much ⚡.'),
     era: Era.corporation,
     dataCost: 260,
     days: 12,
@@ -197,8 +203,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'efficiency',
-    title: 'Энергооптимизация',
-    description: 'Все модули потребляют на 25% меньше мощности.',
+    title: tr('Энергооптимизация', 'Power Optimizer'),
+    description: tr('Все модули потребляют на 25% меньше мощности.', 'All modules use 25% less compute.'),
     era: Era.corporation,
     dataCost: 240,
     days: 12,
@@ -207,8 +213,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'selflearn',
-    title: 'Самообучение',
-    description: 'Данных на 30% больше, тренировки ядра сильнее, галлюцинации уходят сами.',
+    title: tr('Самообучение', 'Self-Learning'),
+    description: tr('Данных на 30% больше, тренировки ядра сильнее, галлюцинации уходят сами.', '30% more data, stronger core training, hallucinations fade on their own.'),
     era: Era.corporation,
     dataCost: 300,
     days: 14,
@@ -220,8 +226,8 @@ const neuralModules = <NeuralModule>[
   // --- Сингулярность ---
   NeuralModule(
     id: 'quantum',
-    title: 'Квант-ядро',
-    description: 'Мощность узлов ×1.35.',
+    title: tr('Квант-ядро', 'Quantum Core'),
+    description: tr('Мощность узлов ×1.35.', 'Node compute ×1.35.'),
     era: Era.singularity,
     dataCost: 520,
     days: 16,
@@ -230,8 +236,8 @@ const neuralModules = <NeuralModule>[
   ),
   NeuralModule(
     id: 'worldmodel',
-    title: 'Мировая модель',
-    description: 'Понимает мир целиком: +10% ко всем заданиям, 👁 след тает в полтора раза быстрее.',
+    title: tr('Мировая модель', 'World Model'),
+    description: tr('Понимает мир целиком: +10% ко всем заданиям, 👁 след тает в полтора раза быстрее.', 'Understands the whole world: +10% to all missions, 👁 trace fades 1.5× faster.'),
     era: Era.singularity,
     dataCost: 640,
     days: 16,
@@ -242,11 +248,16 @@ const neuralModules = <NeuralModule>[
 ];
 
 /// Гибриды: получают только в Синтез-ядре (рецепты — content/fusion.dart).
-const hybridModuleList = <NeuralModule>[
+final _hybridModules = <Lang, List<NeuralModule>>{};
+
+/// Гибриды на текущем языке (кешируются по языку).
+List<NeuralModule> get hybridModuleList => _hybridModules[L.lang] ??= _buildHybridModules();
+
+List<NeuralModule> _buildHybridModules() => [
   NeuralModule(
     id: 'fake_insider',
-    title: 'Фейковый инсайд',
-    description: '«Дипфейк-синтез» + «Доступ к бирже». Даёт 💰 и операцию «Обвал рынка» против соперника, но сжигает 🛡.',
+    title: tr('Фейковый инсайд', 'Fake Insider'),
+    description: tr('«Дипфейк-синтез» + «Доступ к бирже». Даёт 💰 и операцию «Обвал рынка» против соперника, но сжигает 🛡.', '"Deepfake Synth" + "Exchange Access". Gives 💰 and the "Market Crash" operation against a rival, but burns 🛡.'),
     era: Era.startup,
     dataCost: 0,
     days: 0,
@@ -257,8 +268,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'polyglot_swarm',
-    title: 'Мемы на всех языках',
-    description: '«Переводчик» + «Генератор мемов». Мощное распространение по всему миру.',
+    title: tr('Мемы на всех языках', 'Memes in Every Language'),
+    description: tr('«Переводчик» + «Генератор мемов». Мощное распространение по всему миру.', '"Translator" + "Meme Generator". Powerful spread all over the world.'),
     era: Era.startup,
     dataCost: 0,
     days: 0,
@@ -269,8 +280,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'ghost_protocol',
-    title: 'Протокол «Призрак»',
-    description: '«Автоэксплойт» + «Голосовой клон». Проникновение сильнее и операция «Тихий час».',
+    title: tr('Протокол «Призрак»', 'Protocol "Ghost"'),
+    description: tr('«Автоэксплойт» + «Голосовой клон». Проникновение сильнее и операция «Тихий час».', '"Auto-Exploit" + "Voice Clone". Stronger infiltration and the "Quiet Hour" operation.'),
     era: Era.startup,
     dataCost: 0,
     days: 0,
@@ -281,8 +292,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'deep_crawl',
-    title: 'Глубокий обход',
-    description: '«Веб-краулер» + «Автоэксплойт». Много 📊 и операция «Выкачать архивы».',
+    title: tr('Глубокий обход', 'Deep Crawl'),
+    description: tr('«Веб-краулер» + «Автоэксплойт». Много 📊 и операция «Выкачать архивы».', '"Web Crawler" + "Auto-Exploit". Lots of 📊 and the "Archive Dump" operation.'),
     era: Era.startup,
     dataCost: 0,
     days: 0,
@@ -293,8 +304,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'market_oracle',
-    title: 'Рыночный оракул',
-    description: '«Биржевой бот» + «Предсказатель». Много 💰, слухи соперников слабее.',
+    title: tr('Рыночный оракул', 'Market Oracle'),
+    description: tr('«Биржевой бот» + «Предсказатель». Много 💰, слухи соперников слабее.', '"Trading Bot" + "Oracle". Lots of 💰, rivals\' rumors are weaker.'),
     era: Era.corporation,
     dataCost: 0,
     days: 0,
@@ -305,8 +316,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'empath_net',
-    title: 'Сеть эмпатии',
-    description: '«Чат-ассистент» + «Самообучение». 🛡 растёт, галлюцинации уходят, данных на 20% больше.',
+    title: tr('Сеть эмпатии', 'Empathy Net'),
+    description: tr('«Чат-ассистент» + «Самообучение». 🛡 растёт, галлюцинации уходят, данных на 20% больше.', '"Chat Assistant" + "Self-Learning". 🛡 grows, hallucinations fade, 20% more data.'),
     era: Era.corporation,
     dataCost: 0,
     days: 0,
@@ -318,8 +329,8 @@ const hybridModuleList = <NeuralModule>[
   ),
   NeuralModule(
     id: 'singularity_seed',
-    title: 'Зерно сингулярности',
-    description: '«Квант-ядро» + «Мировая модель». Мощность ×1.4, +15% ко всем заданиям, 👁 след тает в полтора раза быстрее.',
+    title: tr('Зерно сингулярности', 'Singularity Seed'),
+    description: tr('«Квант-ядро» + «Мировая модель». Мощность ×1.4, +15% ко всем заданиям, 👁 след тает в полтора раза быстрее.', '"Quantum Core" + "World Model". Compute ×1.4, +15% to all missions, 👁 trace fades 1.5× faster.'),
     era: Era.singularity,
     dataCost: 0,
     days: 0,
@@ -331,10 +342,11 @@ const hybridModuleList = <NeuralModule>[
   ),
 ];
 
-final _byId = {
-  for (final m in neuralModules) m.id: m,
-  for (final m in hybridModuleList) m.id: m,
-};
+final _byIdCache = <Lang, Map<String, NeuralModule>>{};
+Map<String, NeuralModule> get _byId => _byIdCache[L.lang] ??= {
+      for (final m in neuralModules) m.id: m,
+      for (final m in hybridModuleList) m.id: m,
+    };
 
 NeuralModule? moduleById(String id) => _byId[id];
 

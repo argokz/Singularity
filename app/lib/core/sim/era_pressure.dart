@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import 'ai_mind.dart' show dominantHabit;
 
@@ -47,8 +48,11 @@ double coalitionRubilnikEarlier(WorldState w) =>
     w.res.mask < coalitionMaskLine ? coalitionRubilnikShift * coalitionFocus(w) : 0.0;
 
 /// Запись в ленту, когда коалиция появляется.
-const coalitionLog =
+String get coalitionLog => tr(
     'Государства объединились в коалицию надзора за ИИ: в регионах, где у вас '
     'от ${coalitionWatchFrom ~/ 1}%, след копится быстрее, Рубильник растёт быстрее, а при 🛡 ниже '
     '${coalitionMaskLine ~/ 1}% включается раньше. Хитрое ядро '
-    'коалиция видит хуже.';
+    'коалиция видит хуже.',
+    'States have formed an AI oversight coalition: in regions where you hold '
+    '${coalitionWatchFrom ~/ 1}% or more, trace builds faster, Rubilnik grows faster, and with 🛡 below '
+    '${coalitionMaskLine ~/ 1}% it kicks in sooner. A cunning core is harder for the coalition to see.');

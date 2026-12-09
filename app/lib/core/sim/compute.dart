@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../content/codex.dart';
 import '../content/megaprojects.dart';
 import '../content/modules.dart';
@@ -38,8 +39,12 @@ void grantGoalKit(WorldState w) {
   if (w.goal.templateId == 'garage_money' && !w.flags.containsKey(moneyKitFlag)) {
     w.flags[moneyKitFlag] = 1;
     w.addLog(
-      'Сосед отдал в гараж старый игровой компьютер: +${moneyKitFlops.round()} ⚡ мощности. '
-      'Теперь «Биржевой бот» (⚡${moduleById('trader')!.upkeep.round()}) встанет рядом с агентом.',
+      tr(
+        'Сосед отдал в гараж старый игровой компьютер: +${moneyKitFlops.round()} ⚡ мощности. '
+        'Теперь «Биржевой бот» (⚡${moduleById('trader')!.upkeep.round()}) встанет рядом с агентом.',
+        'A neighbor gave the garage an old gaming PC: +${moneyKitFlops.round()} ⚡ compute. '
+        'Now the "Trading Bot" (⚡${moduleById('trader')!.upkeep.round()}) fits next to an agent.',
+      ),
       LogKind.good,
     );
     return;
@@ -47,8 +52,12 @@ void grantGoalKit(WorldState w) {
   if (w.goal.templateId != 'garage_agents' || w.flags.containsKey(teamKitFlag)) return;
   w.flags[teamKitFlag] = 1;
   w.addLog(
-    'Друзья принесли в гараж старые ноутбуки: +${teamKitFlops.round()} ⚡ мощности. '
-    'Каждый новый агент занимает ⚡${agentFlopsAt(1).round()} — теперь на команду из трёх хватит.',
+    tr(
+      'Друзья принесли в гараж старые ноутбуки: +${teamKitFlops.round()} ⚡ мощности. '
+      'Каждый новый агент занимает ⚡${agentFlopsAt(1).round()} — теперь на команду из трёх хватит.',
+      'Friends brought old laptops to the garage: +${teamKitFlops.round()} ⚡ compute. '
+      'Each new agent takes ⚡${agentFlopsAt(1).round()} — now there is enough for a team of three.',
+    ),
     LogKind.good,
   );
 }

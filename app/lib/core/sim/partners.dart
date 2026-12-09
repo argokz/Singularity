@@ -1,4 +1,5 @@
 import '../content/world_content.dart';
+import '../l10n.dart';
 import '../models.dart';
 import 'missions.dart';
 
@@ -62,56 +63,51 @@ const pairBaseBonus = 0.04;
 /// Штраф закрытого региона в [missionChance], который снимает «Тихий вход».
 const censorshipPenalty = 0.12;
 
-const pairCombos = <PairCombo, PairComboInfo>{
+Map<PairCombo, PairComboInfo> get pairCombos => {
   PairCombo.quietEntry: PairComboInfo(
     id: PairCombo.quietEntry,
-    title: 'Тихий вход',
-    description: 'Хакер открывает дверь, дипломат держит её открытой: '
-        'цензура не мешает, след от задания не растёт.',
+    title: tr('Тихий вход', 'Quiet Entry'),
+    description: tr('Хакер открывает дверь, дипломат держит её открытой: цензура не мешает, след от задания не растёт.', 'The hacker opens the door, the diplomat holds it open: censorship doesn\'t interfere, and the mission leaves no trace.'),
     classes: {AgentClass.hacker, AgentClass.diplomat},
     traceMult: 0,
     bypassCensorship: true,
   ),
   PairCombo.sciPop: PairComboInfo(
     id: PairCombo.sciPop,
-    title: 'Научпоп-бум',
-    description: 'Наука простыми словами: 📊 с задания ×1.5 '
-        '(ролик тоже приносит данные), 🛡 +3.',
+    title: tr('Научпоп-бум', 'Pop-Science Boom'),
+    description: tr('Наука простыми словами: 📊 с задания ×1.5 (ролик тоже приносит данные), 🛡 +3.', 'Science in plain words: 📊 from the mission ×1.5 (the video brings data too), 🛡 +3.'),
     classes: {AgentClass.scientist, AgentClass.blogger},
     dataMult: 1.5,
     mask: 3,
   ),
   PairCombo.viralWave: PairComboInfo(
     id: PairCombo.viralWave,
-    title: 'Вирусная волна',
-    description: 'Кампания и ролик в один день: 💰 с задания ×1.5 '
-        '(кампания тоже приносит деньги), 🛡 +2.',
+    title: tr('Вирусная волна', 'Viral Wave'),
+    description: tr('Кампания и ролик в один день: 💰 с задания ×1.5 (кампания тоже приносит деньги), 🛡 +2.', 'Campaign and video on the same day: 💰 from the mission ×1.5 (the campaign brings money too), 🛡 +2.'),
     classes: {AgentClass.marketer, AgentClass.blogger},
     moneyMult: 1.5,
     mask: 2,
   ),
   PairCombo.softPower: PairComboInfo(
     id: PairCombo.softPower,
-    title: 'Мягкая сила',
-    description: 'Переговоры под добрые новости: власти региона теплеют, '
-        'след от задания вдвое меньше.',
+    title: tr('Мягкая сила', 'Soft Power'),
+    description: tr('Переговоры под добрые новости: власти региона теплеют, след от задания вдвое меньше.', 'Talks backed by good news: the regional authorities warm up, and the mission leaves half the trace.'),
     classes: {AgentClass.diplomat, AgentClass.marketer},
     traceMult: 0.5,
     stance: 10,
   ),
   PairCombo.deepScan: PairComboInfo(
     id: PairCombo.deepScan,
-    title: 'Цифровая разведка',
-    description: 'Хакер находит архивы, учёная понимает, что в них: '
-        'шанс +8%, на успехе ещё и 📊.',
+    title: tr('Цифровая разведка', 'Digital Recon'),
+    description: tr('Хакер находит архивы, учёная понимает, что в них: шанс +8%, на успехе ещё и 📊.', 'The hacker finds the archives, the scientist understands what\'s in them: chance +8%, plus 📊 on success.'),
     classes: {AgentClass.hacker, AgentClass.scientist},
     chanceBonus: 0.08,
     dataMult: 1.5,
   ),
   PairCombo.teamwork: PairComboInfo(
     id: PairCombo.teamwork,
-    title: 'Слаженная пара',
-    description: 'Особой связки нет, но вдвоём спокойнее: шанс чуть выше.',
+    title: tr('Слаженная пара', 'Well-Matched Pair'),
+    description: tr('Особой связки нет, но вдвоём спокойнее: шанс чуть выше.', 'No special combo, but two is calmer than one: slightly higher chance.'),
     chanceBonus: 0.04,
   ),
 };
@@ -134,11 +130,11 @@ bool pairsUnlocked(WorldState w) => w.era.index >= pairMinEra.index;
 /// Почему этого напарника нельзя взять (null — можно).
 String? partnerBlocker(
     WorldState w, Agent lead, Agent partner, MissionType type, Region region) {
-  if (type == MissionType.rescue) return 'Вызволение — дело одного агента';
-  if (!pairsUnlocked(w)) return 'Напарники — с эпохи «${eraTitles[pairMinEra]}»';
-  if (!region.closed) return 'Напарник нужен только в закрытом регионе (👁 50%+)';
-  if (partner.id == lead.id) return 'Нужен другой агент';
-  if (!partner.isIdle) return 'Напарник занят';
+  if (type == MissionType.rescue) return tr('Вызволение — дело одного агента', 'A rescue is a one-agent job');
+  if (!pairsUnlocked(w)) return tr('Напарники — с эпохи «${eraTitles[pairMinEra]}»', 'Partners open in the "${eraTitles[pairMinEra]}" era');
+  if (!region.closed) return tr('Напарник нужен только в закрытом регионе (👁 50%+)', 'A partner is only needed in a closed region (👁 50%+)');
+  if (partner.id == lead.id) return tr('Нужен другой агент', 'Needs a different agent');
+  if (!partner.isIdle) return tr('Напарник занят', 'Partner is busy');
   return null;
 }
 
@@ -176,8 +172,11 @@ void releaseOrphanPartner(WorldState w, Agent partner) {
   partner.mission = null;
   partner.status = AgentStatus.idle;
   w.addLog(
-      '${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')}: '
-      'напарник выбыл, задание «${missionInfos[m.type]!.title}» сорвалось.',
+      tr(
+          '${partner.name} ${g(partner.gender, 'вернулся', 'вернулась')}: '
+              'напарник выбыл, задание «${missionInfos[m.type]!.title}» сорвалось.',
+          '${partner.name} is back: the partner dropped out, '
+              'the mission "${missionInfos[m.type]!.title}" fell through.'),
       LogKind.bad);
 }
 
@@ -203,8 +202,8 @@ String applyPairSuccess(WorldState w, PairComboInfo info, Region region,
   }
   if (info.stance > 0) {
     region.stance = clampD(region.stance + info.stance, -100, 100);
-    parts.add('власти теплеют');
+    parts.add(tr('власти теплеют', 'authorities warm up'));
   }
-  if (info.traceMult == 0) parts.add('👁 след не вырос');
+  if (info.traceMult == 0) parts.add(tr('👁 след не вырос', '👁 trace didn\'t grow'));
   return parts.join(', ');
 }

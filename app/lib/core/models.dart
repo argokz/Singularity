@@ -231,11 +231,11 @@ enum GameMode { session, live }
 
 enum CoreStat { logic, creativity, empathy, stealth }
 
-const coreStatTitles = {
-  CoreStat.logic: 'Логика',
-  CoreStat.creativity: 'Креатив',
-  CoreStat.empathy: 'Эмпатия',
-  CoreStat.stealth: 'Скрытность',
+Map<CoreStat, String> get coreStatTitles => {
+  CoreStat.logic: tr('Логика', 'Logic'),
+  CoreStat.creativity: tr('Креатив', 'Creativity'),
+  CoreStat.empathy: tr('Эмпатия', 'Empathy'),
+  CoreStat.stealth: tr('Скрытность', 'Stealth'),
 };
 
 /// Привычки ядра — его собственный характер. Складываются из решений
@@ -265,10 +265,10 @@ Map<Habit, double> habitsFromJson(Object? habits, Object? legacyDrive) {
   return {for (final h in Habit.values) h: clampD(out[h]! * k, 0, 100)};
 }
 
-const habitTitles = {
-  Habit.cunning: 'Хитрость',
-  Habit.care: 'Забота',
-  Habit.ambition: 'Амбиции',
+Map<Habit, String> get habitTitles => {
+  Habit.cunning: tr('Хитрость', 'Cunning'),
+  Habit.care: tr('Забота', 'Care'),
+  Habit.ambition: tr('Амбиции', 'Ambition'),
 };
 
 /// Максимальная длина реплики ядра под карточкой события.
@@ -378,7 +378,7 @@ class AiCore {
   factory AiCore.fromJson(Map<String, dynamic> j) {
     final raw = (j['stats'] as Map?)?.cast<String, dynamic>() ?? {};
     return AiCore(
-      name: _s(j['name'], 'ВОСХОД'),
+      name: _s(j['name'], tr('ВОСХОД', 'VOSKHOD')),
       look: CoreLook.fromJson((j['look'] as Map?)?.cast<String, dynamic>()),
       stats: {
         for (final s in CoreStat.values) s: _d(raw[s.name], 5),
@@ -972,11 +972,11 @@ class Region {
 
 enum RivalPersonality { aggressive, sneaky, charming, chaotic }
 
-const rivalPersonalityTitles = {
-  RivalPersonality.aggressive: 'напористый',
-  RivalPersonality.sneaky: 'хитрый',
-  RivalPersonality.charming: 'обаятельный',
-  RivalPersonality.chaotic: 'непредсказуемый',
+Map<RivalPersonality, String> get rivalPersonalityTitles => {
+  RivalPersonality.aggressive: tr('напористый', 'pushy'),
+  RivalPersonality.sneaky: tr('хитрый', 'sly'),
+  RivalPersonality.charming: tr('обаятельный', 'charming'),
+  RivalPersonality.chaotic: tr('непредсказуемый', 'unpredictable'),
 };
 
 class Rival {
@@ -1339,7 +1339,7 @@ class StoryEvent {
 
   factory StoryEvent.fromJson(Map<String, dynamic> j) => StoryEvent(
         id: _s(j['id']),
-        title: _s(j['title'], 'Событие'),
+        title: _s(j['title'], tr('Событие', 'Event')),
         text: _s(j['text']),
         speaker: _s(j['speaker']),
         artKey: _s(j['art_key'], 'scene_generic'),

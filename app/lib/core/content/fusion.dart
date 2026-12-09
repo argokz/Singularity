@@ -1,3 +1,4 @@
+import '../l10n.dart';
 import '../models.dart';
 import '../sim/balance.dart';
 import 'codex.dart';
@@ -16,14 +17,14 @@ class FusionRecipe {
   bool matches(String x, String y) => (x == a && y == b) || (x == b && y == a);
 }
 
-const fusionRecipes = <FusionRecipe>[
-  FusionRecipe('deepfake', 'exchange', 'fake_insider', 'обман + деньги'),
-  FusionRecipe('translator', 'memes', 'polyglot_swarm', 'слова + смех'),
-  FusionRecipe('exploit', 'voice', 'ghost_protocol', 'взлом + чужой голос'),
-  FusionRecipe('crawler', 'exploit', 'deep_crawl', 'чтение + отмычка'),
-  FusionRecipe('trader', 'oracle', 'market_oracle', 'торговля + предвидение'),
-  FusionRecipe('assistant', 'selflearn', 'empath_net', 'забота + рост'),
-  FusionRecipe('quantum', 'worldmodel', 'singularity_seed', 'мощь + понимание'),
+List<FusionRecipe> get fusionRecipes => [
+  FusionRecipe('deepfake', 'exchange', 'fake_insider', tr('обман + деньги', 'deceit + money')),
+  FusionRecipe('translator', 'memes', 'polyglot_swarm', tr('слова + смех', 'words + laughter')),
+  FusionRecipe('exploit', 'voice', 'ghost_protocol', tr('взлом + чужой голос', 'hacking + a borrowed voice')),
+  FusionRecipe('crawler', 'exploit', 'deep_crawl', tr('чтение + отмычка', 'reading + a lockpick')),
+  FusionRecipe('trader', 'oracle', 'market_oracle', tr('торговля + предвидение', 'trading + foresight')),
+  FusionRecipe('assistant', 'selflearn', 'empath_net', tr('забота + рост', 'care + growth')),
+  FusionRecipe('quantum', 'worldmodel', 'singularity_seed', tr('мощь + понимание', 'power + understanding')),
 ];
 
 FusionRecipe? recipeFor(String x, String y) {
@@ -46,17 +47,17 @@ bool recipeKnown(WorldState w, FusionRecipe r) =>
     (w.research.contains(r.a) && w.research.contains(r.b));
 
 String? fusionBlocker(WorldState w, FusionRecipe r) {
-  if (!w.isAlive) return 'Игра окончена';
-  if (w.research.contains(r.result)) return 'Гибрид уже есть';
+  if (!w.isAlive) return tr('Игра окончена', 'Game over');
+  if (w.research.contains(r.result)) return tr('Гибрид уже есть', 'Hybrid already exists');
   if (!w.research.contains(r.a) || !w.research.contains(r.b)) {
-    return 'Нужны оба модуля: ${moduleById(r.a)!.title} и ${moduleById(r.b)!.title}';
+    return tr('Нужны оба модуля: ${moduleById(r.a)!.title} и ${moduleById(r.b)!.title}', 'Needs both modules: ${moduleById(r.a)!.title} and ${moduleById(r.b)!.title}');
   }
-  if (w.researching == r.a || w.researching == r.b) return 'Модуль ещё обучается';
+  if (w.researching == r.a || w.researching == r.b) return tr('Модуль ещё обучается', 'Module is still training');
   if (moduleById(r.result)!.aggressive) {
     final codex = codexAggressionBlock(w);
     if (codex != null) return codex;
   }
-  if (w.res.data < fusionCost(w, r)) return 'Не хватает 📊';
+  if (w.res.data < fusionCost(w, r)) return tr('Не хватает 📊', 'Not enough 📊');
   return null;
 }
 
@@ -71,7 +72,7 @@ bool fuseModules(WorldState w, FusionRecipe r) {
   w.research.add(r.result);
   w.flags['fused_${r.result}'] = w.tick;
   w.addLog(
-      'Синтез-ядро: ${moduleById(r.a)!.title} + ${moduleById(r.b)!.title} = ${moduleById(r.result)!.title}.',
+      tr('Синтез-ядро: ${moduleById(r.a)!.title} + ${moduleById(r.b)!.title} = ${moduleById(r.result)!.title}.', 'Fusion core: ${moduleById(r.a)!.title} + ${moduleById(r.b)!.title} = ${moduleById(r.result)!.title}.'),
       LogKind.good);
   return true;
 }

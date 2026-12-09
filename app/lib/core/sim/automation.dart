@@ -38,7 +38,8 @@ CoreStat weakestStat(WorldState w) =>
 void announceAutomation(WorldState w) {
   if (!automationOpen(w) || w.flags.containsKey(_announced)) return;
   w.flags[_announced] = w.tick;
-  w.addLog('🤖 Ядро научилось рутине: автотренировку и автосортировку можно включить на вкладке «Ядро».',
+  w.addLog(tr('🤖 Ядро научилось рутине: автотренировку и автосортировку можно включить на вкладке «Ядро».',
+          '🤖 The core has learned routine: auto-training and auto-sort can be turned on in the Core tab.'),
       LogKind.good);
 }
 
@@ -52,7 +53,7 @@ void runAutomation(WorldState w) {
     final cost = trainCost(w);
     if (w.res.data - cost >= autoReserve(w)) {
       final stat = weakestStat(w);
-      if (trainCore(w, stat, autoTrainQuality, label: '🤖 Автотренировка').ok) {
+      if (trainCore(w, stat, autoTrainQuality, label: tr('🤖 Автотренировка', '🤖 Auto-training')).ok) {
         w.lastAutoTrain = w.tick;
       }
     }
