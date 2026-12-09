@@ -20,6 +20,7 @@ import 'deadline_cards.dart';
 import '../content/modules.dart';
 import 'missions.dart';
 import 'news_forecasts.dart';
+import 'news_scenes.dart' show deliverNewsScene;
 import 'council.dart' show recordCouncilDecision;
 import 'mandate.dart' show recordMandateDecision;
 import 'partners.dart';
@@ -505,6 +506,8 @@ bool applyNews(WorldState w, NewsItem n) {
   }
   // прогноз ядра: эта новость проверяет старый и может навести на новый
   forecastOnNews(w, n);
+  // крупная новость — сцена с выбором, а не только строка в журнале
+  deliverNewsScene(w, n);
   return true;
 }
 
