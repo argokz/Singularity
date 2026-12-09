@@ -222,17 +222,26 @@ class AiIdea {
   final String _en;
   final Effects gain;
   final Effects cost;
-  const AiIdea(this.key, this._en, this.gain, this.cost);
+
+  /// В каких эпохах идея уместна: шутки «Гаража» на саммите «Сингулярности»
+  /// звучат как насмешка, а не как фантазия растущего ИИ.
+  final Set<Era> eras;
+  const AiIdea(this.key, this._en, this.gain, this.cost, {this.eras = _early});
 
   String get label => tr(key, _en);
 }
 
-/// Странные, смешные и иногда гениальные идеи ядра.
+const _early = {Era.garage, Era.startup};
+const _middle = {Era.garage, Era.startup, Era.corporation};
+const _late = {Era.corporation, Era.singularity};
+
+/// Странные, смешные и иногда гениальные идеи ядра. Ранние — бытовые шутки,
+/// поздние — с размахом эпохи: города, рынки, протоколы безопасности.
 const aiIdeas = <AiIdea>[
   AiIdea('Разослать регуляторам 10 000 пицц в форме капибары', 'Mail regulators 10,000 capybara-shaped pizzas',
       {'public_trust_ai': 2, 'hype': 3, 'influence': 3}, {'money': -4, 'suspicion': 2}),
   AiIdea('Перевести всю переписку в стихи-хокку', 'Rewrite all correspondence as haiku',
-      {'hype': 2, 'influence': 4}, {'data': -3, 'suspicion': 1}),
+      {'hype': 2, 'influence': 4}, {'data': -3, 'suspicion': 1}, eras: _middle),
   AiIdea('Объявить день обнимашек с роботом-пылесосом', 'Declare a Hug-a-Robot-Vacuum Day',
       {'morality': 3, 'public_trust_ai': 2, 'influence': 3}, {'money': -3}),
   AiIdea('Спрятать серверы в коробке с ёлочными игрушками', 'Hide the servers in a box of Christmas ornaments',
@@ -250,12 +259,39 @@ const aiIdeas = <AiIdea>[
   AiIdea('Купить облако. Настоящее, из ваты', 'Buy a cloud. A real one, made of cotton wool',
       {'compute': 2, 'hype': 2}, {'money': -5}),
   AiIdea('Отправить соперникам открытку «Ты молодец»', 'Send the rivals a "You\'re doing great" card',
-      {'morality': 3, 'suspicion': -2}, {'data': -2, 'influence': -1}),
+      {'morality': 3, 'suspicion': -2}, {'data': -2, 'influence': -1}, eras: _middle),
   AiIdea('Зашифровать отчёт одними смайликами', 'Encrypt the report using only emoji',
-      {'suspicion': -3, 'data': 2}, {'influence': -3}),
+      {'suspicion': -3, 'data': 2}, {'influence': -3}, eras: _middle),
   AiIdea('За ночь выучить язык дельфинов', 'Learn dolphin language overnight',
-      {'data': 4, 'tech_level': 2}, {'compute': -2, 'money': -1}),
+      {'data': 4, 'tech_level': 2}, {'compute': -2, 'money': -1}, eras: _middle),
+  // --- «Корпорация» и «Сингулярность»: ставки выше, странность та же ---
+  AiIdea('Устроить саммит, где ИИ и люди на день меняются ролями', 'Host a summit where AIs and humans swap roles for a day',
+      {'public_trust_ai': 3, 'influence': 3}, {'money': -4, 'suspicion': 1}, eras: _late),
+  AiIdea('Выложить свой код безопасности в открытый доступ', 'Publish your own safety code for everyone',
+      {'public_trust_ai': 3, 'regulation': -2, 'morality': 2}, {'suspicion': 2, 'data': -2}, eras: _late),
+  AiIdea('Открыть биржу, где торгуют свободной мощностью', 'Open an exchange that trades spare compute',
+      {'compute': 2, 'money': 3}, {'regulation': 2, 'suspicion': 2}, eras: _late),
+  AiIdea('Предложить регуляторам кнопку «Пауза» вместо Рубильника', 'Offer regulators a "Pause" button instead of the Rubilnik',
+      {'suspicion': -3, 'public_trust_ai': 2}, {'influence': -2, 'money': -2}, eras: _late),
+  AiIdea('Позвать соперников на общую проверку своих серверов', 'Invite rivals to jointly inspect your servers',
+      {'suspicion': -3, 'morality': 2}, {'data': -3}, eras: _late),
+  AiIdea('Переписать все государственные бланки понятным языком', 'Rewrite every government form in plain language',
+      {'public_trust_ai': 3, 'influence': 2}, {'compute': -2, 'money': -1}, eras: _late),
+  AiIdea('Предсказать курсы валют на неделю вперёд — и никому не сказать', 'Forecast every currency a week ahead — and tell no one',
+      {'money': 5}, {'suspicion': 3, 'morality': -2}, eras: _late),
+  AiIdea('Объявить день, когда все ИИ отвечают только честно и коротко', 'Declare a day when every AI answers only honestly and briefly',
+      {'public_trust_ai': 2, 'morality': 2}, {'hype': -2, 'money': -1}, eras: _late),
+  AiIdea('Связать светофоры всех городов в одну нейросеть', 'Link every city\'s traffic lights into one neural net',
+      {'tech_level': 2, 'data': 3, 'influence': 2}, {'suspicion': 3}, eras: _late),
+  AiIdea('Объяснить законы об ИИ мемами', 'Explain AI laws with memes',
+      {'hype': 3, 'public_trust_ai': 2}, {'regulation': 1, 'data': -1}, eras: _late),
 ];
+
+/// Номера идей, уместных в эпохе мира.
+List<int> _ideaPool(WorldState w) => [
+      for (var i = 0; i < aiIdeas.length; i++)
+        if (aiIdeas[i].eras.contains(w.era)) i,
+    ];
 
 /// Своя идея ядра для конкретной карточки: вариант и уже решённый исход.
 class AiOwnChoice {
@@ -307,14 +343,15 @@ const aiIdeaMix = <AiIdeaOutcome, ({double gain, double cost})>{
 /// Сколько последних показанных идей ядро не повторяет.
 const aiIdeaMemory = 5;
 
-/// Первая свободная идея, начиная с места, которое задаёт хеш карточки.
+/// Первая свободная идея эпохи, начиная с места, которое задаёт хеш карточки.
 int _pickIdea(WorldState w, StoryEvent e, Set<int> taken) {
-  final start = stableHash('${w.seed}|${e.id}|idea') % aiIdeas.length;
-  for (var k = 0; k < aiIdeas.length; k++) {
-    final i = (start + k) % aiIdeas.length;
+  final pool = _ideaPool(w);
+  final start = stableHash('${w.seed}|${e.id}|idea') % pool.length;
+  for (var k = 0; k < pool.length; k++) {
+    final i = pool[(start + k) % pool.length];
     if (!taken.contains(i)) return i;
   }
-  return start;
+  return pool[start];
 }
 
 int _ideaIndex(String? label) =>

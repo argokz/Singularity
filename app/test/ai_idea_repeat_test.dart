@@ -75,6 +75,8 @@ WorldState _withoutStoredIdeas(WorldState w) {
 }
 
 void main() {
+  _ideasByEra();
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('идея ядра не повторяется на ближайших карточках', () {
@@ -233,6 +235,28 @@ void main() {
       final fresh = aiOwnChoice(renamed, q.b).idea.label;
       expect(aiIdeas.map((i) => i.label), contains(fresh));
       expect(renamed.pending.last.idea, fresh);
+    });
+  });
+}
+
+void _ideasByEra() {
+  group('идеи ядра по эпохам', () {
+    test('в каждой эпохе есть из чего выбрать больше, чем помнит ядро', () {
+      for (final era in Era.values) {
+        final pool = aiIdeas.where((i) => i.eras.contains(era)).length;
+        expect(pool, greaterThan(aiIdeaMemory), reason: era.name);
+      }
+    });
+
+    test('«Сингулярность» не предлагает шуток «Гаража», «Гараж» — саммитов', () {
+      final garageOnly = aiIdeas.where((i) => !i.eras.contains(Era.singularity)).map((i) => i.label).toSet();
+      final lateOnly = aiIdeas.where((i) => !i.eras.contains(Era.garage)).map((i) => i.label).toSet();
+      for (var n = 0; n < 40; n++) {
+        final late = _world(100 + n)..era = Era.singularity;
+        expect(garageOnly, isNot(contains(aiOwnChoice(late, _event('s$n')).choice.label)));
+        final early = _world(100 + n);
+        expect(lateOnly, isNot(contains(aiOwnChoice(early, _event('g$n')).choice.label)));
+      }
     });
   });
 }
