@@ -137,6 +137,26 @@ void main() {
     expect(game.resumeNote, isNot(contains('Ждёт решения')));
   });
 
+  test('строка «с возвращением» следует за миром, а не за моментом возвращения', () async {
+    final saved = generateRun(seed: 61, difficulty: Difficulty.engineer)
+      ..pending.clear()
+      ..tick = 5
+      ..res.money = 400;
+    saved.goal = EraGoal(templateId: 'garage_money', startTick: 0, deadlineTick: saved.tick + 3);
+    expect(deliverDeadlineCard(saved), isTrue);
+    SharedPreferences.setMockInitialValues({'voskhod_run_v1': jsonEncode(saved.toJson())});
+    final game = await GameController.create(enableAudio: false);
+    addTearDown(game.dispose);
+    final w = game.world!;
+    expect(game.resumeNote, contains('Ждёт решения'));
+    // карточка ушла не через решение (истекла, разыграна на другом экране)
+    w.pending.clear();
+    expect(game.resumeNote, isNotNull);
+    expect(game.resumeNote, isNot(contains('Ждёт решения')));
+    game.dismissResumeNote();
+    expect(game.resumeNote, isNull);
+  });
+
   test('ручная пауза переживает фон без подмены', () async {
     SharedPreferences.setMockInitialValues({'voskhod_run_v1': jsonEncode(_saved().toJson())});
     final game = await GameController.create(enableAudio: false);

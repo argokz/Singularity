@@ -125,7 +125,16 @@ class GameController extends ChangeNotifier {
 
   /// Строка «с возвращением»: что вы обещали, кто в пути, какой срок ближе
   /// всего (см. [resumeLine]). Пропадает, когда часы снова пошли.
-  String? resumeNote;
+  /// Хранится только «показывать ли»: текст собирается из мира при каждом
+  /// показе, поэтому решённая карточка, вернувшийся агент или истёкший срок
+  /// не застревают в строке.
+  String? get resumeNote {
+    final w = world;
+    return _resumeOn && w != null ? resumeLine(w) : null;
+  }
+
+  set resumeNote(String? note) => _resumeOn = note != null;
+  bool _resumeOn = false;
 
   /// Сколько нужно пробыть в фоне, чтобы при возвращении напомнить, где вы.
   static const resumeNoteAfter = Duration(minutes: 3);
@@ -1187,8 +1196,6 @@ class GameController extends ChangeNotifier {
         lastHabitShifts = habitShifts(habitsBefore, w.habits);
       }
       _resumeAfterEvents(w);
-      // строка «с возвращением» не должна звать к уже решённой карточке
-      if (resumeNote != null) resumeNote = resumeLine(w);
       await saves.saveRun(w);
       if (lastEffects != null && _current(w)) {
         audio.play(w.isAlive ? GameCue.decision : GameCue.failure, tactile: true);
