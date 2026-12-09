@@ -177,6 +177,9 @@ class Profile {
   /// Причины исчезновения ночного рейса, которые игрок уже разгадал, и
   /// причина прошлой партии: следующая партия даёт новую загадку.
   final Set<String> solvedAuditCauses;
+
+  /// Подсказки первой главы, которые игрок уже видел (content/tips.dart).
+  final Set<String> seenTips;
   String lastAuditCause;
 
   /// Последний сезон недели с сервера (null — ещё не было).
@@ -215,6 +218,7 @@ class Profile {
     this.dailyPlayed = '',
     this.dailyResult,
     Set<String>? solvedAuditCauses,
+    Set<String>? seenTips,
     this.lastAuditCause = '',
     this.cloudToken = '',
     this.cloudSavedAt = '',
@@ -238,6 +242,7 @@ class Profile {
         knownRecipes = knownRecipes ?? {},
         bestScores = bestScores ?? {},
         solvedAuditCauses = solvedAuditCauses ?? {},
+        seenTips = seenTips ?? {},
         postcards = postcards ?? [],
         loreFound = loreFound ?? [],
         lastHubLines = lastHubLines ?? [];
@@ -269,6 +274,7 @@ class Profile {
         'dailyPlayed': dailyPlayed,
         if (dailyResult != null) 'dailyResult': dailyResult!.toJson(),
         if (solvedAuditCauses.isNotEmpty) 'solvedAuditCauses': solvedAuditCauses.toList(),
+        if (seenTips.isNotEmpty) 'seenTips': seenTips.toList(),
         if (lastAuditCause.isNotEmpty) 'lastAuditCause': lastAuditCause,
         if (cloudToken.isNotEmpty) 'cloudToken': cloudToken,
         if (cloudSavedAt.isNotEmpty) 'cloudSavedAt': cloudSavedAt,
@@ -308,6 +314,7 @@ class Profile {
         dailyPlayed: j['dailyPlayed'] as String? ?? '',
         dailyResult: DailyResult.fromJson(j['dailyResult']),
         solvedAuditCauses: ((j['solvedAuditCauses'] as List?) ?? const []).whereType<String>().toSet(),
+        seenTips: ((j['seenTips'] as List?) ?? const []).whereType<String>().toSet(),
         lastAuditCause: j['lastAuditCause'] as String? ?? '',
         cloudToken: j['cloudToken'] as String? ?? '',
         cloudSavedAt: j['cloudSavedAt'] as String? ?? '',

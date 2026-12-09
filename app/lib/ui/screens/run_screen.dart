@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/tips.dart' show Tip;
 import '../../core/activities/activities.dart';
 import '../../core/content/codex.dart';
 import '../../core/difficulty.dart';
@@ -223,7 +224,21 @@ class _RunScreenState extends State<RunScreen> {
                         ),
                       )
                     else if (w.newsFeedTicks.isNotEmpty && w.tick - w.newsFeedTicks.last <= 2)
-                      _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3)),
+                      _NewsBanner(w: w, onOpen: () => setState(() => _tab = 3))
+                    // обучение первой главой: подсказка в момент, когда
+                    // ситуация впервые случилась, — когда шапке не до срочного
+                    else if (game.tip case final tip?)
+                      _TipBanner(
+                        tip: tip,
+                        world: w,
+                        onShow: tip.tab == null
+                            ? null
+                            : () {
+                                setState(() => _tab = tip.tab!);
+                                game.dismissTip(tip.id);
+                              },
+                        onClose: () => game.dismissTip(tip.id),
+                      ),
                   ],
                 ),
               ),
@@ -747,6 +762,54 @@ class _ResumeBanner extends StatelessWidget {
         ),
         IconButton(
           tooltip: tr('Скрыть напоминание', 'Hide reminder'),
+          icon: const Icon(Icons.close, size: 18, color: Manga.ink),
+          onPressed: onClose,
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Подсказка первой главы: одна строка над вкладками, «Показать» ведёт
+/// на нужную вкладку, крестик убирает её навсегда.
+class _TipBanner extends StatelessWidget {
+  final Tip tip;
+  final WorldState world;
+  final VoidCallback? onShow;
+  final VoidCallback onClose;
+  const _TipBanner({required this.tip, required this.world, required this.onShow, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) => Material(
+    key: ValueKey('tip-${tip.id}'),
+    color: Manga.acid,
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Manga.ink, width: 3)),
+      ),
+      child: Row(children: [
+        const ExcludeSemantics(child: Icon(Icons.lightbulb_outline, size: 20, color: Manga.ink)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            tip.text(world),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Manga.ink),
+          ),
+        ),
+        if (onShow != null)
+          TextButton(
+            key: const Key('tip-show'),
+            onPressed: onShow,
+            style: TextButton.styleFrom(foregroundColor: Manga.ink),
+            child: Text(tr('ПОКАЗАТЬ', 'SHOW'), style: Manga.title(13)),
+          ),
+        IconButton(
+          key: const Key('tip-close'),
+          tooltip: tr('Понятно, скрыть', 'Got it, hide'),
           icon: const Icon(Icons.close, size: 18, color: Manga.ink),
           onPressed: onClose,
         ),

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../content/fallback_events.dart';
+import '../core/content/tips.dart' show Tip, currentTip, tipRunsLimit;
 import '../core/content/codex.dart';
 import '../core/content/contacts.dart';
 import '../core/content/ai_lines.dart';
@@ -1796,6 +1797,21 @@ class GameController extends ChangeNotifier {
     profile.schedule = s;
     await saves.saveProfile(profile);
     notifyListeners();
+  }
+
+  /// Подсказка первой главы, уместная прямо сейчас (null — нет). Опытный
+  /// игрок ([tipRunsLimit] партий) подсказок не видит.
+  Tip? get tip {
+    final w = world;
+    if (w == null || !w.isAlive || profile.history.length >= tipRunsLimit) return null;
+    return currentTip(w, profile.seenTips);
+  }
+
+  /// Подсказка прочитана: больше не показывается.
+  Future<void> dismissTip(String id) async {
+    if (!profile.seenTips.add(id)) return;
+    notifyListeners();
+    await saves.saveProfile(profile);
   }
 
   Future<void> dismissFirstShift() async {
