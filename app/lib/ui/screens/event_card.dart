@@ -201,7 +201,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
       useSafeArea: true,
       backgroundColor: Manga.ink,
       shape: const Border(top: BorderSide(color: Manga.acid, width: 3)),
-      builder: (_) => _AnswerSheet(event: p.event),
+      builder: (_) => _AnswerSheet(event: p.event, onPoint: _point),
     );
     if (picked == null || !mounted) return;
     await _choose(p, picked);
@@ -693,8 +693,8 @@ class _EventCardScreenState extends State<EventCardScreen> {
                               if (swipe && !_busy)
                                 Text(
                                   tr(
-                                    '⇠ Или смахните карточку: влево — первый вариант, вправо — второй ⇢',
-                                    '⇠ Or swipe the card: left — first option, right — second ⇢',
+                                    '← Или смахните карточку: влево — первый вариант, вправо — второй →',
+                                    '← Or swipe the card: left — first option, right — second →',
                                   ),
                                   textAlign: TextAlign.center,
                                   style: Manga.title(12, color: Manga.paper),
@@ -1270,7 +1270,11 @@ class _AnswerBar extends StatelessWidget {
 /// индекс выбранного варианта.
 class _AnswerSheet extends StatefulWidget {
   final StoryEvent event;
-  const _AnswerSheet({required this.event});
+
+  /// Подсветка полосы ресурсов, как у обычных карточек: палец на варианте —
+  /// видно, какие ресурсы он двигает.
+  final void Function(int index, bool on) onPoint;
+  const _AnswerSheet({required this.event, required this.onPoint});
 
   @override
   State<_AnswerSheet> createState() => _AnswerSheetState();
@@ -1376,7 +1380,9 @@ class _AnswerSheetState extends State<_AnswerSheet> {
                   onBreak: () => pick(i),
                 )
               else
-                _PricedChoice(
+                _Pointing(
+                  onChange: (on) => widget.onPoint(i, on),
+                  child: _PricedChoice(
                   key: _keys.putIfAbsent(i, GlobalKey.new),
                   index: i,
                   world: w,
@@ -1385,6 +1391,7 @@ class _AnswerSheetState extends State<_AnswerSheet> {
                   open: _open == i,
                   onToggle: () => _toggle(i),
                   onConfirm: () => pick(i),
+                ),
                 ),
               const SizedBox(height: 10),
             ],
@@ -1445,7 +1452,11 @@ class _PricedChoice extends StatelessWidget {
           Semantics(
             button: true,
             selected: open,
-            child: InkWell(
+            // своя прозрачная «бумага»: иначе цветной фон варианта
+            // закрывает отклик нажатия
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
               key: Key('answer-choice-$index'),
               onTap: onToggle,
               child: Padding(
@@ -1531,6 +1542,7 @@ class _PricedChoice extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
             ),
           ),
           if (open)

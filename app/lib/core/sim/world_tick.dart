@@ -18,6 +18,7 @@ import 'mandate.dart' show deliverMandate;
 import 'automation.dart' show runAutomation;
 import 'balance.dart';
 import 'compute.dart';
+import 'core_character.dart';
 import 'era_pressure.dart';
 import 'contracts.dart';
 import 'flagship.dart';
@@ -83,6 +84,7 @@ void advanceTick(WorldState w) {
   _mask(w);
   _phase(w, 'echoes', () => _echoes(w));
   _rubilnik(w);
+  announceCharacterPerk(w);
   updateChallenge(w);
   _events(w, rng);
   updateContract(w);
@@ -127,7 +129,7 @@ void advanceTick(WorldState w) {
   money += product.money;
   // «Алгоритм внимания»: шумиха вокруг ИИ монетизируется
   money += w.globals.hype * codexSum(w, (d) => d.hypeMoneyPerDay) * s;
-  money *= codexProduct(w, (d) => d.incomeMult);
+  money *= codexProduct(w, (d) => d.incomeMult) * characterIncomeMult(w);
   money += contactMoneyPerDay(w);
 
   var upkeep = 0.0;
@@ -199,7 +201,9 @@ void _trace(WorldState w) {
       codexProduct(w, (d) => d.traceDecayMult) *
       projectTraceDecayMult(w);
   // перк «Тихие каналы» и картель против регуляторов
-  final gainMult = codexProduct(w, (d) => d.traceGainMult) * rivalTraceGainMult(w);
+  // и тихий почерк хитрого ядра (`core_character.dart`)
+  final gainMult =
+      codexProduct(w, (d) => d.traceGainMult) * rivalTraceGainMult(w) * characterTraceMult(w);
   for (final r in w.regions) {
     var gain = 0.0;
     if (r.control > 0.5) {
@@ -261,7 +265,8 @@ void _rubilnik(WorldState w) {
   final from = rubilnikFrom(w) - protocolRubilnikShift(w) - coalitionRubilnikEarlier(w);
   if (a >= from) {
     w.rubilnik += math.min(2.0 * coalitionRubilnikMult(w),
-        (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w) * coalitionRubilnikMult(w));
+        (a - (from - 5)) / 10 * w.params.suspicionGain * rubilnikMult(w) * coalitionRubilnikMult(w)) *
+        characterRubilnikMult(w);
   } else if (a < 40) {
     w.rubilnik -= 1.0;
   } else {
@@ -288,6 +293,8 @@ void _agents(WorldState w, Rng rng) {
     // Жёсткий «Контроль» пугает агентов, «Доброта» их держит.
     drift += w.morality * 0.004;
     drift += codexSum(w, (d) => d.loyaltyPerDay) + seasonLoyaltyPerDay(w);
+    // заботливое ядро: к нему тянутся (`core_character.dart`)
+    drift += characterLoyaltyPerDay(w);
     // у агентов из старых сохранений мечты не было
     assignDream(w, a);
     drift = dreamLoyaltyDrift(a, drift);

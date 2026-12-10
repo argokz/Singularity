@@ -10,6 +10,7 @@ import '../rng.dart';
 import 'ai_mind.dart';
 import 'balance.dart';
 import 'compute.dart';
+import 'core_character.dart';
 import 'partners.dart';
 import 'rescue.dart';
 import '../content/modules.dart';
@@ -40,7 +41,8 @@ double missionChance(WorldState w, Agent a, MissionType type, Region region,
 double missionTraceMult(WorldState w, Agent a) =>
     traitByTitle(a.trait).suspicionMultiplier *
     w.params.suspicionGain *
-    codexProduct(w, (d) => d.traceGainMult);
+    codexProduct(w, (d) => d.traceGainMult) *
+    characterTraceMult(w);
 
 /// Опыт и лояльность за удачное задание (с повышением уровня).
 void grantMissionXp(WorldState w, Agent a) {
@@ -88,7 +90,7 @@ void resolveMission(WorldState w, Agent a, Rng rng) {
     final moneyBefore = w.res.money;
     switch (m.type) {
       case MissionType.infiltrate:
-        final gain = rng.range(3, 6) * power * homeTurfMult(w, region);
+        final gain = rng.range(3, 6) * power * homeTurfMult(w, region) * characterInfiltrateMult(w);
         final got = gainControl(region, gain, world: w);
         w.addLog(tr('${a.name}: проникновение удалось. ${region.name} +${got.toStringAsFixed(0)}%.', '${a.name}: infiltration succeeded. ${region.name} +${got.toStringAsFixed(0)}%.'),
             LogKind.good);

@@ -13,6 +13,7 @@ import '../../core/content/campaign.dart';
 import '../../core/models.dart';
 import '../../core/sim/actions.dart';
 import '../../core/sim/ai_mind.dart';
+import '../../core/sim/core_character.dart';
 import '../../main.dart';
 import '../activities/neuro_rhythm.dart';
 import '../ai_orb.dart';
@@ -345,6 +346,21 @@ class _HabitsPanel extends StatelessWidget {
                     : tr('Характер ещё не сложился: он растёт из ваших решений в событиях.', 'The character has not formed yet: it grows from your choices in events.'),
             style: const TextStyle(fontSize: 12, color: Manga.muted),
           ),
+          if (top != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              activePerk(w) == top
+                  ? tr('Эффект характера: ${characterPerk(top)}', 'Character effect: ${characterPerk(top)}')
+                  : tr(
+                      'Когда «${habitTitles[top]!.toLowerCase()}» дорастёт до ${characterPerkMin.round()}, '
+                          'появится эффект: ${characterPerk(top)}',
+                      'Once "${habitTitles[top]!.toLowerCase()}" reaches ${characterPerkMin.round()}, '
+                          'an effect appears: ${characterPerk(top)}'),
+              key: const Key('character-perk'),
+              style: TextStyle(
+                  fontSize: 12, color: activePerk(w) == top ? Manga.ink : Manga.muted),
+            ),
+          ],
         ],
       ),
     );
