@@ -121,6 +121,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 16),
           MangaPanel(
+            child: SwitchListTile(
+              key: const Key('share-stats'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Анонимная статистика партий', 'Anonymous run statistics'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  tr('После партии на сервер уходит короткая сводка: сложность, где она кончилась, сколько дней и сколько карточек пропущено. '
+                      'Без имени, устройства и времени — так мы правим баланс.',
+                      'After a run the server gets a short summary: difficulty, where it ended, how many days and how many cards were missed. '
+                      'No name, device or time — it helps us tune the balance.'),
+                  style: const TextStyle(fontSize: 12)),
+              value: game.profile.shareStats,
+              activeTrackColor: Manga.teal,
+              onChanged: game.setShareStats,
+            ),
+          ),
+          const SizedBox(height: 16),
+          MangaPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -33,6 +33,8 @@ const voiceLimiter = new RateLimiter({ perMinute: config.voicePerMinute, perDay:
 const voiceIpLimiter = new RateLimiter({ perMinute: config.voiceIpPerMinute, perDay: config.voiceIpPerDay });
 // коды переноса: 5 попыток в минуту и 30 в сутки с одного IP — перебор 31⁸ кодов бессмыслен
 const cloudClaimLimiter = new RateLimiter({ perMinute: 5, perDay: 30 });
+// сводки партий: партия длится часы, так что с одного IP хватит с запасом
+const statsLimiter = new RateLimiter({ perMinute: 6, perDay: 200 });
 
 const app = buildApp({
   claude,
@@ -43,6 +45,8 @@ const app = buildApp({
   voiceLimiter,
   voiceIpLimiter,
   cloudClaimLimiter,
+  statsLimiter,
+  statsKey: config.statsKey,
   trustProxy: config.trustProxy,
   timeoutMs: config.timeoutMs,
   proofread: config.proofread,

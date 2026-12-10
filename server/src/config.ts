@@ -55,6 +55,8 @@ export interface Config {
   requestBudgetMs: number;
   /** Дневной лимит расходов на Claude (DAILY_BUDGET_USD, DEVICE_DAILY_BUDGET_USD, BUDGET_ECONOMY_AT). */
   budget: BudgetLimits;
+  /** Ключ сводки аналитики (STATS_KEY): пусто — GET /v1/stats/summary отвечает 404. */
+  statsKey: string;
 }
 
 /** Корректура: для каких видов запросов и сколько ждать ответа корректора. */
@@ -128,6 +130,7 @@ export function loadConfig(): Config {
     proofread: { kinds: parseProofread(process.env.PROOFREAD), timeoutMs: int("PROOFREAD_TIMEOUT_MS", 5_000) },
     // клиент ждёт 30 с; запас на сеть
     requestBudgetMs: int("REQUEST_BUDGET_MS", 28_000),
+    statsKey: process.env.STATS_KEY?.trim() ?? "",
     budget: {
       dailyUsd: num("DAILY_BUDGET_USD", 20),
       deviceDailyUsd: num("DEVICE_DAILY_BUDGET_USD", 2),

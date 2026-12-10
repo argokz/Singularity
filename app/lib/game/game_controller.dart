@@ -28,6 +28,7 @@ import '../core/activities/route_case.dart';
 import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
 import '../core/models.dart';
+import '../core/run_stats.dart';
 import '../core/sim/actions.dart';
 import '../core/sim/ai_mind.dart';
 import '../core/sim/codex_rules.dart';
@@ -880,6 +881,7 @@ class GameController extends ChangeNotifier {
     final summary = won ? (ending?.text ?? '') : (chronicle?.summary ?? '');
     final title = won ? (ending?.title ?? '') : (chronicle?.title ?? '');
     final protocolsBefore = profile.protocolUnlockedLevel;
+    _sendRunStats(w, ending: endingId);
     try {
       await saves.closeRun(w, profile, ending: endingId);
       world = null;
@@ -1011,6 +1013,7 @@ class GameController extends ChangeNotifier {
     _resetRunUi();
     hub = null;
     profile.lastCountry = w.country;
+    _sendRunStats(w);
     try {
       await saves.closeRun(w, profile);
     } finally {
@@ -1846,6 +1849,19 @@ class GameController extends ChangeNotifier {
     }
     notifyListeners();
     await saves.saveProfile(profile);
+  }
+
+  /// Сводка законченной партии без личных данных (`core/run_stats.dart`):
+  /// по выключателю в настройках; не дошла — не страшно.
+  void _sendRunStats(WorldState w, {String ending = ''}) {
+    if (!profile.shareStats) return;
+    unawaited(api.runStats(runStatsPayload(w, ending: ending)));
+  }
+
+  Future<void> setShareStats(bool v) async {
+    profile.shareStats = v;
+    await saves.saveProfile(profile);
+    notifyListeners();
   }
 
   Future<void> setLightAnimations(bool v) async {

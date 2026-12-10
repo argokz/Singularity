@@ -103,6 +103,12 @@ export class NewsStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS run_stats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS run_stats_day ON run_stats (day);
       CREATE TABLE IF NOT EXISTS ghost_postcards (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         account TEXT NOT NULL,
@@ -362,6 +368,19 @@ export class NewsStore {
         "INSERT OR REPLACE INTO seasons (week, mod, title, text, headline, title_en, text_en, headline_en, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(s.week, s.mod, s.title, s.text, s.headline, s.title_en, s.text_en, s.headline_en, now.toISOString());
+  }
+
+  // --- Аналитика без личных данных (`stats.ts`) -------------------------------
+  // Только день и сводка партии: ни устройства, ни IP, ни времени до секунды.
+
+  statsAdd(day: string, data: string, keepDays: number, now = new Date()): void {
+    this.db.prepare("INSERT INTO run_stats (day, data) VALUES (?, ?)").run(day, data);
+    const oldest = new Date(now.getTime() - keepDays * 86_400_000).toISOString().slice(0, 10);
+    this.db.prepare("DELETE FROM run_stats WHERE day < ?").run(oldest);
+  }
+
+  statsSince(day: string): string[] {
+    return (this.db.prepare("SELECT data FROM run_stats WHERE day >= ? ORDER BY id").all(day) as { data: string }[]).map((r) => r.data);
   }
 
   close(): void {

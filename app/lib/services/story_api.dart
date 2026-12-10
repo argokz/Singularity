@@ -575,6 +575,21 @@ class StoryApi {
 
   /// Реплика ключевой фигуры («Связи»): `/v1/contact`.
   /// «Мир дня»: отправить результат и получить таблицу.
+  /// Анонимная сводка законченной партии (`core/run_stats.dart`). Без
+  /// x-device-id: сервер не должен связывать сводку с устройством.
+  /// Ответ не важен — не дошло, и ладно.
+  Future<bool> runStats(Map<String, Object> payload) async {
+    if (!configured) return false;
+    try {
+      final r = await _http
+          .post(_uri('/v1/stats/run'), headers: const {'content-type': 'application/json'}, body: jsonEncode(payload))
+          .timeout(timeout);
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<DailyBoard?> dailyScore({required String date, required String name, required int score, required Era era, required int days}) async {
     // таблица — служебный ответ: старые серверы не присылали fallback: false
     final j = await _postJson('/v1/daily/score', {'date': date, 'name': name, 'score': score, 'era': era.name, 'days': days});

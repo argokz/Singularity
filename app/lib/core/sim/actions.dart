@@ -28,6 +28,7 @@ import 'partners.dart';
 import 'world_tick.dart';
 import '../content/protocols.dart';
 import 'agent_dreams.dart';
+import '../run_stats.dart' show countDecision;
 import 'contact_arc_sim.dart';
 import '../content/seasons.dart';
 
@@ -434,6 +435,8 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   final ideaShown = idea != null && aiOwnChoiceAvailable(w, event);
   w.pending.removeAt(idx);
   if (event.choices.isEmpty) return const {};
+  // аналитика без личных данных: вид карточки, вовремя или нет
+  countDecision(w, event.id, timedOut: timedOut);
   // своя идея ядра: её доступность проверил контроллер при выборе, а здесь
   // решение уже зафиксировано (и могло пережить перезапуск игры)
   final own = !timedOut && choiceIndex == aiOwnChoiceIndex(event) ? idea : null;

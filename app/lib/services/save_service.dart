@@ -202,6 +202,9 @@ class Profile {
   /// Пауза на конце каждого цикла в режиме «Сессия».
   bool cyclePause;
 
+  /// Отправлять анонимную сводку партии (`core/run_stats.dart`).
+  bool shareStats;
+
   Profile({
     required this.deviceId,
     this.serverUrl = '',
@@ -235,6 +238,7 @@ class Profile {
     this.soundEnabled = true,
     this.hapticsEnabled = true,
     this.cyclePause = true,
+    this.shareStats = true,
   })  : fingerprints = fingerprints ?? [],
         usedFallbacks = usedFallbacks ?? {},
         endings = endings ?? {},
@@ -292,6 +296,7 @@ class Profile {
         'soundEnabled': soundEnabled,
         'hapticsEnabled': hapticsEnabled,
         'cyclePause': cyclePause,
+        if (!shareStats) 'shareStats': false,
       };
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -343,6 +348,7 @@ class Profile {
         soundEnabled: j['soundEnabled'] != false,
         hapticsEnabled: j['hapticsEnabled'] != false,
         cyclePause: j['cyclePause'] != false,
+        shareStats: j['shareStats'] != false,
       );
 
   factory Profile.fresh() => Profile(deviceId: _newDeviceId());

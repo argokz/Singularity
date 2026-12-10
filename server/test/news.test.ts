@@ -177,7 +177,9 @@ describe("планировщик новостей: повтор после сб�
         if (researchCalls === 1) return message([], "refusal");
         return message("2026-12-02 | ИИ | Компания показала новую модель.");
       }
-      return json({ items: [item("МетаКнига научила ИИ шутить про понедельники", { category: "ai", effects: { ...fx, hype: 6 } })] });
+      // планировщик берёт настоящее «сегодня»: новость должна быть свежей
+      const today = new Date().toISOString().slice(0, 10);
+      return json({ items: [item("МетаКнига научила ИИ шутить про понедельники", { category: "ai", date: today, effects: { ...fx, hype: 6 } })] });
     });
     const stop = startNewsScheduler({ claude, store, model: "m" }, quiet, { retryDelaysMs: [10, 10] });
     await until(() => store!.latest().items.length > 0);

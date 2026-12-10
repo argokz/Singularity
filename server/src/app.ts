@@ -9,6 +9,7 @@ import type { NewsStore } from "./db.js";
 import { SeasonService } from "./season.js";
 import { registerCloud } from "./cloud.js";
 import { registerGhosts } from "./ghosts.js";
+import { registerStats } from "./stats.js";
 import { DEVICE_ID_RE, type RateLimiter } from "./rateLimit.js";
 import type { ProofreadConfig, TrustProxy } from "./config.js";
 import type { Voice } from "./voice.js";
@@ -79,6 +80,9 @@ export interface AppDeps {
   budget?: SpendBudget;
   /** Лимит на погашение кодов облачного сохранения по IP. */
   cloudClaimLimiter?: RateLimiter;
+  /** Аналитика: ключ сводки (STATS_KEY; пусто — сводки нет) и лимит отправки по IP. */
+  statsKey?: string;
+  statsLimiter?: RateLimiter;
 }
 
 const NDJSON_HEADERS = {
@@ -105,6 +109,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // Лимит по устройству для всех /v1/*
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
+    // аналитика анонимна: устройство не нужно и не учитывается (`stats.ts`),
+    // у неё свой лимит по IP, у сводки — ключ
+    if (request.url.startsWith("/v1/stats/")) return;
     const raw = request.headers["x-device-id"];
     const deviceId = Array.isArray(raw) ? raw[0] : raw;
     if (!deviceId || !DEVICE_ID_RE.test(deviceId)) {
@@ -343,6 +350,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerCloud(app, { store: deps.store, ...(deps.cloudClaimLimiter ? { claimLimiter: deps.cloudClaimLimiter } : {}) });
   registerGhosts(app, deps.store);
+  registerStats(app, {
+    store: deps.store,
+    ...(deps.statsKey ? { key: deps.statsKey } : {}),
+    ...(deps.statsLimiter ? { limiter: deps.statsLimiter } : {}),
+  });
 
   app.get("/health", async () => ({ ok: true, model: deps.model }));
 

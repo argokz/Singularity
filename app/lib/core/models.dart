@@ -1638,6 +1638,11 @@ class WorldState {
   /// id проекта → сколько этапов достроено, проект, этап которого строится
   /// сейчас (пусто — стройка стоит), и вложенные в этот этап дни мощности.
   final Map<String, int> projectStages;
+
+  /// Аналитика (`run_stats.dart`): карточки по видам — решённые вовремя и
+  /// пропущенные (решение по таймауту).
+  final Map<String, int> cardsDecided;
+  final Map<String, int> cardsMissed;
   String projectActive;
   double projectProgress;
 
@@ -1769,6 +1774,8 @@ class WorldState {
     this.productRating = 3,
     this.productSince = 0,
     Map<String, int>? projectStages,
+    Map<String, int>? cardsDecided,
+    Map<String, int>? cardsMissed,
     this.projectActive = '',
     this.projectProgress = 0,
     List<Rescue>? rescues,
@@ -1798,6 +1805,8 @@ class WorldState {
         mandates = mandates ?? {},
         promises = promises ?? {},
         projectStages = projectStages ?? {},
+        cardsDecided = cardsDecided ?? {},
+        cardsMissed = cardsMissed ?? {},
         contacts = contacts ?? [],
         habits = {for (final h in Habit.values) h: habits?[h] ?? 0},
         codex = codex ?? {},
@@ -1963,6 +1972,8 @@ class WorldState {
         if (product.isNotEmpty) 'productRating': productRating,
         if (product.isNotEmpty) 'productSince': productSince,
         if (projectStages.isNotEmpty) 'projectStages': projectStages,
+        if (cardsDecided.isNotEmpty) 'cardsDecided': cardsDecided,
+        if (cardsMissed.isNotEmpty) 'cardsMissed': cardsMissed,
         if (projectActive.isNotEmpty) 'projectActive': projectActive,
         if (projectActive.isNotEmpty) 'projectProgress': projectProgress,
         if (rescues.isNotEmpty) 'rescues': rescues.map((r) => r.toJson()).toList(),
@@ -2098,6 +2109,8 @@ class WorldState {
       productRating: clampD(_d(j['productRating'], 3), 1, 5),
       productSince: _i(j['productSince']),
       // миры до «Мировых проектов» — без стройки
+      cardsDecided: _intMap(j['cardsDecided']),
+      cardsMissed: _intMap(j['cardsMissed']),
       projectStages: {
         for (final e in ((j['projectStages'] as Map?) ?? const {}).entries)
           if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt(),
