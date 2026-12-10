@@ -90,7 +90,7 @@ void main() {
       // шрифте каждая буква — квадрат, и уже при ×1.0 цель влезает только
       // благодаря ужатию (при ×1.3 квадратный шрифт шире любого настоящего)
       if (scale == 1.0) {
-        final goal = t.renderObject<RenderParagraph>(find.text(describeGoal(w)));
+        final goal = t.renderObject<RenderParagraph>(find.textContaining(describeGoal(w)));
         expect(goal.didExceedMaxLines, isFalse);
       }
       // шапка сжимает только свой шрифт: множитель не выше 1.3

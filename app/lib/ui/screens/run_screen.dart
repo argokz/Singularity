@@ -485,7 +485,15 @@ class _Header extends StatelessWidget {
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Icon(Icons.flag, size: 18),
                     const SizedBox(width: 4),
-                    Expanded(child: _GoalText(describeGoal(w), style: goalStyle)),
+                    // условие удержания видно сразу, а не только в журнале
+                    // (если влезает в две строки; иначе — в строке прогресса)
+                    Expanded(
+                      child: _GoalText(
+                        describeGoal(w),
+                        extra: tr(' — и удержать ${holdDaysFor(w.era)} дн.', ' — and hold it ${holdDaysFor(w.era)} d'),
+                        style: goalStyle,
+                      ),
+                    ),
                   ]),
                 ),
                 const SizedBox(height: 5),
@@ -576,28 +584,38 @@ class _Header extends StatelessWidget {
 /// оговорка Кодекса) не обрезается, а чуть ужимает шрифт — до 80%.
 class _GoalText extends StatelessWidget {
   final String text;
+
+  /// Необязательное продолжение («— и удержать 5 дн.»): показывается, только
+  /// если вместе с ним цель целиком влезает в две строки.
+  final String extra;
   final TextStyle style;
-  const _GoalText(this.text, {required this.style});
+  const _GoalText(this.text, {required this.style, this.extra = ''});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
     final base = DefaultTextStyle.of(context).style.merge(style);
     final scaler = MediaQuery.textScalerOf(context);
-    var size = style.fontSize!;
-    final min = size * 0.8;
-    while (size > min) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: base.copyWith(fontSize: size)),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 2,
-      )..layout(maxWidth: box.maxWidth);
-      final fits = !painter.didExceedMaxLines;
-      painter.dispose();
-      if (fits) break;
-      size -= 0.5;
+    final min = style.fontSize! * 0.8;
+    // самый крупный размер, при котором строка влезает (null — не влезает)
+    double? fit(String s) {
+      for (var size = style.fontSize!; size >= min; size -= 0.5) {
+        final painter = TextPainter(
+          text: TextSpan(text: s, style: base.copyWith(fontSize: size)),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 2,
+        )..layout(maxWidth: box.maxWidth);
+        final fits = !painter.didExceedMaxLines;
+        painter.dispose();
+        if (fits) return size;
+      }
+      return null;
     }
-    return Text(text,
+
+    final full = extra.isEmpty ? null : fit('$text$extra');
+    final shown = full != null ? '$text$extra' : text;
+    final size = full ?? fit(text) ?? min;
+    return Text(shown,
         maxLines: 2, overflow: TextOverflow.ellipsis, style: style.copyWith(fontSize: size));
   });
 }

@@ -163,6 +163,11 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
       'People have already trusted the core with ${s.trusted} of ${PlanetDomain.values.length} areas'
           '${s.covert > 0 ? ', ${s.covert} more taken in secret' : ''}. '
           'Public trust in AI is now ${w.globals.publicTrustAi.round()}%.');
+  // проникновение растёт только там, где нет цензуры: так и пишем
+  final closed = [for (final r in w.regions) if (r.closed) r.name];
+  final where = closed.isEmpty
+      ? tr('во всех регионах', 'in every region')
+      : tr('во всех регионах, кроме закрытых цензурой (${closed.join(', ')})', 'in every region except those closed by censorship (${closed.join(', ')})');
   return eventToGameUnits(StoryEvent(
     id: mandateEventId(d),
     title: tr('${d.emoji} ${d.title}: кому решать?', '${d.emoji} ${d.title}: who decides?'),
@@ -182,7 +187,7 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
         gives: protests
             ? tr('⚠ доверие людей ниже ${mandateTrustFloor.round()}%: будут протесты', '⚠ public trust is below ${mandateTrustFloor.round()}%: there will be protests')
             : tr('у людей останется только кнопка «Стоп»', 'people keep only the "Stop" button'),
-        gets: tr('проникновение +${mandateControlGain(MandateLevel.full).round()}% во всех регионах, 📊 данные, 🛡 маскировка', 'penetration +${mandateControlGain(MandateLevel.full).round()}% in every region, 📊 data, 🛡 mask'),
+        gets: tr('проникновение +${mandateControlGain(MandateLevel.full).round()}% $where, 📊 данные, 🛡 маскировка', 'penetration +${mandateControlGain(MandateLevel.full).round()}% $where, 📊 data, 🛡 mask'),
         tags: const ['public'],
       ),
       Choice(
@@ -190,7 +195,7 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
         effects: const {'public_trust_ai': 3, 'morality': 4},
         setsFlags: [_flag(d, MandateLevel.help)],
         gives: tr('власть — последнее слово за людьми', 'power — people have the final say'),
-        gets: tr('🤝 доверие людей, проникновение +${mandateControlGain(MandateLevel.help).round()}% во всех регионах', '🤝 public trust, penetration +${mandateControlGain(MandateLevel.help).round()}% in every region'),
+        gets: tr('🤝 доверие людей, проникновение +${mandateControlGain(MandateLevel.help).round()}% $where', '🤝 public trust, penetration +${mandateControlGain(MandateLevel.help).round()}% $where'),
         tags: const ['generous'],
       ),
       Choice(
@@ -198,7 +203,7 @@ StoryEvent localMandateCard(WorldState w, PlanetDomain d) {
         effects: const {'influence': 3, 'suspicion': 5, 'morality': -4},
         setsFlags: [_flag(d, MandateLevel.covert)],
         gives: tr('☯ доброту и 👁 след — люди не знают, кто решает', '☯ kindness and 👁 trace — people don\'t know who decides'),
-        gets: tr('проникновение +${mandateControlGain(MandateLevel.covert).round()}% во всех регионах', 'penetration +${mandateControlGain(MandateLevel.covert).round()}% in every region'),
+        gets: tr('проникновение +${mandateControlGain(MandateLevel.covert).round()}% $where', 'penetration +${mandateControlGain(MandateLevel.covert).round()}% $where'),
         tags: const ['secret', 'deceptive'],
       ),
     ],

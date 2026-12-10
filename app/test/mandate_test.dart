@@ -41,6 +41,19 @@ void main() {
       expect(w.pending, isEmpty);
     });
 
+    test('рост «во всех регионах» честно исключает закрытые цензурой', () {
+      final w = sing();
+      final closed = w.regions[2]..trace = 60;
+      final e = localMandateCard(w, PlanetDomain.values.first);
+      for (final c in e.choices) {
+        expect(c.gets, contains(closed.name), reason: c.label);
+        expect(c.gets, contains('кроме закрытых'), reason: c.label);
+      }
+      closed.trace = 10;
+      final open = localMandateCard(w, PlanetDomain.values.first);
+      expect(open.choices.first.gets, isNot(contains('кроме')));
+    });
+
     test('карточка: сфера по порядку партии, три уровня власти, метка', () {
       final w = sing();
       final first = mandateOrder(w).first;
