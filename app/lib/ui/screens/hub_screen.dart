@@ -52,7 +52,7 @@ class HubScreen extends StatelessWidget {
             const SizedBox(height: 10),
             MangaPanel(
               padding: EdgeInsets.zero,
-              child: SceneArt(artKey: 'scene_garage', height: 150),
+              child: SceneArt(artKey: 'scene_garage', height: 150, animate: !game.profile.lightAnimations),
             ),
             const SizedBox(height: 14),
             Text(visit.title, style: Manga.title(20, color: Manga.paper)),

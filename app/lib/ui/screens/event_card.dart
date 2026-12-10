@@ -35,6 +35,7 @@ import '../../game/map_changes.dart'
 import '../ai_orb.dart';
 import '../cast_portrait.dart';
 import '../habit_shift_view.dart';
+import '../live_scene.dart';
 import '../manga.dart';
 import '../manga_impact.dart';
 import '../swipe_choice.dart';
@@ -429,7 +430,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
           if (portrait == null)
             ComicReveal(
               animate: !game.profile.lightAnimations,
-              child: SceneArt(artKey: e.artKey, height: 170),
+              child: SceneArt(artKey: e.artKey, height: 170, animate: !game.profile.lightAnimations),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -2065,7 +2066,11 @@ class ResultArtPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scene = SceneArt(artKey: art.sceneKey, height: 130);
+    final scene = SceneArt(
+      artKey: art.sceneKey,
+      height: 130,
+      animate: !GameScope.read(context).profile.lightAnimations,
+    );
     return MangaPanel(
       key: const Key('result-art'),
       padding: EdgeInsets.zero,
@@ -2113,7 +2118,12 @@ class ResultArtPanel extends StatelessWidget {
 class SceneArt extends StatelessWidget {
   final String artKey;
   final double height;
-  const SceneArt({super.key, required this.artKey, this.height = 160});
+
+  /// «Живой кадр» (`ui/live_scene.dart`): наезд камеры и эффект сцены.
+  /// Вызывающий выключает его в «Лёгком режиме анимаций»; системное
+  /// «уменьшить движение» выключает его здесь.
+  final bool animate;
+  const SceneArt({super.key, required this.artKey, this.height = 160, this.animate = false});
 
   static const _icons = {
     'scene_garage': Icons.garage,
@@ -2139,9 +2149,18 @@ class SceneArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final image = _image();
     return SizedBox(
       width: double.infinity,
       height: height,
+      child: animate && !MediaQuery.disableAnimationsOf(context)
+          ? LiveScene(artKey: artKey, child: image)
+          : image,
+    );
+  }
+
+  Widget _image() {
+    return SizedBox.expand(
       child: Image.asset(
         'assets/art/scenes/$artKey.webp',
         fit: BoxFit.cover,

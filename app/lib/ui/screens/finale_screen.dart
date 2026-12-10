@@ -261,7 +261,10 @@ class EndingPanel extends StatelessWidget {
       shadow: _toneShadow[ending.tone] ?? Manga.teal,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Stack(children: [
-          SceneArt(artKey: ending.artKey, height: 150),
+          SceneArt(
+              artKey: ending.artKey,
+              height: 150,
+              animate: !GameScope.of(context).profile.lightAnimations),
           if (secret)
             const Positioned.fill(
                 child: Halftone(color: Color(0x6600E0D0), step: 8, maxDot: 3, from: Alignment.topLeft)),
