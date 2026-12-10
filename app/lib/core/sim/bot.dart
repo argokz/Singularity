@@ -35,6 +35,7 @@ import 'world_tick.dart';
 import 'agent_dreams.dart';
 import 'contact_arc_sim.dart';
 import '../content/seasons.dart';
+import 'last_bus.dart' show deliverLastBusStory;
 
 /// Синтетическое событие для бота и тестов (без Claude).
 /// Один вариант обычно безопасный, другой — жадный и рискованный.
@@ -960,6 +961,7 @@ BotRunResult simulateRun(int seed, WorldState Function(int seed) create,
     if (!skip.contains('core_proposals')) {
       deliverCoreCheck(w);
       deliverCoreResult(w);
+      deliverLastBusStory(w);
       if (coreProposalDue(w) case final kind?) deliverCoreProposal(w, kind);
     }
   }

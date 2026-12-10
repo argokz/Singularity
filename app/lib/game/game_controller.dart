@@ -1,4 +1,5 @@
 import '../core/l10n.dart';
+import '../core/sim/last_bus.dart' show deliverLastBusStory;
 import '../core/sim/ghosts.dart';
 import '../core/sim/automation.dart';
 import 'dart:async';
@@ -1494,6 +1495,8 @@ class GameController extends ChangeNotifier {
   void _deliverCoreProposals(WorldState w) {
     deliverCoreCheck(w);
     deliverCoreResult(w);
+    // «Последний рейс» и ответ наутро — авторские, без сети
+    deliverLastBusStory(w);
     final kind = coreProposalDue(w);
     if (kind == null) return;
     // спор о рейсе — авторский: возражение ядра цитирует договор «Гаража»

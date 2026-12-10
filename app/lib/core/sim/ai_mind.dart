@@ -319,7 +319,9 @@ bool aiOwnChoiceFits(StoryEvent e) =>
     // голосование совета: карты разыгрываются на экране совета
     !e.id.startsWith('council_') &&
     // сфера жизни: три уровня власти уже и есть варианты ядра
-    !e.id.startsWith('mandate_');
+    !e.id.startsWith('mandate_') &&
+    // «Последний рейс»: у ядра там уже есть вариант — «пусть решит ядро»
+    !e.id.startsWith('last_bus');
 
 /// Есть ли у карточки собственный вариант ядра прямо сейчас.
 bool aiOwnChoiceAvailable(WorldState w, StoryEvent e) =>

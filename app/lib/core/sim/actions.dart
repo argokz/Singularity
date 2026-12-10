@@ -2,6 +2,7 @@ import '../l10n.dart';
 import '../activities/route_case.dart';
 import '../content/campaign.dart';
 import '../content/choice_tags.dart';
+import 'last_bus.dart' show recordLastBusDecision;
 import '../content/agent_portraits.dart';
 import '../content/codex.dart';
 import '../content/world_content.dart';
@@ -469,6 +470,8 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordMandateDecision(w, event, choice);
   // личные линии «Связей» и «Старый знакомый»
   recordContactArcDecision(w, event, choice);
+  // «Последний рейс»: маршрут на карте и память ядра
+  recordLastBusDecision(w, event, choice);
   recordDefectorDecision(w, event, choice);
   // память ядра: обещания, крупные решения, решения по таймауту
   rememberDecision(w, event, choice, timedOut: timedOut, ownIdea: own != null);

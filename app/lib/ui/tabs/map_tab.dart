@@ -761,7 +761,8 @@ class _RivalsLegend extends StatelessWidget {
         if (world.routes.isNotEmpty)
           _LegendEntry(
             color: mapEvening,
-            label: tr('Вечерний рейс', 'Evening bus'),
+            // рейсы партии по именам: вечерний, ночная смена, пересадка
+            label: world.routes.map((r) => r.title).toSet().join(' · '),
             dashed: true,
           ),
         if (sosByRegion(world).isNotEmpty)
