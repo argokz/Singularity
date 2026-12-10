@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:voskhod/core/content/contact_arcs.dart';
 import 'package:voskhod/core/content/rival_diplomacy.dart';
 import 'package:voskhod/core/models.dart';
+import 'package:voskhod/core/sim/actions.dart' show kindnessReturn, kindnessReturnShare;
 import 'package:voskhod/core/sim/agent_dreams.dart';
 import 'package:voskhod/core/sim/ai_mind.dart';
 import 'package:voskhod/core/sim/balance.dart';
@@ -12,6 +13,7 @@ import 'package:voskhod/ui/manga.dart';
 import 'rival_deals_test.dart' show corpWorld;
 
 void main() {
+  kindnessTests();
   group('картель → поглощение', () {
     test('поглотить партнёра по картелю — тот же разрыв: 🛡 падает, пауза регуляторов', () {
       final (:w, :r, region: _) = corpWorld(power: 20);
@@ -89,6 +91,20 @@ void main() {
       expect(':'.allMatches(line), hasLength(0));
       final unknown = Agent(id: 'b', name: 'Ника', cls: AgentClass.hacker)..dream = 'nope';
       expect(dreamText(w, unknown), isEmpty);
+    });
+  });
+}
+
+void kindnessTests() {
+  group('добро возвращается', () {
+    test('щедрый выбор возвращает долю отданного через несколько дней', () {
+      final c = Choice(label: 'Раздать', effects: const {'money': -40}, tags: const ['generous']);
+      expect(kindnessReturn(c, const {'money': -40}), {'money': (40 * kindnessReturnShare).roundToDouble()});
+    });
+
+    test('без метки щедрости и без трат — ничего', () {
+      expect(kindnessReturn(Choice(label: 'Купить', effects: const {'money': -40}, tags: const ['public']), const {'money': -40}), isEmpty);
+      expect(kindnessReturn(Choice(label: 'Помочь', effects: const {'morality': 3}, tags: const ['generous']), const {'morality': 3}), isEmpty);
     });
   });
 }

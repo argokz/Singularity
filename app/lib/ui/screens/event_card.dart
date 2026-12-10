@@ -19,6 +19,7 @@ import '../../core/content/ai_lines.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/sim/balance.dart';
+import '../../core/sim/actions.dart' show kindnessReturn, kindnessReturnDays;
 import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../activities/city_pilots_screen.dart';
@@ -1741,11 +1742,14 @@ class _ChoiceForecast extends StatelessWidget {
     final hasEcho =
         choice.delayedEffects.values.any((v) => v != 0) ||
         choice.hiddenConsequence.isNotEmpty;
+    // щедрость окупается частью: игрок видит это до выбора
+    final kindBack = showHints && kindnessReturn(choice, applied).isNotEmpty;
     if (hint.isEmpty &&
         gives.isEmpty &&
         !canBeShutDown &&
         !worsensDebt &&
         !hasEcho &&
+        !kindBack &&
         gets.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -1776,6 +1780,14 @@ class _ChoiceForecast extends StatelessWidget {
             Text(
               hint,
               style: const TextStyle(color: Manga.paper, fontSize: 13),
+            ),
+          if (kindBack)
+            Text(
+              tr(
+                '☯ Добро вернётся: через $kindnessReturnDays дн. придёт часть отданного.',
+                '☯ Kindness pays back: part of what you give returns in $kindnessReturnDays d.',
+              ),
+              style: const TextStyle(color: Manga.teal, fontSize: 13, fontWeight: FontWeight.w700),
             ),
           if (canBeShutDown)
             Text(

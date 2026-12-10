@@ -402,6 +402,24 @@ List<Effects> applyLockedDecisions(WorldState w) {
   return out;
 }
 
+/// Какая доля 💰 и 📊, отданных щедрым выбором, возвращается.
+const kindnessReturnShare = 0.35;
+
+/// Через сколько дней возвращается добро.
+const kindnessReturnDays = 6;
+
+/// Что вернётся за щедрый выбор (метка generous): доля отданных 💰 и 📊.
+/// Доброта стоит денег, но не уводит в ноль: люди помнят, кто им помог.
+/// У варианта с написанной ценой («Отдаёте: …» — кампания, сроки, совет)
+/// цена уже честно названа: тихий возврат её бы исказил.
+Effects kindnessReturn(Choice c, Effects applied) {
+  if (!choiceTags(c).contains('generous') || c.gives.isNotEmpty) return const {};
+  return {
+    for (final k in const ['money', 'data'])
+      if ((applied[k] ?? 0) * -kindnessReturnShare >= 1) k: ((applied[k]! * -kindnessReturnShare)).roundToDouble(),
+  };
+}
+
 /// Применяет решение. Отменить нельзя: сохранение делается до вызова.
 /// Возвращает применённые (уже ограниченные) эффекты.
 Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
@@ -454,6 +472,16 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordDefectorDecision(w, event, choice);
   // память ядра: обещания, крупные решения, решения по таймауту
   rememberDecision(w, event, choice, timedOut: timedOut, ownIdea: own != null);
+  // «Добро возвращается»: часть отданного щедрым выбором приходит назад
+  // (без ГСЧ — ход партии и бот не сдвигаются)
+  final back = kindnessReturn(choice, applied);
+  if (back.isNotEmpty) {
+    w.echoes.add(Echo(
+      dueTick: w.tick + kindnessReturnDays,
+      summary: tr('щедрость «${choice.label}» окупилась: люди привели друзей', 'the generosity of "${choice.label}" paid off: people brought friends'),
+      effects: back,
+    ));
+  }
   if (choice.hiddenConsequence.isNotEmpty || choice.delayedEffects.isNotEmpty) {
     _withRng(w, (rng) {
       w.echoes.add(Echo(
