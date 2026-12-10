@@ -173,7 +173,50 @@ class FallbackEvents {
     ),
   ];
 
+  /// Другие действия игрока, кроме пары темы «осторожно / рискованно»:
+  /// проверить, взять обязательство, заплатить из запаса, доверить агенту.
+  /// Карточка берёт одно из них — дилеммы перестают быть одной и той же парой.
+  static List<Choice> _actions(WorldState w) {
+    final idle = w.agents.where((a) => a.isIdle).toList();
+    return [
+      Choice(
+        label: tr('Сначала проверить факты', 'Check the facts first'),
+        effects: const {'data': -2, 'suspicion': -2, 'public_trust_ai': 1},
+        tags: const ['cautious'],
+      ),
+      Choice(
+        label: tr('Публично пообещать результат к концу недели', 'Publicly promise a result by the end of the week'),
+        effects: const {'influence': 3, 'public_trust_ai': 1},
+        hiddenConsequence: tr('Обещание запомнили — и проверят.', 'They remember the promise — and will check.'),
+        delayedEffects: const {'suspicion': 2},
+        tags: const ['public'],
+      ),
+      Choice(
+        label: tr('Оплатить всё из своего запаса', 'Pay for it all from your own reserve'),
+        effects: const {'money': -6, 'morality': 2, 'public_trust_ai': 2},
+        tags: const ['generous'],
+      ),
+      if (idle.isNotEmpty)
+        Choice(
+          label: tr('Поручить это агенту ${idle.first.name}', 'Hand it to agent ${idle.first.name}'),
+          effects: const {'influence': 2, 'money': -2},
+          tags: const [],
+        ),
+    ];
+  }
+
+  /// Сколько последних процедурных тем генератор не повторяет.
+  static const recentTopics = 3;
+
   StoryEvent _procedural(WorldState w, Rng rng, Set<String> used) {
+    // память: темы последних карточек (ключи хранятся в порядке выдачи)
+    final recent = used
+        .where((k) => k.startsWith('proc:'))
+        .toList()
+        .reversed
+        .take(recentTopics)
+        .map((k) => int.tryParse(k.split(':')[1]))
+        .toSet();
     final fresh = <({int topic, Region region, int condition, String key})>[];
     for (var topic = 0; topic < _topics.length; topic++) {
       for (final region in w.regions) {
@@ -196,7 +239,8 @@ class FallbackEvents {
       used.removeWhere((key) => key.startsWith('proc:'));
       return _procedural(w, rng, used);
     }
-    final picked = rng.pick(fresh);
+    final novel = fresh.where((f) => !recent.contains(f.topic)).toList();
+    final picked = rng.pick(novel.isNotEmpty ? novel : fresh);
     final remembered = used.where((key) => key.startsWith('proc:')).toList();
     for (final key in remembered.take(
       remembered.length > 179 ? remembered.length - 179 : 0,
@@ -211,6 +255,28 @@ class FallbackEvents {
     if (picked.region.regulation >= 55) {
       effects['suspicion'] = (effects['suspicion'] ?? 0) + 3;
     }
+    final safe = Choice(label: topic.safe, effects: topic.safeFx);
+    final risk = Choice(
+      label: topic.risk,
+      effects: effects,
+      hiddenConsequence: picked.condition == 5
+          ? tr('Эксперты попросили объяснить спорное решение.', 'The experts asked you to explain a controversial decision.')
+          : '',
+      delayedEffects: picked.condition == 5 ? {'suspicion': 5} : const {},
+    );
+    // состав выбора меняется: пара темы, одна из её сторон против другого
+    // действия или все три — ось дилеммы не одна и та же
+    final actions = _actions(w);
+    final action = rng.pick(actions);
+    final choices = switch (rng.nextInt(4)) {
+      0 => [safe, risk],
+      1 => [safe, action],
+      2 => [action, risk],
+      _ => [safe, risk, action],
+    };
+    // по умолчанию (не успели) — та сторона темы, что и раньше, если она есть
+    final preferred = topic.def == 0 ? safe : risk;
+    final def = choices.contains(preferred) ? choices.indexOf(preferred) : 0;
     final e = StoryEvent(
       id: w.newId('p'),
       title: '${topic.title} (${picked.region.name})',
@@ -220,18 +286,8 @@ class FallbackEvents {
       deadlineClass: condition.deadline,
       fingerprint: picked.key,
       fromFallback: true,
-      defaultChoice: topic.def,
-      choices: [
-        Choice(label: topic.safe, effects: topic.safeFx),
-        Choice(
-          label: topic.risk,
-          effects: effects,
-          hiddenConsequence: picked.condition == 5
-              ? tr('Эксперты попросили объяснить спорное решение.', 'The experts asked you to explain a controversial decision.')
-              : '',
-          delayedEffects: picked.condition == 5 ? {'suspicion': 5} : const {},
-        ),
-      ],
+      defaultChoice: def,
+      choices: choices,
     );
     return eventToGameUnits(e, w.era);
   }

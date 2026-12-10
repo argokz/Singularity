@@ -45,9 +45,37 @@ void main() {
       final w = generateRun(seed: seed, difficulty: Difficulty.engineer);
       final event = procedural.pick(w, used);
       expect(titles.add(event.fingerprint), isTrue);
-      expect(event.choices.length, 2);
+      expect(event.choices.length, inInclusiveRange(2, 3));
     }
     expect(used, contains('fb_first_client'));
+  });
+
+  test('после авторских карточек генератор не крутит одну и ту же дилемму', () {
+    // замер плейтеста 2026-12-10: 240 карточек — 8 пар ответов, 35 повторов подряд
+    final w = generateRun(seed: 7, difficulty: Difficulty.engineer);
+    final used = <String>{};
+    for (var i = 0; i < fb.length; i++) {
+      fb.pick(w, used);
+    }
+    final pairs = <String>[];
+    for (var i = 0; i < 240; i++) {
+      w.tick++;
+      final e = fb.pick(w, used);
+      expect(e.id.startsWith('p'), isTrue);
+      expect(e.defaultChoice, inInclusiveRange(0, e.choices.length - 1));
+      pairs.add(e.choices.map((c) => c.label).join(' | '));
+    }
+    var sameInARow = 0;
+    for (var i = 1; i < pairs.length; i++) {
+      if (pairs[i] == pairs[i - 1]) sameInARow++;
+    }
+    expect(pairs.toSet().length, greaterThan(40), reason: 'разных наборов ответов');
+    expect(sameInARow, lessThanOrEqualTo(3), reason: 'один и тот же набор подряд');
+    // тема не повторяется в соседних карточках
+    final topics = [for (final k in used.where((k) => k.startsWith('proc:'))) k.split(':')[1]];
+    for (var i = 1; i < topics.length; i++) {
+      expect(topics[i], isNot(topics[i - 1]));
+    }
   });
 
   test('событие встаёт в очередь в момент созревания, даже без игрока', () {
