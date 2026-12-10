@@ -91,6 +91,7 @@ class _CouncilScreenState extends State<CouncilScreen> {
                     world: w,
                     region: r,
                     chosen: _cards.contains(c),
+                    chosenSet: _cards,
                     full: _cards.length >= councilMaxCards,
                     onToggle: _busy
                         ? null
@@ -100,6 +101,15 @@ class _CouncilScreenState extends State<CouncilScreen> {
                             }),
                   ),
                 const SizedBox(height: 10),
+                // итог до голосования: что спишется и что останется
+                if (_cards.isNotEmpty) ...[
+                  Text(
+                    _totalLine(w, councilCost(w, _cards)),
+                    key: const Key('council-total'),
+                    style: Manga.title(15, color: Manga.paper),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 MangaButton(
                   tr('ГОЛОСОВАНИЕ', 'VOTE'),
                   key: const Key('council-vote'),
@@ -141,11 +151,21 @@ class _Seats extends StatelessWidget {
       );
 }
 
+/// «Итого: 💰 −140 (останется 65)».
+String _totalLine(WorldState w, ({double money, double data}) cost) {
+  final parts = [
+    if (cost.money > 0) tr('💰 −${cost.money.round()} (останется ${(w.res.money - cost.money).round()})', '💰 −${cost.money.round()} (${(w.res.money - cost.money).round()} left)'),
+    if (cost.data > 0) tr('📊 −${cost.data.round()} (останется ${(w.res.data - cost.data).round()})', '📊 −${cost.data.round()} (${(w.res.data - cost.data).round()} left)'),
+  ];
+  return parts.isEmpty ? tr('Итого: карты бесплатны', 'Total: the cards are free') : tr('Итого: ${parts.join(' · ')}', 'Total: ${parts.join(' · ')}');
+}
+
 class _CardTile extends StatelessWidget {
   final CouncilCard card;
   final WorldState world;
   final Region region;
   final bool chosen;
+  final Set<CouncilCard> chosenSet;
   final bool full;
   final VoidCallback? onToggle;
 
@@ -154,13 +174,14 @@ class _CardTile extends StatelessWidget {
     required this.world,
     required this.region,
     required this.chosen,
+    required this.chosenSet,
     required this.full,
     required this.onToggle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final blocker = councilCardBlocker(world, region, card);
+    final blocker = councilCardBlocker(world, region, card, chosen: chosenSet);
     final enabled = onToggle != null && (chosen || (blocker == null && !full));
     final votes = councilCardVotes(world, card);
     final cost = [

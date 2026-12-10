@@ -150,13 +150,25 @@ int councilBaseVotes(WorldState w, Region r) {
 int councilCardVotes(WorldState w, CouncilCard c) =>
     c == CouncilCard.hearings && w.morality < 0 ? 0 : c.votes;
 
-/// Почему карту нельзя разыграть, или null.
-String? councilCardBlocker(WorldState w, Region r, CouncilCard c) {
+/// Во что обойдётся набор карт целиком.
+({double money, double data}) councilCost(WorldState w, Iterable<CouncilCard> cards) => (
+      money: cards.fold(0.0, (a, c) => a + c.moneyCost(w)),
+      data: cards.fold(0.0, (a, c) => a + c.dataCost(w)),
+    );
+
+/// Почему карту нельзя разыграть, или null. [chosen] — уже выбранные карты:
+/// цена считается вместе с ними, чтобы две карты не увели в долг.
+String? councilCardBlocker(WorldState w, Region r, CouncilCard c, {Set<CouncilCard> chosen = const {}}) {
   if (c == CouncilCard.leak && !r.rivalControl.values.any((v) => v >= 5)) {
     return tr('В регионе нет соперника, о котором можно что-то слить', 'There\'s no rival in the region to leak dirt on');
   }
-  if (c.moneyCost(w) > w.res.money) return tr('Не хватает 💰', 'Not enough 💰');
-  if (c.dataCost(w) > w.res.data) return tr('Не хватает 📊', 'Not enough 📊');
+  final others = councilCost(w, chosen.where((x) => x != c));
+  if (c.moneyCost(w) > w.res.money - others.money) {
+    return chosen.isEmpty ? tr('Не хватает 💰', 'Not enough 💰') : tr('Не хватает 💰 вместе с выбранными картами', 'Not enough 💰 together with the chosen cards');
+  }
+  if (c.dataCost(w) > w.res.data - others.data) {
+    return chosen.isEmpty ? tr('Не хватает 📊', 'Not enough 📊') : tr('Не хватает 📊 вместе с выбранными картами', 'Not enough 📊 together with the chosen cards');
+  }
   return null;
 }
 
@@ -235,7 +247,7 @@ StoryEvent localCouncilCard(WorldState w, CouncilSession s) {
     return (ok: false, message: tr('На заседании — не больше $councilMaxCards карт.', 'No more than $councilMaxCards cards per session.'), won: null);
   }
   for (final c in cards) {
-    if (councilCardBlocker(w, r, c) case final why?) {
+    if (councilCardBlocker(w, r, c, chosen: cards) case final why?) {
       return (ok: false, message: '${c.title}: $why.', won: null);
     }
   }

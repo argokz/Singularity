@@ -1361,6 +1361,8 @@ class GameController extends ChangeNotifier {
       _advance(w);
       final v = voteCouncil(w, cards);
       won = v.won ?? false;
+      // заседание было последним решением в очереди — часы идут дальше
+      if (v.ok) _resumeAfterEvents(w);
       return v.ok ? ActionResult.ok(v.message) : ActionResult.fail(v.message);
     });
     if (r.ok) audio.play(won ? GameCue.success : GameCue.failure, tactile: true);

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/difficulty.dart';
 import 'package:voskhod/core/models.dart';
@@ -6,6 +9,7 @@ import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/balance.dart';
 import 'package:voskhod/core/sim/council.dart';
 import 'package:voskhod/core/sim/run_generator.dart';
+import 'package:voskhod/game/game_controller.dart';
 
 /// «Корпорация» с заседанием в регионе [home], где у ядра больше всего доли.
 /// Регион настроен так, что без карт за ядро [base] голосов.
@@ -35,6 +39,7 @@ WorldState corp({int seed = 31, int base = 3}) {
 Region home(WorldState w) => councilRegion(w)!;
 
 void main() {
+  councilClockTests();
   group('заседание совета', () {
     test('только в «Корпорации»: первое — через несколько дней после начала эпохи', () {
       final w = generateRun(seed: 5, difficulty: Difficulty.engineer)..tick = 30;
@@ -104,6 +109,25 @@ void main() {
       expect(councilCardBlocker(w, r, CouncilCard.lobby), 'Не хватает 💰');
       expect(voteCouncil(w, {CouncilCard.lobby}).ok, isFalse);
       expect(w.council, isNotNull, reason: 'ошибка не тратит заседание');
+    });
+
+    test('две карты считаются вместе: в долг через совет не уйти', () {
+      final w = corp();
+      final r = home(w);
+      final both = {CouncilCard.lobby, CouncilCard.hearings};
+      final total = councilCost(w, both).money;
+      expect(total, greaterThan(CouncilCard.lobby.moneyCost(w)), reason: 'у обеих карт есть цена');
+      // хватает на лобби, но не на лобби вместе со слушаниями
+      w.res.money = CouncilCard.lobby.moneyCost(w);
+      expect(councilCardBlocker(w, r, CouncilCard.lobby), isNull);
+      expect(councilCardBlocker(w, r, CouncilCard.hearings, chosen: {CouncilCard.lobby}), contains('вместе'));
+      expect(voteCouncil(w, both).ok, isFalse);
+      expect(w.res.money, CouncilCard.lobby.moneyCost(w), reason: 'ничего не списано');
+      expect(w.council, isNotNull);
+      // хватает на обе — голосование проходит и не уводит в минус
+      w.res.money = total;
+      expect(voteCouncil(w, both).ok, isTrue);
+      expect(w.res.money, greaterThanOrEqualTo(0));
     });
 
     test('не больше двух карт', () {
@@ -202,5 +226,30 @@ void main() {
       w.res.data = 10;
       expect(bestCouncilPlay(w), isEmpty);
     });
+  });
+}
+
+/// Контроллер: заседание было последним решением — часы снова идут.
+void councilClockTests() {
+  test('после голосования часы сессии идут дальше, а не «ждут решения»', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final w = corp()..mode = GameMode.session;
+    // директивы Кодекса уже взяты: экран Кодекса не перехватывает паузу
+    w.codex.addAll({'startup': 'ghost', 'corporation': 'evolution'});
+    SharedPreferences.setMockInitialValues({'voskhod_run_v1': jsonEncode(w.toJson())});
+    final game = await GameController.create(enableAudio: false);
+    addTearDown(game.dispose);
+    game.setSpeed(1);
+    // кадр сессии видит ждущее заседание и ставит паузу решения
+    for (var i = 0; i < 20 && game.pauseReason != 'event'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(game.pauseReason, 'event');
+    final r = await game.castCouncilVote(const {});
+    expect(r.ok, isTrue);
+    expect(game.world!.pending, isEmpty);
+    // решений не осталось: пауза уже не «ждёт решения» (мир может встать
+    // на конец цикла — это его собственная пауза)
+    expect(game.pauseReason, isNot('event'));
   });
 }
