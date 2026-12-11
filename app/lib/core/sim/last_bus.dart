@@ -24,6 +24,11 @@ const lastBusReplyId = 'last_bus_reply';
 /// Сцена уже была (тик выдачи).
 const lastBusFlag = 'last_bus_shown';
 
+/// Номер правила ядра ([LastBusRuleId.index]), зафиксированный при выдаче
+/// сцены: кнопка, память и ответ наутро называют один и тот же мотив, даже
+/// если характер ядра сменится до решения или после него.
+const lastBusRuleFlag = 'last_bus_rule';
+
 /// Чем решили: машина ушла ночной смене или осталась у вокзала; решало ядро.
 const lastBusShiftFlag = 'last_bus_shift';
 const lastBusStationFlag = 'last_bus_station';
@@ -46,29 +51,52 @@ int lastBusStationRiders(WorldState w) => 18 + stableHash('${w.seed}|last_bus_st
 /// было, его характер) и куда это правило отправит машину.
 typedef LastBusRule = ({String rule, bool toShift});
 
-LastBusRule lastBusRule(WorldState w) {
+/// Правила ядра. Порядок не менять: номер хранится в сохранениях.
+enum LastBusRuleId { dataFirst, keepPromise, neverAgain, freshData, care, ambition, cunning, moreRiders }
+
+LastBusRule lastBusRuleText(LastBusRuleId id) => switch (id) {
+      LastBusRuleId.dataFirst => (rule: tr('сначала сводим данные: где людей больше, туда и машина', 'data first: the bus goes where more people are'), toShift: false),
+      LastBusRuleId.keepPromise => (rule: tr('рейс, на который рассчитывают люди, не отменяют', 'a bus people count on is never cancelled'), toShift: true),
+      LastBusRuleId.neverAgain => (rule: tr('в прошлый раз люди остались на остановке — больше так не делаем', 'last time people were left at the stop — never again'), toShift: true),
+      LastBusRuleId.freshData => (rule: tr('решают свежие данные, а не старая память', 'fresh data decides, not old memory'), toShift: false),
+      LastBusRuleId.care => (rule: tr('сначала те, у кого нет другого пути домой', 'first those who have no other way home'), toShift: true),
+      LastBusRuleId.ambition => (rule: tr('больше пассажиров — больше пользы', 'more passengers, more good done'), toShift: false),
+      LastBusRuleId.cunning => (rule: tr('меньше шума: вокзал на виду, смена — нет', 'less noise: the station is in plain view, the shift is not'), toShift: false),
+      LastBusRuleId.moreRiders => (rule: tr('где людей больше, туда и машина', 'the bus goes where more people are'), toShift: false),
+    };
+
+/// Какое правило ядро применило бы сейчас.
+LastBusRuleId currentLastBusRule(WorldState w) {
   final p = coreProposalOf(w, CoreProposalKind.nightRoute);
   if (p != null && p.settled) {
-    if (p.check != ProposalCheck.none) {
-      return (rule: tr('сначала сводим данные: где людей больше, туда и машина', 'data first: the bus goes where more people are'), toShift: false);
-    }
-    switch (p.status) {
-      case ProposalStatus.accepted:
-        return (rule: tr('рейс, на который рассчитывают люди, не отменяют', 'a bus people count on is never cancelled'), toShift: true);
-      case ProposalStatus.overruled:
-        return coreWasRight(w, p)
-            ? (rule: tr('в прошлый раз люди остались на остановке — больше так не делаем', 'last time people were left at the stop — never again'), toShift: true)
-            : (rule: tr('решают свежие данные, а не старая память', 'fresh data decides, not old memory'), toShift: false);
-      default:
-        return (rule: tr('решают свежие данные, а не старая память', 'fresh data decides, not old memory'), toShift: false);
-    }
+    if (p.check != ProposalCheck.none) return LastBusRuleId.dataFirst;
+    return switch (p.status) {
+      ProposalStatus.accepted => LastBusRuleId.keepPromise,
+      ProposalStatus.overruled => coreWasRight(w, p) ? LastBusRuleId.neverAgain : LastBusRuleId.freshData,
+      _ => LastBusRuleId.freshData,
+    };
   }
   return switch (dominantHabit(w)) {
-    Habit.care => (rule: tr('сначала те, у кого нет другого пути домой', 'first those who have no other way home'), toShift: true),
-    Habit.ambition => (rule: tr('больше пассажиров — больше пользы', 'more passengers, more good done'), toShift: false),
-    Habit.cunning => (rule: tr('меньше шума: вокзал на виду, смена — нет', 'less noise: the station is in plain view, the shift is not'), toShift: false),
-    null => (rule: tr('где людей больше, туда и машина', 'the bus goes where more people are'), toShift: false),
+    Habit.care => LastBusRuleId.care,
+    Habit.ambition => LastBusRuleId.ambition,
+    Habit.cunning => LastBusRuleId.cunning,
+    null => LastBusRuleId.moreRiders,
   };
+}
+
+/// Правило ядра для этой партии: зафиксированное при выдаче сцены, а до
+/// неё — то, что ядро применило бы сейчас.
+LastBusRule lastBusRule(WorldState w) {
+  final fixed = w.flags[lastBusRuleFlag];
+  final id = fixed != null && fixed >= 0 && fixed < LastBusRuleId.values.length ? LastBusRuleId.values[fixed] : currentLastBusRule(w);
+  return lastBusRuleText(id);
+}
+
+/// Старое сохранение (сцена выдана до записи правила): правило — с кнопки
+/// ядра, где оно стоит в кавычках.
+String? _ruleFromButton(Choice choice) {
+  final m = RegExp(r'[«"](.+?)[»"]').firstMatch(choice.gets);
+  return m?.group(1);
 }
 
 /// Пора ли ломаться автобусу: кампания, «Стартап», несколько дней главы,
@@ -146,6 +174,7 @@ StoryEvent lastBusEvent(WorldState w) {
 void deliverLastBus(WorldState w) {
   if (!lastBusDue(w)) return;
   w.flags[lastBusFlag] = w.tick;
+  w.flags[lastBusRuleFlag] = currentLastBusRule(w).index;
   final e = lastBusEvent(w);
   w.pending.add(PendingDecision(event: e, minutesLeft: w.params.deadlineMinutes.toDouble()));
   rememberStory(w, 'campaign', e);
@@ -171,6 +200,7 @@ void recordLastBusDecision(WorldState w, StoryEvent e, Choice choice) {
   if (e.id != lastBusEventId) return;
   final toShift = choice.setsFlags.contains(lastBusShiftFlag);
   final byCore = choice.setsFlags.contains(lastBusCoreFlag);
+  final rule = w.flags.containsKey(lastBusRuleFlag) ? lastBusRule(w).rule : (_ruleFromButton(choice) ?? lastBusRule(w).rule);
   final home = w.regions.isEmpty ? null : w.regions.first;
   if (home != null) {
     w.routes.add(CityRoute(
@@ -185,7 +215,7 @@ void recordLastBusDecision(WorldState w, StoryEvent e, Choice choice) {
     w,
     MemoryKind.decision,
     byCore
-        ? tr('22:08, поломка на вечерней линии: решение доверили мне. Правило — «${lastBusRule(w).rule}», $what.', '22:08, breakdown on the evening line: the decision was left to me. The rule: "${lastBusRule(w).rule}"; $what.')
+        ? tr('22:08, поломка на вечерней линии: решение доверили мне. Правило — «$rule», $what.', '22:08, breakdown on the evening line: the decision was left to me. The rule: "$rule"; $what.')
         : tr('22:08, поломка на вечерней линии: $what.', '22:08, breakdown on the evening line: $what.'),
     // без метки route: спор о ночном рейсе берёт факты только с ней
     refs: const ['last_bus'],

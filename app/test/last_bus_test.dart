@@ -106,6 +106,47 @@ void main() {
     expect(back.routes.last.title, 'Рейс ночной смены');
   });
 
+  group('правило фиксируется при выдаче сцены', () {
+    // хитрость 29, амбиции 24: после эффектов выбора ведущая привычка меняется
+    WorldState cunning() => startup()
+      ..habits[Habit.cunning] = 29
+      ..habits[Habit.ambition] = 24
+      ..habits[Habit.care] = 0;
+
+    test('кнопка и память называют одно и то же правило', () {
+      final w = cunning();
+      expect(dominantHabit(w), Habit.cunning);
+      deliverLastBusStory(w);
+      final e = w.pending.single.event;
+      expect(e.choices[2].gets, contains('меньше шума'));
+      resolveDecision(w, e.id, 2);
+      expect(dominantHabit(w), isNot(Habit.cunning), reason: 'сценарий бага: характер сменился после выбора');
+      final memory = w.memories.lastWhere((m) => m.refs.contains('last_bus'));
+      expect(memory.text, contains('меньше шума'));
+      expect(lastBusRule(w).rule, contains('меньше шума'));
+    });
+
+    test('правило переживает сохранение и смену характера до решения', () {
+      final w = cunning();
+      deliverLastBusStory(w);
+      final back = WorldState.fromJson(jsonDecode(jsonEncode(w.toJson())) as Map<String, dynamic>);
+      back.habits[Habit.care] = 60;
+      expect(lastBusRule(back).rule, contains('меньше шума'));
+      resolveDecision(back, lastBusEventId, 2);
+      expect(back.flags.containsKey(lastBusStationFlag), isTrue);
+      expect(back.memories.lastWhere((m) => m.refs.contains('last_bus')).text, contains('меньше шума'));
+    });
+
+    test('старое сохранение без записи правила берёт его с кнопки', () {
+      final w = cunning();
+      deliverLastBusStory(w);
+      w.flags.remove(lastBusRuleFlag);
+      w.habits[Habit.care] = 60;
+      resolveDecision(w, lastBusEventId, 2);
+      expect(w.memories.lastWhere((m) => m.refs.contains('last_bus')).text, contains('меньше шума'));
+    });
+  });
+
   test('вокзал: свой ответ наутро и свой маршрут', () {
     final w = startup();
     deliverLastBusStory(w);
