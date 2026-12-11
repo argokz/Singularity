@@ -75,6 +75,7 @@ export type TaskKind =
   | "rival_move"
   | "turing"
   | "contact"
+  | "news_scene"
   | "chronicle"
   | "ending"
   | "news_research"
@@ -88,6 +89,7 @@ export const TASK_KINDS: readonly TaskKind[] = [
   "rival_move",
   "turing",
   "contact",
+  "news_scene",
   "chronicle",
   "ending",
   "news_research",

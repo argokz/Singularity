@@ -222,6 +222,53 @@ describe("другие эндпоинты", () => {
     expect(user).toContain("air_gap");
   });
 
+  const NEWS_SCENE = {
+    era: "startup",
+    ai_name: "ВОСХОД",
+    headline: "Совет городов обязал ИИ-сервисы раскрывать источники данных",
+    angle: "strictLaws",
+    hero: { name: "Ника", role: "journalist" },
+    base_title: "Закон про ИИ стал строже",
+    base_text: "Ника кладёт на стол распечатку: «Теперь каждый ИИ обязан объяснять, откуда берёт данные». Как ответишь?",
+    choices: ["Самим выложить отчёт о данных", "Затихнуть, пока проверки идут", "Искать лазейку в законе"],
+    core_habit: "cunning",
+  };
+
+  it("news_scene: рассказчик переписывает заголовок и реплику, варианты остаются у клиента", async () => {
+    const { app, calls } = makeApp(() =>
+      json({
+        title: "Источники данных — на стол",
+        text: "Ника листает постановление: «Совет городов хочет знать, откуда твои данные. Первыми проверят тех, кто тянет время». Что покажешь?",
+      }),
+    );
+    const res = await post(app, "/v1/news_scene", NEWS_SCENE);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ fallback: false, title: "Источники данных — на стол" });
+    expect(res.json().text).toContain("Совет городов");
+    expect(res.json()).not.toHaveProperty("choices");
+    const user = calls[0]!.params.messages[0]!.content as string;
+    expect(user).toContain("strictLaws");
+    expect(user).toContain("Искать лазейку в законе");
+    expect(user).toContain("cunning");
+  });
+
+  it("news_scene: длинный текст обрезается, неизвестный поворот — 400", async () => {
+    const { app } = makeApp(() => json({ title: "Т".repeat(90), text: "Ника смотрит: «" + "а".repeat(500) + "»" }));
+    const res = await post(app, "/v1/news_scene", NEWS_SCENE);
+    expect(res.json().title.length).toBeLessThanOrEqual(60);
+    expect(res.json().text.length).toBeLessThanOrEqual(360);
+    const bad = await post(app, "/v1/news_scene", { ...NEWS_SCENE, angle: "aliens" });
+    expect(bad.statusCode).toBe(400);
+    const noChoices = await post(app, "/v1/news_scene", { ...NEWS_SCENE, choices: [] });
+    expect(noChoices.statusCode).toBe(400);
+  });
+
+  it("news_scene: запрещённое слово — fallback, клиент оставит авторский текст", async () => {
+    const { app } = makeApp(() => json({ title: "Новость", text: "Ника: «Это похоже на теракт в бухгалтерии»." }));
+    const res = await post(app, "/v1/news_scene", NEWS_SCENE);
+    expect(res.json()).toMatchObject({ fallback: true });
+  });
+
   it("contact: неизвестная роль — 400 с fallback", async () => {
     const { app } = makeApp(() => json({ line: "x", mood: "warm" }));
     const res = await post(app, "/v1/contact", {

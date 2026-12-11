@@ -1,7 +1,9 @@
 /// Мир отвечает на крупную новость сценой (IDEAS 3.9): не только строкой
 /// последствий в журнале, а карточкой с выбором. Сцена авторская и
 /// работает без сети: герой кампании приносит заголовок, а три варианта
-/// показывают, как ядро может распорядиться этим поворотом.
+/// показывают, как ядро может распорядиться этим поворотом. Если сервер
+/// доступен, рассказчик один раз переписывает заголовок и реплику героя под
+/// конкретную новость; варианты и эффекты остаются авторскими.
 library;
 
 import '../content/countries.dart';
@@ -20,6 +22,10 @@ const newsSceneCooldown = 10;
 
 /// Флаг: день последней сцены по новости.
 const _lastSceneFlag = 'news_scene_tick';
+
+/// Флаг: день сцены, текст которой уже просили у рассказчика (одна попытка
+/// на сцену — сбой сети не превращается в серию платных запросов).
+const newsSceneToldFlag = 'news_scene_told';
 
 /// Насколько сильным должен быть сдвиг новости (до множителя сложности),
 /// чтобы мир ответил сценой.
@@ -107,14 +113,82 @@ bool deliverNewsScene(WorldState w, NewsItem n) {
   return true;
 }
 
+/// Ждущая сцена по новости, которую рассказчик ещё не переписывал.
+PendingDecision? newsSceneForNarrator(WorldState w) {
+  final tick = w.flags[_lastSceneFlag];
+  if (tick == null || w.flags[newsSceneToldFlag] == tick) return null;
+  for (final p in w.pending) {
+    if (isNewsScene(p.event.id)) return p;
+  }
+  return null;
+}
+
+/// Отметить, что текст для текущей сцены уже просили.
+void markNewsSceneTold(WorldState w) {
+  final tick = w.flags[_lastSceneFlag];
+  if (tick != null) w.flags[newsSceneToldFlag] = tick;
+}
+
+/// Что рассказчику нужно знать о сцене.
+typedef NewsSceneBrief = ({
+  String headline,
+  NewsAngle angle,
+  CastMember hero,
+  String baseTitle,
+  String baseText,
+  List<String> choices,
+});
+
+const _headlineMark = '📰 «';
+
+/// Данные сцены для рассказчика или null — карточка не похожа на сцену.
+NewsSceneBrief? newsSceneBrief(WorldState w, StoryEvent e) {
+  if (!isNewsScene(e.id) || !e.fingerprint.startsWith(newsScenePrefix)) return null;
+  final angleName = e.fingerprint.substring(newsScenePrefix.length);
+  final angle = NewsAngle.values.where((a) => a.name == angleName).firstOrNull;
+  if (angle == null) return null;
+  final split = e.text.indexOf('\n\n');
+  if (!e.text.startsWith(_headlineMark) || split < 0) return null;
+  final headline = e.text.substring(_headlineMark.length, split).replaceFirst(RegExp(r'»$'), '');
+  return (
+    headline: headline,
+    angle: angle,
+    hero: _hero(w, angle),
+    baseTitle: e.title,
+    baseText: e.text.substring(split + 2),
+    choices: [for (final c in e.choices) c.label],
+  );
+}
+
+/// Текст рассказчика в ждущую сцену: заголовок новости, варианты, эффекты и
+/// оставшееся время не меняются. false — сцену уже решили или текст пустой.
+bool applyNewsSceneText(WorldState w, String eventId, String title, String text) {
+  final t = title.trim();
+  final body = text.trim();
+  if (t.isEmpty || body.isEmpty) return false;
+  final i = w.pending.indexWhere((p) => p.event.id == eventId);
+  if (i < 0) return false;
+  final old = w.pending[i];
+  final split = old.event.text.indexOf('\n\n');
+  if (split < 0) return false;
+  final next = StoryEvent.fromJson({
+    ...old.event.toJson(),
+    'title': t,
+    'text': '${old.event.text.substring(0, split)}\n\n$body',
+  });
+  w.pending[i] = PendingDecision(event: next, minutesLeft: old.minutesLeft, idea: old.idea);
+  return true;
+}
+
+CastMember _hero(WorldState w, NewsAngle angle) => switch (angle._voice) {
+  _Voice.guide => w.cast.guide,
+  _Voice.investor => w.cast.investor,
+  _Voice.journalist => w.cast.journalist,
+};
+
 /// Карточка сцены: герой, заголовок новости и три ответа.
 StoryEvent newsSceneEvent(WorldState w, NewsItem n, NewsAngle angle) {
-  final cast = w.cast;
-  final hero = switch (angle._voice) {
-    _Voice.guide => cast.guide,
-    _Voice.investor => cast.investor,
-    _Voice.journalist => cast.journalist,
-  };
+  final hero = _hero(w, angle);
   final s = _script(angle, hero.name.nom);
   return eventToGameUnits(
     StoryEvent(

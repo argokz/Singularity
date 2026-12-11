@@ -19,6 +19,7 @@ import '../core/sim/core_memory.dart';
 import '../core/sim/ai_mind.dart';
 import '../core/sim/balance.dart';
 import '../core/sim/flagship.dart';
+import '../core/sim/news_scenes.dart' show NewsSceneBrief;
 import '../core/sim/run_generator.dart';
 import '../core/content/lore.dart';
 import '../core/content/protocols.dart';
@@ -705,6 +706,29 @@ class StoryApi {
     });
     final line = j?['line'];
     return line is String && line.isNotEmpty ? line : null;
+  }
+
+  /// Сцена по крупной новости, переписанная рассказчиком: только заголовок
+  /// и реплика героя (варианты и эффекты остаются авторскими).
+  Future<({String title, String text})?> newsScene(WorldState w, NewsSceneBrief brief) async {
+    final habit = dominantHabit(w);
+    final j = await _post('/v1/news_scene', {
+      'era': w.era.name,
+      'difficulty': w.difficulty.name,
+      'ai_name': w.core.name,
+      'headline': brief.headline,
+      'angle': brief.angle.name,
+      'hero': {'name': brief.hero.name.nom, 'role': brief.hero.role},
+      'base_title': brief.baseTitle,
+      'base_text': brief.baseText,
+      'choices': brief.choices,
+      'core_habit': habit?.name ?? 'neutral',
+      'recent_events': recentEvents(w).take(3).toList(),
+    });
+    final title = j?['title'];
+    final text = j?['text'];
+    if (title is! String || text is! String || title.trim().isEmpty || text.trim().isEmpty) return null;
+    return (title: title.trim(), text: text.trim());
   }
 
   Future<TuringRound?> turing(WorldState w, int round, List<String> previous,

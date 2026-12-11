@@ -11,6 +11,7 @@ import {
   TASK_AGENT_BIO,
   TASK_CHRONICLE,
   TASK_CONTACT,
+  TASK_NEWS_SCENE,
   TASK_ENDING,
   TASK_EVENT,
   TASK_HUB,
@@ -52,6 +53,8 @@ import {
   TuringOutput,
   ContactOutput,
   type ContactRequest,
+  NewsSceneOutput,
+  type NewsSceneRequest,
   HubOutput,
   type HubRequest,
   RecapOutput,
@@ -65,6 +68,7 @@ const FORMATS = {
   rival: outputFormat(RivalMoveOutput),
   turing: outputFormat(TuringOutput),
   contact: outputFormat(ContactOutput),
+  newsScene: outputFormat(NewsSceneOutput),
   chronicle: outputFormat(ChronicleOutput),
   ending: outputFormat(EndingOutput),
   recap: outputFormat(RecapOutput),
@@ -961,6 +965,66 @@ export async function generateContact(deps: StoryDeps, req: ContactRequest): Pro
       slip: (d) => lineGenderSlip(d.line),
     },
     genderContext(payload.contact),
+  );
+  return { ...res, data };
+}
+
+// ---------------------------------------------------------------------------
+// POST /v1/news_scene
+// ---------------------------------------------------------------------------
+
+export interface NewsSceneText {
+  title: string;
+  text: string;
+}
+
+export const NEWS_SCENE_TITLE_MAX = 60;
+export const NEWS_SCENE_TEXT_MAX = 360;
+
+export async function generateNewsScene(deps: StoryDeps, req: NewsSceneRequest): Promise<ClaudeResult<NewsSceneText>> {
+  const hero = sanitizeName(req.hero.name, "Герой");
+  const payload = {
+    ai_name: sanitizeName(req.ai_name, DEFAULT_AI_NAME),
+    era: req.era,
+    difficulty: req.difficulty,
+    headline: req.headline,
+    angle: req.angle,
+    hero: { name: hero, role: req.hero.role },
+    base_title: req.base_title,
+    base_text: req.base_text,
+    choices: req.choices,
+    ...(req.core_habit ? { core_habit: req.core_habit } : {}),
+    recent_events: req.recent_events.slice(0, 3),
+  };
+  const slip = (d: NewsSceneText) => lineGenderSlip(d.text);
+  const res = await retryOnGenderSlip(
+    deps,
+    "news_scene",
+    (avoid) =>
+      deps.claude.structured({
+        kind: "news_scene",
+        task: TASK_NEWS_SCENE,
+        user: dataBlock(avoid ? { ...payload, retry_reason: avoid } : payload),
+        format: FORMATS.newsScene,
+        effort: "low",
+        timeoutMs: callTimeout(deps),
+        ...(deps.signal ? { signal: deps.signal } : {}),
+      }),
+    slip,
+  );
+  if (!res.ok) return res;
+  const title = clip(res.data.title, NEWS_SCENE_TITLE_MAX);
+  const text = clip(res.data.text, NEWS_SCENE_TEXT_MAX);
+  if (!title || !text) return fail("invalid_output", "пустая сцена");
+  const data = await polish(
+    deps,
+    "news_scene",
+    { title, text },
+    {
+      get: (d) => ({ title: d.title, text: d.text }),
+      set: (d, t) => ({ title: clip(t.title ?? d.title, NEWS_SCENE_TITLE_MAX), text: clip(t.text ?? d.text, NEWS_SCENE_TEXT_MAX) }),
+      slip,
+    },
   );
   return { ...res, data };
 }

@@ -254,6 +254,40 @@ export const ContactRequest = z.object({
 });
 export type ContactRequest = z.infer<typeof ContactRequest>;
 
+/** Поворот крупной новости (app/lib/core/sim/news_scenes.dart → NewsAngle). */
+export const NewsAngle = z.enum([
+  "strictLaws",
+  "softLaws",
+  "trustDown",
+  "trustUp",
+  "aiHype",
+  "breakthrough",
+  "marketUp",
+  "marketDown",
+]);
+
+/**
+ * Сцена по крупной новости: варианты и их эффекты считает клиент, рассказчик
+ * только переписывает заголовок и реплику героя под конкретную новость.
+ */
+export const NewsSceneRequest = z.object({
+  ...RunBase,
+  headline: ShortText(200),
+  angle: NewsAngle,
+  hero: z.object({
+    name: ShortText(60),
+    role: z.enum(["guide", "investor", "journalist"]),
+  }),
+  /** Авторский текст сцены — образец смысла и длины. */
+  base_title: ShortText(80),
+  base_text: ShortText(500),
+  /** Подписи трёх вариантов: текст должен к ним подводить. */
+  choices: z.array(ShortText(80)).min(2).max(3),
+  core_habit: AiHabit.optional(),
+  recent_events: z.array(ShortText(200)).max(5).default([]),
+});
+export type NewsSceneRequest = z.infer<typeof NewsSceneRequest>;
+
 /**
  * Концовку выбирает клиент (app/lib/core/content/endings.dart): по характеру
  * ядра и стилю игрока. Поля необязательные — старые клиенты их не шлют.
@@ -374,6 +408,11 @@ export const TuringOutput = z.strictObject({
 export const ContactOutput = z.strictObject({
   line: z.string(),
   mood: z.enum(["warm", "neutral", "wary"]),
+});
+
+export const NewsSceneOutput = z.strictObject({
+  title: z.string(),
+  text: z.string(),
 });
 
 export const ChronicleOutput = z.strictObject({

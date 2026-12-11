@@ -24,6 +24,7 @@ import '../core/activities/city_pilots.dart';
 import '../core/activities/night_route.dart';
 import '../core/activities/route_audit.dart';
 import '../core/sim/council.dart';
+import '../core/sim/news_scenes.dart' show applyNewsSceneText, markNewsSceneTold, newsSceneBrief, newsSceneForNarrator;
 import '../core/activities/route_case.dart';
 import '../core/difficulty.dart';
 import '../core/content/campaign.dart';
@@ -550,6 +551,7 @@ class GameController extends ChangeNotifier {
       _deliverStoryCards(w);
       if (refreshStory && w.isAlive) {
         unawaited(_maybeFetchNews(w));
+        unawaited(_narrateNewsScene(w));
         unawaited(_prefetch());
       }
       unawaited(_maybeRecap(w));
@@ -673,6 +675,23 @@ class GameController extends ChangeNotifier {
     news = items;
     // новости не обрушиваются разом: встают в очередь и выходят по одной
     queueNews(w, items);
+  }
+
+  /// Сцена по крупной новости: рассказчик один раз переписывает её под эту
+  /// новость. Сбой или отказ — остаётся авторский текст.
+  Future<void> _narrateNewsScene(WorldState w) async {
+    if (!api.configured || !_foreground) return;
+    final p = newsSceneForNarrator(w);
+    if (p == null) return;
+    final brief = newsSceneBrief(w, p.event);
+    markNewsSceneTold(w);
+    if (brief == null) return;
+    final source = api;
+    final r = await source.newsScene(w, brief);
+    if (r == null || !_current(w) || _closing || api != source) return;
+    if (!applyNewsSceneText(w, p.event.id, r.title, r.text)) return;
+    await saves.saveRun(w);
+    if (_current(w)) notifyListeners();
   }
 
   // ---------------------------------------------------------------------------

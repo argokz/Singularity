@@ -67,7 +67,7 @@ export interface ProofreadConfig {
 
 /** Виды запросов, у которых есть корректура (тексты рассказчика для игрока). */
 export const PROOFREAD_KINDS: readonly TaskKind[] = [
-  "event", "turing", "recap", "ending", "chronicle", "contact", "rival_move", "hub",
+  "event", "turing", "recap", "ending", "chronicle", "contact", "rival_move", "hub", "news_scene",
 ];
 
 /**

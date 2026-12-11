@@ -22,6 +22,7 @@ import {
   RivalMoveRequest,
   TuringRequest,
   ContactRequest,
+  NewsSceneRequest,
   DailyScoreRequest,
   HubRequest,
   RecapRequest,
@@ -35,6 +36,7 @@ import {
   generateRivalMove,
   generateTuring,
   generateContact,
+  generateNewsScene,
   generateHub,
   generateRecap,
   streamPreview,
@@ -281,6 +283,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   route("/v1/rival-move", RivalMoveRequest, (b, ctx) => generateRivalMove({ ...story, ...ctx }, b));
   route("/v1/turing", TuringRequest, (b, ctx) => generateTuring({ ...story, ...ctx }, b), "turing");
   route("/v1/contact", ContactRequest, (b, ctx) => generateContact({ ...story, ...ctx }, b));
+  route("/v1/news_scene", NewsSceneRequest, (b, ctx) => generateNewsScene({ ...story, ...ctx }, b));
   route("/v1/chronicle", ChronicleRequest, (b, ctx) => generateChronicle({ ...story, ...ctx }, b), "chronicle");
   route("/v1/ending", EndingRequest, (b, ctx) => generateEnding({ ...story, ...ctx }, b), "ending");
   route("/v1/recap", RecapRequest, (b, ctx) => generateRecap({ ...story, ...ctx }, b), "recap");
