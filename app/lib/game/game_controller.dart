@@ -1964,6 +1964,20 @@ class GameController extends ChangeNotifier {
     return (code: r.code, expiresIn: r.expiresIn, error: null);
   }
 
+  /// Постоянный код восстановления — на случай, когда этого телефона уже не
+  /// будет. Сначала свежее сохранение (оно же заводит облачную запись).
+  Future<({String? code, String? error})> cloudRecoveryCode() async {
+    final up = await cloudUpload();
+    if (up != null) return (code: null, error: up);
+    final r = await api.cloudRecovery(profile.cloudToken);
+    if (_disposed) return (code: null, error: null);
+    if (r.status != 200 || r.code.isEmpty) return (code: null, error: _cloudError(r.status));
+    profile.cloudRecoveryAt = DateTime.now().toUtc().toIso8601String();
+    await saves.saveProfile(profile);
+    notifyListeners();
+    return (code: r.code, error: null);
+  }
+
   /// Перенести игру с другого устройства по коду: профиль и партии этого
   /// устройства заменяются. Адрес сервера и id устройства остаются свои.
   Future<String?> cloudClaim(String code) async {

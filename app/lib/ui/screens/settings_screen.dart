@@ -222,6 +222,7 @@ class _CloudPanelState extends State<_CloudPanel> {
   final _code = TextEditingController();
   String? _message;
   String? _transfer;
+  String? _recovery;
 
   @override
   void dispose() {
@@ -249,6 +250,41 @@ class _CloudPanelState extends State<_CloudPanel> {
       _transfer = r.code;
       _message = r.error ??
           tr('Введите этот код на другом телефоне в течение ${(r.expiresIn / 60).round()} минут. Код сработает один раз.', 'Enter this code on the other phone within ${(r.expiresIn / 60).round()} minutes. The code works once.');
+    });
+  }
+
+  Future<void> _getRecovery() async {
+    final game = GameScope.read(context);
+    if (game.profile.cloudRecoveryAt.isNotEmpty) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Выдать новый код?', 'Issue a new code?')),
+          content: Text(tr(
+            'Код восстановления, выданный ${_when(game.profile.cloudRecoveryAt)}, перестанет работать.',
+            'The recovery code issued ${_when(game.profile.cloudRecoveryAt)} will stop working.',
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена', 'Cancel'))),
+            TextButton(
+              key: const Key('cloud-recovery-confirm'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Выдать', 'Issue')),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
+    final r = await game.cloudRecoveryCode();
+    if (!mounted) return;
+    setState(() {
+      _recovery = r.code;
+      _message = r.error ??
+          tr(
+            'Запишите код и храните его отдельно от телефона. С ним игра вернётся, даже если телефон потеряется. Код не истекает. Никому его не показывайте: по нему можно забрать вашу игру.',
+            'Write the code down and keep it away from your phone. With it your game comes back even if the phone is lost. The code does not expire. Show it to no one: it lets anyone take your game.',
+          );
     });
   }
 
@@ -296,7 +332,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           Text(
             game.cloudEnabled && saved.isNotEmpty
                 ? tr('Последняя копия: ${_when(saved)}. Игра сама обновляет её после партии и при выходе.', 'Last copy: ${_when(saved)}. The game updates it after each run and when you leave.')
-                : tr('Копия наследия и партий на сервере рассказчика. Без пароля и почты: на другой телефон игра переносится одноразовым кодом.', 'A copy of your legacy and runs on the narrator server. No password or email: move the game to another phone with a one-time code.'),
+                : tr('Копия наследия и партий на сервере рассказчика. Без пароля и почты: на другой телефон игра переносится одноразовым кодом, а код восстановления вернёт её, даже если телефон потеряется.', 'A copy of your legacy and runs on the narrator server. No password or email: move the game to another phone with a one-time code, and a recovery code brings it back even if the phone is lost.'),
             key: const Key('cloud-status'),
             style: const TextStyle(fontSize: 13),
           ),
@@ -320,12 +356,35 @@ class _CloudPanelState extends State<_CloudPanel> {
             const SizedBox(height: 8),
             SelectableText(code, key: const Key('cloud-code-value'), style: Manga.title(30)),
           ],
+          const SizedBox(height: 8),
+          MangaButton(
+            tr('КОД ВОССТАНОВЛЕНИЯ', 'RECOVERY CODE'),
+            key: const Key('cloud-recovery'),
+            color: Manga.paper,
+            expand: true,
+            onPressed: busy ? null : _getRecovery,
+          ),
+          if (_recovery case final code?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SelectableText(code, key: const Key('cloud-recovery-value'), style: Manga.title(22)),
+            )
+          else if (game.profile.cloudRecoveryAt.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                tr('Код восстановления выдан ${_when(game.profile.cloudRecoveryAt)}. Потеряли — выдайте новый: старый перестанет работать.',
+                    'Recovery code issued ${_when(game.profile.cloudRecoveryAt)}. Lost it? Issue a new one: the old one stops working.'),
+                key: const Key('cloud-recovery-status'),
+                style: const TextStyle(fontSize: 12, color: Manga.muted),
+              ),
+            ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('cloud-code-input'),
             controller: _code,
             textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(hintText: tr('Код с другого телефона: ABCD-2345', 'Code from the other phone: ABCD-2345')),
+            decoration: InputDecoration(hintText: tr('Код переноса или восстановления', 'Transfer or recovery code')),
           ),
           const SizedBox(height: 8),
           MangaButton(

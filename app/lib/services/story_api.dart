@@ -257,7 +257,13 @@ class StoryApi {
     );
   }
 
-  /// Получить сохранение по коду переноса (и собственный токен).
+  /// Постоянный код восстановления (новый отменяет прежний).
+  Future<({int status, String code})> cloudRecovery(String token) async {
+    final r = await _postStatus('/v1/cloud/recovery', {'token': token});
+    return (status: r.status, code: r.json?['code'] as String? ?? '');
+  }
+
+  /// Получить сохранение по коду переноса или восстановления (и собственный токен).
   Future<({int status, String token, Map<String, dynamic>? save, String savedAt})> cloudClaim(String code) async {
     final r = await _postStatus('/v1/cloud/claim', {'code': code});
     final save = r.json?['save'];

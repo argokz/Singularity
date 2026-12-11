@@ -16,6 +16,7 @@ class FakeCloud {
   final saves = <String, Map<String, dynamic>>{}; // учётная запись → сохранение
   final tokens = <String, String>{}; // токен → учётная запись
   final codes = <String, String>{}; // код → учётная запись
+  final recovery = <String, String>{}; // учётная запись → код восстановления
   var _n = 0;
   var down = false;
 
@@ -53,8 +54,18 @@ class _CloudApi extends StoryApi {
   }
 
   @override
+  Future<({int status, String code})> cloudRecovery(String token) async {
+    final acc = cloud.tokens[token];
+    if (acc == null) return (status: 401, code: '');
+    final code = 'REC${cloud.recovery.length}-ABCD-EFGH-JKMN';
+    cloud.recovery[acc] = code;
+    return (status: 200, code: code);
+  }
+
+  @override
   Future<({int status, String token, Map<String, dynamic>? save, String savedAt})> cloudClaim(String code) async {
-    final acc = cloud.codes.remove(code.toUpperCase());
+    final byRecovery = [for (final e in cloud.recovery.entries) if (e.value == code.toUpperCase()) e.key];
+    final acc = byRecovery.isNotEmpty ? byRecovery.first : cloud.codes.remove(code.toUpperCase());
     if (acc == null) return (status: 404, token: '', save: null, savedAt: '');
     final t = cloud._token();
     cloud.tokens[t] = acc;
@@ -149,6 +160,36 @@ void main() {
       // код одноразовый
       expect(await b.cloudClaim('ABCD-2345'), contains('Код не найден'));
     });
+
+    test('код восстановления: игра возвращается без старого телефона, новый код отменяет старый', () async {
+      SharedPreferences.setMockInitialValues({});
+      final cloud = FakeCloud();
+      final a = await phone(cloud);
+      await a.startRun(Difficulty.intern, 'ПОТЕРЯ');
+      a.profile.loreFound.add('letter');
+      final seed = a.world!.seed;
+      expect(a.cloudEnabled, isFalse);
+      final first = await a.cloudRecoveryCode();
+      expect(first.error, isNull);
+      expect(a.cloudEnabled, isTrue, reason: 'код заводит облачную запись');
+      expect(a.profile.cloudRecoveryAt, isNotEmpty);
+      // сам код в профиле не хранится
+      expect(jsonEncode(a.profile.toJson()), isNot(contains(first.code!)));
+
+      // телефон потерян: новый телефон восстанавливает игру
+      SharedPreferences.setMockInitialValues({});
+      final b = await phone(cloud, device: 'phone-b-0002');
+      expect(await b.cloudClaim(first.code!.toLowerCase()), isNull);
+      expect(b.world!.seed, seed);
+      expect(b.profile.loreFound, contains('letter'));
+
+      final second = await b.cloudRecoveryCode();
+      expect(second.code, isNot(first.code));
+      SharedPreferences.setMockInitialValues({});
+      final c = await phone(cloud, device: 'phone-c-0003');
+      expect(await c.cloudClaim(first.code!), contains('Код не найден'));
+      expect(await c.cloudClaim(second.code!), isNull);
+    });
   });
 
   testWidgets('настройки: сохранить, получить код, перенести с подтверждением', (t) async {
@@ -180,6 +221,16 @@ void main() {
     await tap(const Key('cloud-code'));
     await waitFor(t, find.byKey(const Key('cloud-code-value')));
     expect(find.text('ABCD-2345'), findsOneWidget);
+
+    await tap(const Key('cloud-recovery'));
+    await waitFor(t, find.byKey(const Key('cloud-recovery-value')));
+    expect(find.text('REC0-ABCD-EFGH-JKMN'), findsOneWidget);
+    expect(find.textContaining('Запишите код'), findsOneWidget);
+    // второй код — только после предупреждения
+    await tap(const Key('cloud-recovery'));
+    await waitFor(t, find.text('Выдать новый код?'));
+    await t.tap(find.byKey(const Key('cloud-recovery-confirm')));
+    await waitFor(t, find.text('REC1-ABCD-EFGH-JKMN'));
 
     await t.enterText(find.byKey(const Key('cloud-code-input')), 'abcd-2345');
     await tap(const Key('cloud-claim'));

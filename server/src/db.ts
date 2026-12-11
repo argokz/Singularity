@@ -97,6 +97,11 @@ export class NewsStore {
         account TEXT NOT NULL REFERENCES cloud_accounts(id) ON DELETE CASCADE,
         expires_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS cloud_recovery (
+        account TEXT PRIMARY KEY REFERENCES cloud_accounts(id) ON DELETE CASCADE,
+        code_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS ghosts (
         account TEXT PRIMARY KEY,
         code TEXT NOT NULL UNIQUE,
@@ -170,6 +175,19 @@ export class NewsStore {
     if (!row) return null;
     this.db.prepare("DELETE FROM cloud_codes WHERE code = ?").run(code);
     return row.expires_at >= now.toISOString() ? row.account : null;
+  }
+
+  /** Постоянный код восстановления: у записи он один, новый заменяет старый. */
+  cloudSetRecovery(account: string, codeHash: string, now = new Date()): void {
+    this.db
+      .prepare("INSERT INTO cloud_recovery (account, code_hash, created_at) VALUES (?, ?, ?) ON CONFLICT(account) DO UPDATE SET code_hash = excluded.code_hash, created_at = excluded.created_at")
+      .run(account, codeHash, now.toISOString());
+  }
+
+  /** Учётная запись по хешу кода восстановления (код не гасится). */
+  cloudRecoveryAccount(codeHash: string): string | null {
+    const row = this.db.prepare("SELECT account FROM cloud_recovery WHERE code_hash = ?").get(codeHash) as { account: string } | undefined;
+    return row?.account ?? null;
   }
 
   // --- Призраки ----------------------------------------------------------------

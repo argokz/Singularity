@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { CLOUD_MAX_BYTES, hashToken, newTransferCode, normalizeCode } from "../src/cloud.js";
+import { CLOUD_MAX_BYTES, hashToken, newRecoveryCode, newTransferCode, normalizeCode } from "../src/cloud.js";
 import { NewsStore } from "../src/db.js";
 import { RateLimiter } from "../src/rateLimit.js";
 import { DEVICE, fakeClaude, json } from "./helpers.js";
@@ -118,6 +118,41 @@ describe("облачное сохранение", () => {
 
   it("код без похожих символов; ввод нормализуется", () => {
     for (let i = 0; i < 50; i++) expect(newTransferCode()).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+    for (let i = 0; i < 50; i++) expect(newRecoveryCode()).toMatch(/^([A-HJKMNP-Z2-9]{4}-){3}[A-HJKMNP-Z2-9]{4}$/);
     expect(normalizeCode(" ab cd-ef gh ")).toBe("ABCD-EFGH");
+    expect(normalizeCode("abcd efgh-jkmn pqrs")).toBe("ABCD-EFGH-JKMN-PQRS");
+  });
+
+  it("код восстановления: работает без старого телефона, многоразовый, новый отменяет старый", async () => {
+    const { app, store } = makeApp();
+    const { token } = (await post(app, "/v1/cloud/save", { save: SAVE })).json() as { token: string };
+    const first = (await post(app, "/v1/cloud/recovery", { token })).json() as { code: string };
+    expect(first.code).toMatch(/^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$/);
+    // сервер не хранит сам код
+    expect(store.cloudRecoveryAccount(first.code)).toBeNull();
+    expect(store.cloudRecoveryAccount(hashToken(first.code))).not.toBeNull();
+
+    const claim = await post(app, "/v1/cloud/claim", { code: first.code.replaceAll("-", "").toLowerCase() }, OTHER);
+    expect(claim.statusCode).toBe(200);
+    const got = claim.json() as { token: string; save: unknown };
+    expect(got.save).toEqual(SAVE);
+    expect(got.token).not.toBe(token);
+    // код не одноразовый: телефон можно потерять ещё раз
+    expect((await post(app, "/v1/cloud/claim", { code: first.code }, OTHER)).statusCode).toBe(200);
+
+    const second = (await post(app, "/v1/cloud/recovery", { token: got.token })).json() as { code: string };
+    expect(second.code).not.toBe(first.code);
+    expect((await post(app, "/v1/cloud/claim", { code: first.code }, OTHER)).statusCode).toBe(404);
+    expect((await post(app, "/v1/cloud/claim", { code: second.code }, OTHER)).statusCode).toBe(200);
+  });
+
+  it("код восстановления — только по действующему токену; перебор упирается в лимит", async () => {
+    const { app } = makeApp(new RateLimiter({ perMinute: 2, perDay: 30 }));
+    expect((await post(app, "/v1/cloud/recovery", { token: "x".repeat(43) })).statusCode).toBe(401);
+    expect((await post(app, "/v1/cloud/recovery", {})).statusCode).toBe(400);
+    const guess = "ZZZZ-ZZZZ-ZZZZ-ZZZZ";
+    expect((await post(app, "/v1/cloud/claim", { code: guess })).statusCode).toBe(404);
+    expect((await post(app, "/v1/cloud/claim", { code: guess })).statusCode).toBe(404);
+    expect((await post(app, "/v1/cloud/claim", { code: guess })).statusCode).toBe(429);
   });
 });

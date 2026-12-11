@@ -165,6 +165,9 @@ class Profile {
   String cloudToken;
   String cloudSavedAt;
 
+  /// Когда выдан действующий код восстановления (сам код не хранится).
+  String cloudRecoveryAt;
+
   /// Язык интерфейса и рассказчика: ru или en.
   String lang;
 
@@ -225,6 +228,7 @@ class Profile {
     this.lastAuditCause = '',
     this.cloudToken = '',
     this.cloudSavedAt = '',
+    this.cloudRecoveryAt = '',
     this.lang = 'ru',
     this.ghostCode = '',
     this.invitedGhost,
@@ -282,6 +286,7 @@ class Profile {
         if (lastAuditCause.isNotEmpty) 'lastAuditCause': lastAuditCause,
         if (cloudToken.isNotEmpty) 'cloudToken': cloudToken,
         if (cloudSavedAt.isNotEmpty) 'cloudSavedAt': cloudSavedAt,
+        if (cloudRecoveryAt.isNotEmpty) 'cloudRecoveryAt': cloudRecoveryAt,
         if (lang != 'ru') 'lang': lang,
         if (ghostCode.isNotEmpty) 'ghostCode': ghostCode,
         if (invitedGhost != null) 'invitedGhost': invitedGhost,
@@ -323,6 +328,7 @@ class Profile {
         lastAuditCause: j['lastAuditCause'] as String? ?? '',
         cloudToken: j['cloudToken'] as String? ?? '',
         cloudSavedAt: j['cloudSavedAt'] as String? ?? '',
+        cloudRecoveryAt: j['cloudRecoveryAt'] as String? ?? '',
         lang: j['lang'] == 'en' ? 'en' : 'ru',
         ghostCode: j['ghostCode'] as String? ?? '',
         invitedGhost: (j['invitedGhost'] as Map?)?.cast<String, dynamic>(),
