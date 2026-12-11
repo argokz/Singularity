@@ -1,5 +1,8 @@
 import '../../core/l10n.dart';
 import '../../core/sim/mandate.dart';
+import '../../core/sim/route_signature.dart';
+import '../../core/sim/load_shift.dart';
+import '../../core/sim/witness_hearing.dart';
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +18,7 @@ import '../../main.dart';
 import '../manga.dart';
 import '../spread_layer.dart';
 import '../rival_sheet.dart';
+import '../route_signature_dossier.dart';
 import 'agents_tab.dart';
 
 class MapTab extends StatefulWidget {
@@ -134,6 +138,15 @@ class _MapTabState extends State<MapTab> {
                         );
                       }
                     }
+                    final signature = home == null || !routeSignatureOpen(world)
+                        ? null
+                        : placeMarker(
+                            onScreen(home),
+                            const Size.square(mapHit),
+                            bounds,
+                            [...discs, ?badge, ...sosAt.values],
+                            gap: mapPinDisc / 2,
+                          );
                     final smooth =
                         !controller.profile.lightAnimations &&
                         !MediaQuery.disableAnimationsOf(context);
@@ -191,6 +204,11 @@ class _MapTabState extends State<MapTab> {
                               days: sos[id]!,
                               onTap: () => _openRegion(context, id),
                             ),
+                          ),
+                        if (signature != null)
+                          Positioned.fromRect(
+                            rect: signature,
+                            child: _RouteSignatureMapMarker(world: world),
                           ),
                         // итог дела о вечернем рейсе на родном городе
                         if (homeState != null && badge != null)
@@ -741,6 +759,32 @@ Future<void> showHomeStatePanel(BuildContext context) {
   );
 }
 
+class _RouteSignatureMapMarker extends StatelessWidget {
+  final WorldState world;
+  const _RouteSignatureMapMarker({required this.world});
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = routeSignatureBadge(world);
+    return IconButton(
+      key: const ValueKey('route-signature-map'),
+      onPressed: () => showRouteSignatureDossier(context),
+      tooltip: switch (world.witnessCase) {
+        final hearing? => '${witnessCaseTitle()} · ${witnessCaseStatus(hearing)}',
+        null when loadShiftOffered(world) => '${loadShiftTitle()} · ${loadShiftMapStatus(world)}',
+        _ => '${routeSignatureTitle()} · ${routeSignatureStatus(world)}',
+      },
+      padding: EdgeInsets.zero,
+      icon: Icon(badge.icon, size: 18),
+      style: IconButton.styleFrom(
+        backgroundColor: badge.color,
+        foregroundColor: Manga.ink,
+        side: const BorderSide(color: Manga.ink, width: 2),
+      ),
+    );
+  }
+}
+
 class _RivalsLegend extends StatelessWidget {
   final WorldState world;
 
@@ -926,6 +970,12 @@ Future<void> _openRegion(BuildContext context, String regionId) async {
                 Text(tr('Штаб: ${world.startCity}', 'HQ: ${world.startCity}')),
               for (final route in world.routes)
                 if (route.regionId == region.id) Text('🚌 ${route.title}'),
+              if (region.id == world.regions.firstOrNull?.id && routeSignatureOpen(world))
+                TextButton.icon(
+                  onPressed: () => showRouteSignatureDossier(sheet),
+                  icon: Icon(routeSignatureBadge(world).icon),
+                  label: Text(routeSignatureStatus(world)),
+                ),
               // повторное касание родного города: почему он так выглядит
               if (region.id == world.regions.first.id)
                 if (homeMapState(world) case final state?)

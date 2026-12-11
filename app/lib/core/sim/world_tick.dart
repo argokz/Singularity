@@ -15,6 +15,7 @@ import '../rng.dart';
 import 'actions.dart' show releaseDueNews;
 import 'council.dart' show deliverCouncil;
 import 'mandate.dart' show deliverMandate;
+import 'route_signature.dart' show progressRouteSignature;
 import 'automation.dart' show runAutomation;
 import 'balance.dart';
 import 'compute.dart';
@@ -92,6 +93,7 @@ void advanceTick(WorldState w) {
   deliverCouncil(w);
   // «Сингулярность»: люди предлагают ядру сферы жизни
   deliverMandate(w);
+  progressRouteSignature(w);
 
   w.res.normalize();
   _countDebtDay(w);

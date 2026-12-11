@@ -120,7 +120,7 @@ class _RunScreenState extends State<RunScreen> {
   /// Тактическая пауза: «Синтез-ядро» и «Связи». Открывается сама на конце
   /// цикла или по кнопке в любой момент.
   Future<void> _openCycle() async {
-    if (_cycleOpen || !mounted) return;
+    if (_cycleOpen || !mounted || ModalRoute.isCurrentOf(context) != true) return;
     final game = GameScope.read(context);
     _cycleOpen = true;
     if (!game.paused) game.setSpeed(0);

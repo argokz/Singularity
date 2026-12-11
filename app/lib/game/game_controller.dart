@@ -22,6 +22,10 @@ import '../core/activities/activities.dart';
 import '../core/activities/arcade.dart';
 import '../core/activities/city_pilots.dart';
 import '../core/activities/night_route.dart';
+import '../core/activities/load_shift.dart' show LoadShiftOrder;
+import '../core/sim/load_shift.dart';
+import '../core/activities/witness_case.dart';
+import '../core/sim/witness_hearing.dart';
 import '../core/activities/route_audit.dart';
 import '../core/sim/council.dart';
 import '../core/sim/news_scenes.dart' show applyNewsSceneText, markNewsSceneTold, newsSceneBrief, newsSceneForNarrator;
@@ -1260,6 +1264,44 @@ class GameController extends ChangeNotifier {
     return result;
   }
 
+  Future<ActionResult> commitLoadShiftTurn(int turn, LoadShiftOrder order) async {
+    final result = await _act((w) {
+      _advance(w);
+      if (submitLoadShiftOrder(w, turn, order) case final error?) {
+        return ActionResult.fail(error);
+      }
+      if (loadShiftFinished(w)) _resumeAfterEvents(w);
+      return const ActionResult.ok();
+    });
+    if (result.ok) audio.play(GameCue.decision, tactile: true);
+    return result;
+  }
+
+  Future<ActionResult> interviewWitness(WitnessRole role, WitnessQuestion question) async {
+    final result = await _act((w) {
+      _advance(w);
+      if (questionWitness(w, role, question) case final error?) {
+        return ActionResult.fail(error);
+      }
+      return const ActionResult.ok();
+    });
+    if (result.ok) audio.play(GameCue.decision, tactile: true);
+    return result;
+  }
+
+  Future<ActionResult> fileWitnessArgument(WitnessArgument argument) async {
+    final result = await _act((w) {
+      _advance(w);
+      if (decideWitnessHearing(w, argument) case final error?) {
+        return ActionResult.fail(error);
+      }
+      _resumeAfterEvents(w);
+      return const ActionResult.ok();
+    });
+    if (result.ok) audio.play(GameCue.success, tactile: true);
+    return result;
+  }
+
   Future<ActionResult> submitNightRoute(int inbound, int outbound) =>
       _submitCampaignActivity(
         nightRouteEventId,
@@ -1496,6 +1538,8 @@ class GameController extends ChangeNotifier {
   /// Пора звать водителя на слушания: текст — от рассказчика, если он
   /// подключён, иначе сразу авторская карточка.
   void _deliverCaseCards(WorldState w) {
+    deliverLoadShift(w);
+    deliverWitnessCase(w);
     // срок под угрозой: не молчаливый таймер, а карточка решения
     deliverDeadlineCard(w);
     _deliverCoreProposals(w);

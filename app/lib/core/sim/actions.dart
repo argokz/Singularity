@@ -2,7 +2,10 @@ import '../l10n.dart';
 import '../activities/route_case.dart';
 import '../content/campaign.dart';
 import '../content/choice_tags.dart';
-import 'last_bus.dart' show recordLastBusDecision;
+import 'last_bus.dart' show lastBusReplyId, recordLastBusDecision;
+import 'load_shift.dart' show loadShiftEventId;
+import 'witness_hearing.dart' show witnessEventId;
+import 'route_signature.dart' show progressRouteSignature;
 import '../content/agent_portraits.dart';
 import '../content/codex.dart';
 import '../content/world_content.dart';
@@ -434,7 +437,7 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   final idea = aiOwnChoiceFits(event) ? aiOwnChoice(w, event) : null;
   final ideaShown = idea != null && aiOwnChoiceAvailable(w, event);
   w.pending.removeAt(idx);
-  if (event.choices.isEmpty) return const {};
+  if (event.choices.isEmpty || event.id == loadShiftEventId || event.id == witnessEventId) return const {};
   // аналитика без личных данных: вид карточки, вовремя или нет
   countDecision(w, event.id, timedOut: timedOut);
   // своя идея ядра: её доступность проверил контроллер при выборе, а здесь
@@ -475,6 +478,7 @@ Effects resolveDecision(WorldState w, String eventId, int choiceIndex,
   recordContactArcDecision(w, event, choice);
   // «Последний рейс»: маршрут на карте и память ядра
   recordLastBusDecision(w, event, choice);
+  if (event.id == lastBusReplyId) progressRouteSignature(w);
   recordDefectorDecision(w, event, choice);
   // память ядра: обещания, крупные решения, решения по таймауту
   rememberDecision(w, event, choice, timedOut: timedOut, ownIdea: own != null);

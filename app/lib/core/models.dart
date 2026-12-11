@@ -1,4 +1,6 @@
 import 'l10n.dart';
+import 'activities/load_shift.dart' show LoadShiftOrder, loadShiftTurns;
+import 'activities/witness_case.dart' show WitnessCase;
 import 'content/agent_portraits.dart';
 import 'difficulty.dart';
 
@@ -1659,6 +1661,11 @@ class WorldState {
   /// Маршруты, которые ядро открыло в городах (рисуются на карте).
   final List<CityRoute> routes;
 
+  /// Раскладки по ходам «Смены под нагрузкой».
+  final List<LoadShiftOrder> loadShiftOrders;
+
+  WitnessCase? witnessCase;
+
   /// Проверяемая память ядра: факты партии по порядку (см.
   /// `sim/core_memory.dart`), и предложения ядра, выросшие из неё.
   final List<CoreMemory> memories;
@@ -1782,6 +1789,8 @@ class WorldState {
     Map<String, String>? promises,
     this.routeCase,
     List<CityRoute>? routes,
+    List<LoadShiftOrder>? loadShiftOrders,
+    this.witnessCase,
     List<CoreMemory>? memories,
     List<CoreProposal>? proposals,
     List<NewsForecast>? forecasts,
@@ -1799,6 +1808,7 @@ class WorldState {
     this.ghostPostcardSent = false,
   })  : rescues = rescues ?? [],
         routes = routes ?? [],
+        loadShiftOrders = loadShiftOrders ?? [],
         memories = memories ?? [],
         proposals = proposals ?? [],
         forecasts = forecasts ?? [],
@@ -1980,6 +1990,9 @@ class WorldState {
         if (promises.isNotEmpty) 'promises': promises,
         if (routeCase != null) 'routeCase': routeCase!.toJson(),
         if (routes.isNotEmpty) 'routes': routes.map((r) => r.toJson()).toList(),
+        if (loadShiftOrders.isNotEmpty)
+          'loadShiftOrders': loadShiftOrders.map((o) => o.toJson()).toList(),
+        if (witnessCase case final hearing?) 'witnessCase': hearing.toJson(),
         if (memories.isNotEmpty) 'memories': memories.map((m) => m.toJson()).toList(),
         if (proposals.isNotEmpty) 'proposals': proposals.map((p) => p.toJson()).toList(),
         if (forecasts.isNotEmpty) 'forecasts': forecasts.map((f) => f.toJson()).toList(),
@@ -2129,6 +2142,14 @@ class WorldState {
       routeCase: j['routeCase'] is Map
           ? RouteCase.fromJson((j['routeCase'] as Map).cast<String, dynamic>())
           : null,
+      witnessCase: switch (j['witnessCase']) {
+        final Map<String, dynamic> hearing => WitnessCase.fromJson(hearing),
+        _ => null,
+      },
+      loadShiftOrders: list('loadShiftOrders')
+          .take(loadShiftTurns)
+          .map(LoadShiftOrder.fromJson)
+          .toList(),
       routes: list('routes')
           .map(CityRoute.fromJson)
           .where((r) => r.regionId.isNotEmpty)

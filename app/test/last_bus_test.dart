@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voskhod/core/content/campaign.dart';
 import 'package:voskhod/core/difficulty.dart';
+import 'package:voskhod/core/l10n.dart';
 import 'package:voskhod/core/models.dart';
 import 'package:voskhod/core/sim/actions.dart';
 import 'package:voskhod/core/sim/ai_mind.dart';
@@ -143,6 +144,19 @@ void main() {
       w.flags.remove(lastBusRuleFlag);
       w.habits[Habit.care] = 60;
       resolveDecision(w, lastBusEventId, 2);
+      expect(w.memories.lastWhere((m) => m.refs.contains('last_bus')).text, contains('меньше шума'));
+    });
+
+    test('старое решение из английской карточки восстанавливает ID на русском', () {
+      final w = cunning();
+      addTearDown(() => L.lang = Lang.ru);
+      L.lang = Lang.en;
+      deliverLastBusStory(w);
+      w.flags.remove(lastBusRuleFlag);
+      L.lang = Lang.ru;
+      w.habits[Habit.care] = 60;
+      resolveDecision(w, lastBusEventId, 2);
+      expect(recordedLastBusRule(w), LastBusRuleId.cunning);
       expect(w.memories.lastWhere((m) => m.refs.contains('last_bus')).text, contains('меньше шума'));
     });
   });

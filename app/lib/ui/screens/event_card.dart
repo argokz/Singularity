@@ -14,6 +14,10 @@ import '../../core/sim/ai_mind.dart';
 import '../../core/sim/codex_rules.dart';
 import '../../core/sim/core_proposals.dart';
 import '../../core/sim/habit_shift.dart';
+import '../../core/sim/last_bus.dart' show lastBusEventId, lastBusCoreFlag;
+import '../../core/sim/route_signature.dart';
+import '../../core/sim/load_shift.dart';
+import '../../core/sim/witness_hearing.dart';
 import '../../core/content/codex.dart';
 import '../../core/content/ai_lines.dart';
 import '../../core/l10n.dart';
@@ -24,6 +28,8 @@ import '../../main.dart';
 import '../../services/game_audio.dart';
 import '../activities/city_pilots_screen.dart';
 import '../activities/night_route_screen.dart';
+import '../activities/load_shift_screen.dart';
+import '../activities/witness_hearing_screen.dart';
 import '../activities/route_audit_screen.dart';
 import '../activities/council_screen.dart';
 import '../../core/sim/council.dart' show isCouncilCard;
@@ -38,6 +44,7 @@ import '../habit_shift_view.dart';
 import '../live_scene.dart';
 import '../manga.dart';
 import '../manga_impact.dart';
+import '../route_signature_dossier.dart';
 import '../swipe_choice.dart';
 import 'cutscene_screen.dart';
 
@@ -53,6 +60,7 @@ class EventCardScreen extends StatefulWidget {
 class _EventCardScreenState extends State<EventCardScreen> {
   Effects? _result;
   String? _picked;
+  String? _outcome;
 
   /// Реплика ядра, если решение нарушило Кодекс.
   String? _codexReaction;
@@ -95,9 +103,12 @@ class _EventCardScreenState extends State<EventCardScreen> {
         ?.event;
     // гараж: вопрос наставницы о ночном рейсе — первое появление мотива
     audio.play(
-      e?.id == nightRouteEventId
-          ? motifCue(MotifMoment.garageQuestion)
-          : GameCue.event,
+      switch (e?.id) {
+        nightRouteEventId => motifCue(MotifMoment.garageQuestion),
+        routeSignatureHearingId || witnessEventId => motifCue(MotifMoment.caseCheck),
+        routeSignatureReportId => motifCue(MotifMoment.litStop),
+        _ => GameCue.event,
+      },
     );
     if (w == null || e == null) return;
     if (impactForEvent(e) case final kind?) {
@@ -179,7 +190,17 @@ class _EventCardScreenState extends State<EventCardScreen> {
       _result = applied;
       _codexReaction = applied == null ? null : game.lastCodexReaction;
       _shifts = applied == null ? const [] : game.lastHabitShifts;
-      if (applied != null) _picked = label;
+      if (applied != null) {
+        _picked = label;
+        final destination = lastBusDestination(w);
+        _outcome = switch (e.id) {
+          lastBusEventId => w.flags.containsKey(lastBusCoreFlag)
+              ? tr('Ядро отправило машину. Направление — $destination.', 'The core assigned the bus to the $destination.')
+              : tr('Машина отправлена. Направление — $destination.', 'Bus assigned to the $destination.'),
+          routeSignatureHearingId => routeSignatureStatus(w),
+          _ => null,
+        };
+      }
       _art = applied == null
           ? null
           : resultArtFor(game.world, e.artKey, mapBefore: mapBefore);
@@ -291,6 +312,7 @@ class _EventCardScreenState extends State<EventCardScreen> {
     if (_result != null) {
       return _ResultView(
         label: _picked!,
+        outcome: _outcome,
         effects: _result!,
         world: w,
         codexReaction: _codexReaction,
@@ -596,6 +618,34 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                 activity,
                                 const SizedBox(height: 16),
                               ],
+                              if (e.id == loadShiftEventId || e.id == witnessEventId) ...[
+                                MangaButton(
+                                  e.id == witnessEventId
+                                      ? tr('СОБРАТЬ ПОКАЗАНИЯ', 'COLLECT TESTIMONY')
+                                      : tr('РАСПРЕДЕЛИТЬ МОЩНОСТЬ', 'ALLOCATE POWER'),
+                                  key: ValueKey(e.id == witnessEventId ? 'witness-open' : 'load-shift-open'),
+                                  icon: e.id == witnessEventId ? Icons.record_voice_over_outlined : Icons.bolt,
+                                  color: Manga.teal,
+                                  expand: true,
+                                  onPressed: _busy ? null : () async {
+                                    if (e.id == witnessEventId) {
+                                      await openWitnessHearing(context);
+                                    } else {
+                                      await openLoadShift(context);
+                                    }
+                                    if (!context.mounted || ModalRoute.isCurrentOf(context) != true) return;
+                                    final current = GameScope.read(context).world;
+                                    if (current != null && !current.pending.any((p) => p.event.id == e.id)) {
+                                      await Navigator.of(context).maybePop();
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 16),
+                              ],
+                              if (e.id == routeSignatureHearingId) ...[
+                                RouteSignatureDossier(world: w),
+                                const SizedBox(height: 16),
+                              ],
                               // предложение ядра: «Почему?» — факты из памяти
                               if (e.id.startsWith(coreProposalPrefix))
                                 if (coreProposalForEvent(w, e.id)
@@ -653,6 +703,9 @@ class _EventCardScreenState extends State<EventCardScreen> {
                                             children: [
                                               MangaButton(
                                                 e.choices[i].label,
+                                                key: e.id == routeSignatureHearingId
+                                                    ? ValueKey('route-signature-choice-$i')
+                                                    : null,
                                                 expand: true,
                                                 // у пары — стрелка стороны свайпа
                                                 icon: swipe
@@ -1869,6 +1922,7 @@ class _Countdown extends StatelessWidget {
 
 class _ResultView extends StatelessWidget {
   final String label;
+  final String? outcome;
   final Effects effects;
   final WorldState? world;
 
@@ -1886,6 +1940,7 @@ class _ResultView extends StatelessWidget {
   final bool animate;
   const _ResultView({
     required this.label,
+    this.outcome,
     required this.effects,
     required this.world,
     this.codexReaction,
@@ -1947,6 +2002,14 @@ class _ResultView extends StatelessWidget {
                                       textAlign: TextAlign.center,
                                       style: Manga.title(18),
                                     ),
+                                    if (outcome case final outcome?) ...[
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        outcome,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontWeight: FontWeight.w700),
+                                      ),
+                                    ],
                                     if (text.isNotEmpty) ...[
                                       const SizedBox(height: 10),
                                       Text(

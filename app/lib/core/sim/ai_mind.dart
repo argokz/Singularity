@@ -321,7 +321,9 @@ bool aiOwnChoiceFits(StoryEvent e) =>
     // сфера жизни: три уровня власти уже и есть варианты ядра
     !e.id.startsWith('mandate_') &&
     // «Последний рейс»: у ядра там уже есть вариант — «пусть решит ядро»
-    !e.id.startsWith('last_bus');
+    !e.id.startsWith('last_bus') &&
+    e.id != 'load_shift' &&
+    e.id != 'witness_hearing';
 
 /// Есть ли у карточки собственный вариант ядра прямо сейчас.
 bool aiOwnChoiceAvailable(WorldState w, StoryEvent e) =>
@@ -479,8 +481,12 @@ Effects aiIdeaExpectedEffects(WorldState w, StoryEvent e) {
 int? aiBoredChoiceIndex(WorldState w, StoryEvent e) {
   if (w.hallucination <= aiBoredThreshold || e.choices.length < 2) return null;
   // от вариантов своего же предложения ядро не отказывается
-  // и от карточки срока не отмахивается: это обещание людям
-  if (e.id.startsWith('core_') || e.id.startsWith('deadline_')) return null;
+  // Сроки и слушание — обязательства перед людьми.
+  if (e.id.startsWith('core_') ||
+      e.id.startsWith('deadline_') ||
+      e.id.startsWith('last_bus_signature_')) {
+    return null;
+  }
   final def = codexDefaultChoice(w, e);
   final locks = codexLocks(w, e);
   final candidates = [
