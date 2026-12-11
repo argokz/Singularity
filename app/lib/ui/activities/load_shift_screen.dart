@@ -251,6 +251,8 @@ class _LoadShiftScreenState extends State<LoadShiftScreen> {
                     style: const TextStyle(color: Manga.paper, fontSize: 13),
                   ),
                   value: _draft.pauseExport,
+                  // как в настройках: включённая дорожка видна на тёмном фоне
+                  activeTrackColor: Manga.teal,
                   onChanged: _busy || !hasExportData
                       ? null
                       : (v) => _revise(pauseExport: v),

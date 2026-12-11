@@ -228,8 +228,8 @@ WitnessMotion witnessMotion(WorldState w, WitnessArgument argument) {
     WitnessArgument.reserveChannel => WitnessMotion(
       tr('Оплатить резервный канал', 'Fund a backup channel'),
       tr(
-        'Кредиты −6 · след в регионе −3 п.п.',
-        'Credits −6 · regional trace −3 pp',
+        'Кредиты −6 · след в регионе −3',
+        'Credits −6 · regional trace −3',
       ),
       effects: const {'money': -6},
       trace: -3,
@@ -237,8 +237,8 @@ WitnessMotion witnessMotion(WorldState w, WitnessArgument argument) {
     WitnessArgument.confirmAuthority => WitnessMotion(
       tr('Закрепить, кто отвечает за рейс', 'Record who controls dispatch'),
       tr(
-        'Позиция города +2 · след в регионе −1 п.п.',
-        'Regional standing +2 · regional trace −1 pp',
+        'Позиция города +2 · след в регионе −1',
+        'Regional standing +2 · regional trace −1',
       ),
       stance: 2,
       trace: -1,
